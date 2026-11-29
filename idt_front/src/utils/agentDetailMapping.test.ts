@@ -344,3 +344,18 @@ describe('mapDetailToForm — savedTemplateId (저장된 양식 존재)', () => 
     ).toBeNull();
   });
 });
+
+// agent-reasoning-effort §5.1 — 수정 화면 진입 시 저장값 복원
+describe('mapDetailToForm — 추론 강도', () => {
+  it('저장값을 폼에 싣는다', () => {
+    const form = mapDetailToForm(makeDetail({ reasoning_effort: 'medium' }), [makeModel()], []);
+    expect(form.reasoningEffort).toBe('medium');
+  });
+
+  it('없거나(구버전 응답) null 이면 null(모델 기본값)', () => {
+    expect(mapDetailToForm(makeDetail(), [makeModel()], []).reasoningEffort).toBeNull();
+    expect(
+      mapDetailToForm(makeDetail({ reasoning_effort: null }), [makeModel()], []).reasoningEffort,
+    ).toBeNull();
+  });
+});

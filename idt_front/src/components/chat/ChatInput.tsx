@@ -10,10 +10,12 @@ import {
 } from 'react';
 import { Clock, FileText, Image as ImageIcon, Loader2, Paperclip, Send } from 'lucide-react';
 import AttachmentChip from '@/components/chat/AttachmentChip';
+import EffortMenu from '@/components/chat/EffortMenu';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import Textarea from '@/components/ui/Textarea';
 import { IMAGE_ATTACHMENT_LIMITS, type PendingAttachment } from '@/types/agentAttachment';
+import type { ReasoningEffort } from '@/types/reasoningEffort';
 import { isImageFile } from '@/utils/imageAttachmentValidators';
 import { cn } from '@/utils/cn';
 
@@ -37,6 +39,10 @@ interface ChatInputProps {
   // background-jobs S9: 백그라운드 전환 (agent 모드에서만 노출)
   backgroundEnabled?: boolean;
   onSendBackground?: (content: string) => void;
+  // agent-reasoning-effort §5.2: 메시지별 추론 강도 — 선택지가 비면 메뉴를 숨긴다
+  effortOptions?: ReasoningEffort[];
+  reasoningEffort?: ReasoningEffort | null;
+  onReasoningEffortChange?: (value: ReasoningEffort | null) => void;
 }
 
 const filesOf = (list: FileList | File[] | null | undefined): File[] => Array.from(list ?? []);
@@ -56,6 +62,9 @@ const ChatInput = ({
   attachmentNotice = null,
   backgroundEnabled = false,
   onSendBackground,
+  effortOptions = [],
+  reasoningEffort = null,
+  onReasoningEffortChange,
 }: ChatInputProps) => {
   const [value, setValue] = useState('');
   const [isDragging, setIsDragging] = useState(false);
@@ -244,6 +253,15 @@ const ChatInput = ({
                     이미지
                   </Button>
                 </>
+              )}
+
+              {effortOptions.length > 0 && (
+                <EffortMenu
+                  options={effortOptions}
+                  value={reasoningEffort}
+                  onChange={onReasoningEffortChange}
+                  disabled={isLoading}
+                />
               )}
             </div>
 

@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from './reasoningEffort';
 import type { RagToolConfig } from './ragToolConfig';
 import type {
   DocumentExtractorDraft,
@@ -59,6 +60,8 @@ export interface CreateBuilderAgentRequest {
   visibility?: 'private' | 'department' | 'public';
   department_id?: string;
   temperature?: number;
+  // agent-reasoning-effort §4.1: 미전송·null = 모델 기본값. 모델이 받지 않으면 422
+  reasoning_effort?: ReasoningEffort | null;
   tool_ids?: string[];
   tool_configs?: Record<string, ToolConfigPayload>;
   sub_agent_configs?: SubAgentConfigRequest[];
@@ -107,6 +110,8 @@ export interface CreateBuilderAgentResponse {
   max_visibility: string | null;
   department_id: string | null;
   temperature: number;
+  // agent-reasoning-effort: 저장된 추론 강도 (null = 모델 기본값, 구 서버는 부재)
+  reasoning_effort?: string | null;
   // agent-opener D4: 저장된 오프너(정규화 후)
   openers?: string[];
   created_at: string;
@@ -120,6 +125,8 @@ export interface UpdateBuilderAgentRequest {
   visibility?: 'private' | 'department' | 'public';
   department_id?: string;
   temperature?: number;
+  // agent-reasoning-effort §4.1: undefined = 변경 안 함, null = 해제(모델 기본값)
+  reasoning_effort?: ReasoningEffort | null;
   // agent-update-tool-editing D §4.2: undefined = 도구 변경 안 함,
   // [] = 사용자 선택 도구 전부 해제(빌트인은 서버가 규칙대로 재주입),
   // [...] = 목표 상태 전체 교체. 카탈로그 표기(internal:x / mcp:srv:tool).
@@ -161,6 +168,8 @@ export interface UpdateBuilderAgentResponse {
   visibility?: string;
   visibility_clamped?: boolean;
   max_visibility?: string | null;
+  // agent-reasoning-effort: 수정 후 저장값 (null = 모델 기본값, 구 서버는 부재)
+  reasoning_effort?: string | null;
 }
 
 /**
@@ -178,6 +187,8 @@ export interface AgentBuilderFormData {
   systemPrompt: string;
   tools: string[];
   temperature: number;
+  /** agent-reasoning-effort: null·생략 = 모델 기본값 */
+  reasoningEffort?: ReasoningEffort | null;
   toolConfigs: Record<string, RagToolConfig>;
   /**
    * approval-gate-run-termination §5.1: 승인 필요 도구의 본문 인자(카탈로그 tool_id → 인자 키).
@@ -249,4 +260,6 @@ export interface TestChatMessage {
 export interface ModelSettingsValue {
   model: string;
   temperature: number;
+  /** agent-reasoning-effort: null·생략 = 모델 기본값 */
+  reasoningEffort?: ReasoningEffort | null;
 }

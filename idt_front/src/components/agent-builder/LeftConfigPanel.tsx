@@ -637,11 +637,17 @@ const LeftConfigPanel = ({
       <ModelSettingsModal
         isOpen={isModelModalOpen}
         models={models}
-        current={{ model: form.model, temperature: form.temperature }}
+        current={{
+          model: form.model,
+          temperature: form.temperature,
+          reasoningEffort: form.reasoningEffort,
+        }}
         isLoading={isModelsLoading}
         isError={isModelsError}
         onRetry={onRetryModels}
-        onApply={({ model, temperature }) => onChange({ ...form, model, temperature })}
+        onApply={({ model, temperature, reasoningEffort }) =>
+          onChange({ ...form, model, temperature, reasoningEffort })
+        }
         onClose={() => setModelModalOpen(false)}
       />
       <ToolPickerModal
