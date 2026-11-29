@@ -1,0 +1,104 @@
+{
+ "preview.pdf": {
+  "pages": 2,
+  "page_mm": [
+   210,
+   297
+  ],
+  "fonts": [
+   "DejaVu-Sans",
+   "Pretendard",
+   "Pretendard-Bold",
+   "Pretendard-Oblique"
+  ],
+  "non_pretendard_text_fonts": [
+   "DejaVu-Sans"
+  ],
+  "header": true,
+  "footer": true,
+  "page_number": [
+   "1 / 2"
+  ],
+  "title_color": [
+   "#1F3864"
+  ],
+  "images_p1": 1,
+  "replacement_chars": 0
+ },
+ "run_pdf.pdf": {
+  "pages": 2,
+  "page_mm": [
+   210,
+   297
+  ],
+  "fonts": [
+   "DejaVu-Sans",
+   "Pretendard",
+   "Pretendard-Bold"
+  ],
+  "non_pretendard_text_fonts": [
+   "DejaVu-Sans"
+  ],
+  "header": true,
+  "footer": true,
+  "page_number": [
+   "1 / 2"
+  ],
+  "title_color": [
+   "#1F3864"
+  ],
+  "images_p1": 1,
+  "replacement_chars": 0
+ },
+ "run_after_delete.pdf": {
+  "pages": 2,
+  "page_mm": [
+   210,
+   297
+  ],
+  "fonts": [
+   "DejaVu-Sans",
+   "Pretendard",
+   "Pretendard-Bold"
+  ],
+  "non_pretendard_text_fonts": [
+   "DejaVu-Sans"
+  ],
+  "header": false,
+  "footer": false,
+  "page_number": [],
+  "title_color": [
+   "#000000"
+  ],
+  "images_p1": 0,
+  "replacement_chars": 0
+ },
+ "run_docx.docx": {
+  "page_mm": [
+   210,
+   297
+  ],
+  "margins_mm": [
+   25,
+   25,
+   20,
+   20
+  ],
+  "header_text": "대외비 · 여신심사부",
+  "header_has_logo": true,
+  "footer_has_PAGE": true,
+  "heading1": {
+   "size": 20.0,
+   "color": "1F3864"
+  },
+  "normal_font": "Malgun Gothic",
+  "table_styles": [
+   "ThemeTable"
+  ],
+  "strong_runs": 6,
+  "heading_styles_used": [
+   "Heading 1",
+   "Heading 2"
+  ]
+ }
+}
