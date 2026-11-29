@@ -7,7 +7,7 @@
 > **작성일**: 2026-11-27
 > **상태**: Draft
 > **Plan**: `docs/01-plan/features/document-theme.plan.md` (v0.2)
-> **스파이크**: `docs/02-design/spikes/document-theme/` (spike.py, spike2.py, 결과 화면)
+> **스파이크**: `docs/archive/2026-11/document-theme/spikes/` (spike.py, spike2.py, 결과 화면)
 
 ---
 
@@ -656,7 +656,7 @@ idt_front/src/
 | (module-4) 실행 시 테마 조회 포트 | `DocumentThemeRepositoryInterface` | 읽기 전용 `DocumentThemeReaderInterface` + `SessionScopedDocumentThemeReader` | 노드는 요청 세션 밖에서 돌고 find_by_id만 필요 (문서 유형 SessionScoped 저장소 선례) |
 | (module-4) 생성기 어댑터 호출 | 항상 prepare 결과로 호출 | 테마가 있고 applier가 주입됐을 때만 새 인자로 호출, 아니면 기존 호출 그대로 | 테마 없는 경로의 호출 형태를 바꾸지 않아 회귀 위험 최소화 |
 | (module-4) 서브셋 추가 문자 | 머리글·바닥글 문구 | + 쪽 번호를 켜면 `0123456789/` | 실렌더에서 쪽 번호 `/`가 대체 글꼴로 빠짐 확인 |
-| (module-4 실렌더) 기존 결함 발견 | — | **테마와 무관하게 PDF 띄어쓰기가 검은 네모(.notdef)로 렌더** — master 코드로 테마 없이도 재현(`spikes/document-theme/master-plain-pdf-space-bug.png`). `DocumentCharsetPolicy.extract_chars`가 공백을 서브셋에서 빼서 Pretendard 서브셋에 U+0020 글리프가 없음 | 처리 방침은 사용자 결정 대기 |
+| (module-4 실렌더) 기존 결함 발견 | — | **테마와 무관하게 PDF 띄어쓰기가 검은 네모(.notdef)로 렌더** — master 코드로 테마 없이도 재현(`spikes/master-plain-pdf-space-bug.png`). `DocumentCharsetPolicy.extract_chars`가 공백을 서브셋에서 빼서 Pretendard 서브셋에 U+0020 글리프가 없음 | 처리 방침은 사용자 결정 대기 |
 | (module-5) 테마 선택 위치 | `DocumentGeneratorConfigPanel` 수정 | 새 컴포넌트 `DocumentThemeSelect`를 **모달**에 배치 | 패널 기존 테스트 9건이 QueryClient 없이 렌더 — 패널을 순수하게 두고 쿼리를 쓰는 선택기는 분리 |
 | (module-5) 색 입력 | 색 견본(인라인 style) | `<input type="color">` + hex 입력 | 인라인 style·hex 리터럴 금지 규칙과 충돌 없이 같은 효과 |
 | (module-5) 부서 공개의 부서 | 미정 | 로그인 사용자 `/me`의 `departments`(주 부서 기본) | 소유자 소속 부서 기준이 공개 범위 의미와 맞음 |
@@ -664,7 +664,7 @@ idt_front/src/
 | (module-6 화면 확인) 이름 오류 표시 | 항상 | 이름 칸을 건드린 뒤에만 | 새 폼을 열자마자 오류가 보이는 문제 |
 | (module-6 화면 확인) 미리보기 버튼 | 폼 전체 오류 시 비활성 | spec 오류일 때만 비활성 | 이름이 비어도 미리보기는 가능해야 함 |
 | (module-6 화면 확인) 사용 0 삭제 문구 | "문서 유형 0개는…" | "이 테마를 쓰는 문서 유형이 없습니다. 삭제할까요?" | 어색한 문장 |
-| (module-3) `ThemeTable` 단락 간격 | 미정 | `w:pPr spacing after=0 line=240`을 표 스타일에 넣으면 행 높이 문제 해소 — 컨테이너 렌더로 확인(`spikes/document-theme/docx-m3-p1.png`). module-4 `DocxThemeBuilder`에 반영 | 스파이크 §1.4 남은 조정 |
+| (module-3) `ThemeTable` 단락 간격 | 미정 | `w:pPr spacing after=0 line=240`을 표 스타일에 넣으면 행 높이 문제 해소 — 컨테이너 렌더로 확인(`spikes/docx-m3-p1.png`). module-4 `DocxThemeBuilder`에 반영 | 스파이크 §1.4 남은 조정 |
 
 ---
 

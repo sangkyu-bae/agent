@@ -3,7 +3,7 @@
 > **Plan**: `docs/01-plan/features/document-theme.plan.md` (v0.2)
 > **Design**: `docs/02-design/features/document-theme.design.md` (v0.2, §12.1 달라진 점 포함)
 > **정적 대조 원본**: `docs/03-analysis/document-theme.gap-detector.md` (gap-detector, 실측 전 기준)
-> **실측 증거**: `docs/02-design/spikes/document-theme/e2e/`
+> **실측 증거**: `docs/archive/2026-11/document-theme/spikes/e2e/`
 > **작성일**: 2026-11-29
 
 ---

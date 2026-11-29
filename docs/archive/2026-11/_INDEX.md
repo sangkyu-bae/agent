@@ -20,6 +20,7 @@
 | stock-analysis-agents | completed | 94.6% (Check 94.6% → Act-2, SC 8/8) | 2026-11-26 | [stock-analysis-agents/](stock-analysis-agents/) |
 | market-index-ytd-chart | completed | 약 97.7% (Check 95.3% → Act-1, SC 6/6, PR #144) | 2026-11-27 | [market-index-ytd-chart/](market-index-ytd-chart/) |
 | agent-reasoning-effort | completed | 97.4% (Check 95.6% → Act-1, SC 4/5·SC-5 이월, PR #150) | 2026-11-29 | [agent-reasoning-effort/](agent-reasoning-effort/) |
+| document-theme | completed | 96.8% (Check → Act-1, SC 5/5, PR #152 + agent_mcp #5) | 2026-11-29 | [document-theme/](document-theme/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-11/`, `idt_front/docs/archive/2026-11/` 에 있다.
 
@@ -120,3 +121,9 @@
 | agent-reasoning-effort | M-4 DB 에 Literal 밖 문자열이면 에이전트 로드 실패, M-7 gpt-5.1 변형(`-chat-latest`·`-codex`) 단계 미확인 | 방어·확인 | 해당 모델 등록 시 |
 | agent-reasoning-effort | M-8 백그라운드 전송엔 채팅 effort 미전달, 일반 채팅 effort, 에이전트 목록 API 에 effort(채팅 메뉴 저장값 표시) | 스코프 후보 | 별도 Plan |
 | agent-reasoning-effort | 휴장 판정 `is_holiday` 가 평일 확인 없이 날짜만 비교 / 회차 #71 토큰 0 기록(비용 집계 의심) | 기존 동작 | 시장 분석 작업 시 |
+| **document-theme** | **배포 순서: agent_mcp doc-convert(#5) 먼저 → idt.** 운영 DB V103·V104 — master 에 V105 가 먼저 들어왔으니 V105 를 먼저 적용했다면 Flyway outOfOrder 필요. `python-docx` 의존성, `DOCUMENT_GENERATOR_HTML_TO_DOC_TOOL_ID`(없으면 미리보기 503) | 배포 의존 | **배포 전 필수** |
+| document-theme | Minor G-5(부분 spec 복원)·G-6(비공개 전환 시 부서 ID 잔존)·G-7(Design §7 숫자 포맷 문구)·G-8(미리보기 applier 예외 fail-open)·G-11(검색 LIKE 이스케이프)·G-12(읽기 전용 부서명 표시) | 경미 | 해당 영역 작업 시 |
+| document-theme | 앱 전체 `get_session` 이 응답 뒤 커밋 → 만든 직후 목록 누락·커밋 실패가 성공 응답으로 가려짐. 테마 변경 API 만 `scope="function"` 으로 수정 | 기존 결함 | 별도 결정 |
+| document-theme | 스킬 상세 조회 `_viewer_dept_ids` 가 없는 `User.department_ids` 를 읽음 → 부서 공개 스킬 403 가능 | 기존 결함 | skill_builder 작업 시 |
+| document-theme | 회사 로고 원본(`docs/assets/brand/logo.png`)이 흰색이라 흰 문서 머리글에 안 보임 — 화면 확인은 남색 사본으로 함. 공식 컬러 로고 파일 필요 | 자산 | 운영 테마 등록 시 |
+| document-theme | 다른 양식(B 방식: 양식 docx 업로드로 테마 만들기), 문서추출기·발표자료생성기 적용, Word 글꼴 확대 | 스코프 후보 | 별도 Plan |
