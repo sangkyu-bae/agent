@@ -664,7 +664,7 @@ def _identity_headers(
     )
     if user_cache_ttl is not None:
         # 시장 분석만 — 호출마다 실행자를 다시 읽지 않는다 (lookup_cache 참고)
-        from src.infrastructure.market_analysis.adapters.lookup_cache import (
+        from src.infrastructure.cache.ttl_lookup_cache import (
             CachedUserReader,
         )
 
@@ -3806,12 +3806,12 @@ def _market_analysis_platform(create_uc_factory, build_run_agent_uc):
     실행자 인증은 백그라운드 워커와 같은 assemble_user_auth_context 를 쓴다.
     """
     from src.infrastructure.approval.mcp_executor import build_execution_client
-    from src.infrastructure.config.approval_execution_config import (
-        ApprovalExecutionConfig,
-    )
-    from src.infrastructure.market_analysis.adapters.lookup_cache import (
+    from src.infrastructure.cache.ttl_lookup_cache import (
         DEFAULT_TTL_SECONDS,
         CachedServerFinder,
+    )
+    from src.infrastructure.config.approval_execution_config import (
+        ApprovalExecutionConfig,
     )
     from src.infrastructure.mcp_registry.session_scoped_repository import (
         SessionScopedMcpServerRepository,

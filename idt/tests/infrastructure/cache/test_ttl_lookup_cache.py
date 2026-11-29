@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from src.infrastructure.market_analysis.adapters.lookup_cache import (
+from src.infrastructure.cache.ttl_lookup_cache import (
     CachedUserReader,
     TtlLookupCache,
 )
@@ -135,7 +135,7 @@ async def test_cached_server_finder_keys_by_server_id_only():
         calls.append((server_id, request_id))
         return {"id": server_id}
 
-    from src.infrastructure.market_analysis.adapters.lookup_cache import (
+    from src.infrastructure.cache.ttl_lookup_cache import (
         CachedServerFinder,
     )
 
