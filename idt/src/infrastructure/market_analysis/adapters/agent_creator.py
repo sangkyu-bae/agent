@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from src.application.agent_builder.schemas import CreateAgentRequest
+from src.domain.llm.reasoning_effort_policy import ReasoningEffortNotSupportedError
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
 _USER_REQUEST = "시장 분석 모듈 기본 에이전트 — {name}"
@@ -43,7 +44,35 @@ class PlatformAgentCreator:
         owner_user_id: str,
         token_limit: int,
         request_id: str,
+        reasoning_effort: str | None = None,
     ) -> tuple[str | None, str | None]:
+        try:
+            return await self._create_once(
+                name, system_prompt, tool_ids, owner_user_id, token_limit,
+                request_id, reasoning_effort,
+            )
+        except ReasoningEffortNotSupportedError:
+            # agent-reasoning-effort FR-11: 기본 모델이 받지 않으면 effort 없이 만든다
+            self._logger.warning(
+                "market_analysis agent effort not supported — created without it",
+                request_id=request_id, name=name, effort=reasoning_effort,
+            )
+            return await self._create_once(
+                name, system_prompt, tool_ids, owner_user_id, token_limit,
+                request_id, None,
+            )
+
+    async def _create_once(
+        self,
+        name: str,
+        system_prompt: str,
+        tool_ids: list[str],
+        owner_user_id: str,
+        token_limit: int,
+        request_id: str,
+        reasoning_effort: str | None,
+    ) -> tuple[str | None, str | None]:
+        """한 번 만든다. effort 미지원은 호출자가 재시도하도록 올려 보낸다."""
         request = CreateAgentRequest(
             user_request=_USER_REQUEST.format(name=name)[:1000],
             name=name,
@@ -53,6 +82,7 @@ class PlatformAgentCreator:
             token_limit=token_limit,
             tool_ids=list(tool_ids) or None,
             system_prompt=system_prompt,
+            reasoning_effort=reasoning_effort,
         )
         try:
             async with self._sf() as session:
@@ -60,6 +90,9 @@ class PlatformAgentCreator:
                     response = await self._builder(session).execute(
                         request, request_id, viewer_role=self._viewer_role
                     )
+        except ReasoningEffortNotSupportedError:
+            # 호출자(create)가 effort 없이 다시 시도한다 — 아래 일반 실패로 삼키지 않음
+            raise
         except Exception as e:  # noqa: BLE001 — 역할 하나의 실패는 결과로 돌려준다
             self._logger.warning(
                 "market_analysis agent create failed",

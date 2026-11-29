@@ -148,6 +148,7 @@ class AgentCreator(Protocol):
         owner_user_id: str,
         token_limit: int,
         request_id: str,
+        reasoning_effort: str | None = None,
     ) -> tuple[str | None, str | None]: ...
 
 
