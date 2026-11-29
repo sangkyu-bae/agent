@@ -45,7 +45,9 @@ export const translateSkipReason = (reason: string | null | undefined): string[]
       }
     }
   }
-  return out;
+  // 모델 코드 목록과 서버 GATE 에 같은 코드(TREND_GATE 등)가 함께 오면 같은 줄이 두 번 생긴다.
+  // 화면에 한 번만 보이고 목록 key 도 겹치지 않도록 처음 나온 줄만 남긴다.
+  return [...new Set(out)];
 };
 
 const KRW = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
