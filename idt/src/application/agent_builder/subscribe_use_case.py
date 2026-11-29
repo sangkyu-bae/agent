@@ -1,6 +1,9 @@
 """SubscribeUseCase: 에이전트 구독/해제/설정변경."""
+from __future__ import annotations
+
 import uuid
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from src.application.agent_builder.schemas import SubscribeResponse
 from src.domain.agent_builder.interfaces import (
@@ -11,6 +14,9 @@ from src.domain.agent_builder.policies import AccessCheckInput
 from src.domain.agent_builder.subscription import Subscription, SubscriptionPolicy
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
+if TYPE_CHECKING:
+    from src.application.agent_folder.placement_service import AgentPlacementService
+
 
 class SubscribeUseCase:
     def __init__(
@@ -18,10 +24,13 @@ class SubscribeUseCase:
         agent_repo: AgentDefinitionRepositoryInterface,
         subscription_repo: SubscriptionRepositoryInterface,
         logger: LoggerInterface,
+        placement_service: AgentPlacementService | None = None,
     ) -> None:
         self._agent_repo = agent_repo
         self._subscription_repo = subscription_repo
         self._logger = logger
+        # sidebar-agent-folders §2.3: 해지 시 즐겨찾기·폴더 정리, 고정은 즐겨찾기로 연결
+        self._placement_service = placement_service
 
     async def subscribe(
         self,
@@ -106,6 +115,10 @@ class SubscribeUseCase:
                 raise ValueError("구독을 찾을 수 없습니다")
 
             await self._subscription_repo.delete(user_id, agent_id, request_id)
+            if self._placement_service is not None:
+                await self._placement_service.remove_for_user_agent(
+                    user_id, agent_id, request_id
+                )
             self._logger.info(
                 "SubscribeUseCase.unsubscribe done", request_id=request_id
             )
@@ -137,9 +150,14 @@ class SubscribeUseCase:
             if existing is None:
                 raise ValueError("구독을 찾을 수 없습니다")
 
+            # 컬럼도 같은 값으로 쓴다 — 롤백 대비·기존 /agents/my 응답과 일치.
             updated = await self._subscription_repo.update_pin(
                 user_id, agent_id, is_pinned, request_id
             )
+            if self._placement_service is not None:
+                await self._placement_service.set_favorite(
+                    user_id, agent_id, is_pinned, request_id
+                )
 
             agent = await self._agent_repo.find_by_id(agent_id, request_id)
             agent_name = agent.name if agent else ""
