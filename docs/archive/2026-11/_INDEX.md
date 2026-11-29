@@ -21,6 +21,7 @@
 | market-index-ytd-chart | completed | 약 97.7% (Check 95.3% → Act-1, SC 6/6, PR #144) | 2026-11-27 | [market-index-ytd-chart/](market-index-ytd-chart/) |
 | agent-reasoning-effort | completed | 97.4% (Check 95.6% → Act-1, SC 4/5·SC-5 이월, PR #150) | 2026-11-29 | [agent-reasoning-effort/](agent-reasoning-effort/) |
 | document-theme | completed | 96.8% (Check → Act-1, SC 5/5, PR #152 + agent_mcp #5) | 2026-11-29 | [document-theme/](document-theme/) |
+| ma-judgement-criteria | completed | 98.6% (Check 94.8% → Act-1, SC 8/8, PR #156·#157 + agent_mcp #6) | 2026-11-30 | [ma-judgement-criteria/](ma-judgement-criteria/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-11/`, `idt_front/docs/archive/2026-11/` 에 있다.
 
@@ -127,3 +128,8 @@
 | document-theme | 스킬 상세 조회 `_viewer_dept_ids` 가 없는 `User.department_ids` 를 읽음 → 부서 공개 스킬 403 가능 | 기존 결함 | skill_builder 작업 시 |
 | document-theme | 회사 로고 원본(`docs/assets/brand/logo.png`)이 흰색이라 흰 문서 머리글에 안 보임 — 화면 확인은 남색 사본으로 함. 공식 컬러 로고 파일 필요 | 자산 | 운영 테마 등록 시 |
 | document-theme | 다른 양식(B 방식: 양식 docx 업로드로 테마 만들기), 문서추출기·발표자료생성기 적용, Word 글꼴 확대 | 스코프 후보 | 별도 Plan |
+| **ma-judgement-criteria** | **배포 순서: agent_mcp KIS(#6: `get_sector_info`·업종 지수 코드·일봉 260) 먼저 → Flyway V106 → idt → idt_front.** V106 은 `ma_setting` 10컬럼·`ma_position` 추적 컬럼 — ORM 매핑이라 미적용 시 시장 분석 조회 전 경로 SQL 에러. V103~V105 다음 번호 | 배포 의존 | **배포 전 필수** |
+| ma-judgement-criteria | 평일 장중 수동 회차 1회 — 실측(2026-11-29)이 일요일이라 회차 실행기 대신 같은 부품을 직접 호출했다. 회차 전체 흐름 확인 + M-7(진입일 장중 고가가 최고가에 포함되는지, 트레일링 활성 시점) 관찰 | 실측 | 평일 장중 |
+| ma-judgement-criteria | 기존 역할 에이전트 지침은 자동으로 바뀌지 않는다 — 운영에서는 설정 › 역할별 에이전트 › "기본 지침으로 바꾸기"를 역할마다 눌러야 새 기준 블록·JSON 형식을 쓴다(이전 지침이면 화면에 권고 문구) | 운영 절차 | 배포 직후 |
+| ma-judgement-criteria | 손익비 하한 2.0 조정 검토 — 실측 3종목이 모두 RR 미달로 보류(강세장 표본 없음) | 설정 조정 | 회차 데이터가 쌓인 뒤 |
+| ma-judgement-criteria | 업종별 재무 해석(금융·지주·적자 바이오), 주도·소외 섹터 매크로 판단 | 스코프 후보 | 별도 Plan |
