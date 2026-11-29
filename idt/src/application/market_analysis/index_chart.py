@@ -8,7 +8,9 @@ Design Ref: market-index-ytd-chart §2.2, §4.2, §6
 - 캐시 TTL 안의 재조회는 KIS 를 부르지 않는다 (Plan SC-2).
   실패 결과도 TTL 동안 캐시한다.
 - 적재 단계는 asyncio.Lock 으로 직렬화 — 동시 조회가 같은 구간을
-  두 번 받지 않는다 (Plan FR-09).
+  두 번 받지 않는다 (Plan FR-09). 락 안에서 지수끼리는 동시에 받는다.
+- 캐시가 지나도 모든 지수에 저장분이 있으면 갱신을 백그라운드 한 건으로
+  돌리고 저장분으로 바로 응답한다. 첫 적재만 기다린다.
 - 실패는 예외가 아니라 source_status(ok·stale·unavailable)로 (Plan FR-07).
 """
 
@@ -119,27 +121,13 @@ class IndexChartService:
         self._ttl = timedelta(seconds=cache_ttl_sec)
         self._fetched: dict[str, _Fetched] = {}
         self._lock = asyncio.Lock()
+        self._background: asyncio.Task[None] | None = None
 
     async def chart(self, request_id: str) -> dict[str, Any]:
         now = self._now_utc()
         today = RoundSchedulePolicy.to_kst(now).date()
         year_start = date(today.year, 1, 1)
-        errors: dict[str, str | None] = {}
-        try:
-            setting = await self._settings.get(request_id)
-        except Exception as e:  # noqa: BLE001 — gap G-M3: 저장분으로 응답한다
-            self._logger.warning(
-                "market_analysis setting read failed",
-                exception=e,
-                request_id=request_id,
-            )
-            errors = dict.fromkeys(INDEXES, STORE_FAILED)
-        else:
-            async with self._lock:
-                for index in INDEXES:
-                    errors[index] = await self._refresh(
-                        index, setting, now, year_start, today, request_id
-                    )
+        errors = await self._sync(now, year_start, today, request_id)
 
         series: dict[str, Any] = {}
         status, first_error = "ok", None
@@ -168,6 +156,84 @@ class IndexChartService:
             "source_error": first_error,
             "as_of": now.replace(microsecond=0).isoformat() + "Z",
         }
+
+    async def settle(self) -> None:
+        """진행 중인 백그라운드 갱신이 끝날 때까지 기다린다 (테스트·종료용)."""
+        task = self._background
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _sync(
+        self, now: datetime, year_start: date, today: date, request_id: str
+    ) -> dict[str, str | None]:
+        """캐시가 지났으면 갱신한다.
+
+        모든 지수에 올해 저장분이 있으면 갱신을 백그라운드로 돌리고 직전
+        결과로 바로 응답한다 — 장중 봉은 다음 조회부터 반영된다.
+        저장분이 없는 지수가 있으면(첫 적재) 빈 차트를 내지 않도록 기다린다.
+        """
+        if all(self._is_fresh(index, now) for index in INDEXES):
+            return self._cached_errors()
+        if await self._all_stored(year_start, request_id):
+            if self._background is None or self._background.done():
+                self._background = asyncio.create_task(
+                    self._refresh_in_background(now, year_start, today, request_id)
+                )
+            return self._cached_errors()
+        return await self._refresh_all(now, year_start, today, request_id)
+
+    def _is_fresh(self, index: str, now: datetime) -> bool:
+        cached = self._fetched.get(index)
+        return cached is not None and now - cached.at < self._ttl
+
+    def _cached_errors(self) -> dict[str, str | None]:
+        return {
+            index: (cached.error if (cached := self._fetched.get(index)) else None)
+            for index in INDEXES
+        }
+
+    async def _all_stored(self, year_start: date, request_id: str) -> bool:
+        try:
+            for index in INDEXES:
+                if await self._store.last_date(index, year_start, request_id) is None:
+                    return False
+        except Exception:  # noqa: BLE001 — 기다리는 경로가 STORE_FAILED 로 답한다
+            return False
+        return True
+
+    async def _refresh_in_background(
+        self, now: datetime, year_start: date, today: date, request_id: str
+    ) -> None:
+        try:
+            await self._refresh_all(now, year_start, today, request_id)
+        except Exception as e:  # noqa: BLE001 — 응답은 이미 나갔다, 기록만 남긴다
+            self._logger.warning(
+                "market_analysis index background refresh failed",
+                exception=e,
+                request_id=request_id,
+            )
+
+    async def _refresh_all(
+        self, now: datetime, year_start: date, today: date, request_id: str
+    ) -> dict[str, str | None]:
+        try:
+            setting = await self._settings.get(request_id)
+        except Exception as e:  # noqa: BLE001 — gap G-M3: 저장분으로 응답한다
+            self._logger.warning(
+                "market_analysis setting read failed",
+                exception=e,
+                request_id=request_id,
+            )
+            return dict.fromkeys(INDEXES, STORE_FAILED)
+        async with self._lock:
+            # 지수끼리는 독립이라 동시에 받는다 (KIS 호출은 지수 안에서만 순서대로)
+            results = await asyncio.gather(
+                *(
+                    self._refresh(index, setting, now, year_start, today, request_id)
+                    for index in INDEXES
+                )
+            )
+        return dict(zip(INDEXES, results, strict=True))
 
     async def _refresh(
         self,

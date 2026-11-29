@@ -44,12 +44,20 @@ class IndexPoint:
 def tail_range(
     last: date | None, year_start: date, today: date
 ) -> tuple[date, date] | None:
-    """받아야 할 꼬리 구간. 오늘까지 저장돼 있으면 None."""
-    if last is None or last < year_start:
-        return (year_start, today)
-    if last >= today:
+    """받아야 할 꼬리 구간. 받을 평일이 없으면 None.
+
+    주말에는 새 봉이 없으므로 끝을 직전 평일로 당긴다 — 금요일까지 저장돼
+    있으면 토·일 조회는 KIS 를 부르지 않는다. 공휴일은 따지지 않는다.
+    """
+    end = today
+    while end.weekday() >= 5:
+        end -= timedelta(days=1)
+    start = (
+        year_start if last is None or last < year_start else last + timedelta(days=1)
+    )
+    if start > end:
         return None
-    return (last + timedelta(days=1), today)
+    return (start, end)
 
 
 def split_ranges(
