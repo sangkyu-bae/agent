@@ -25,9 +25,22 @@ describe('translateSkipReason', () => {
       '추세 게이트(60일선 아래 하락 추세)',
       '신호 부족',
       '모멘텀 신호가 체제별 최소보다 적음 (1<2, bear)',
-      '추세 게이트(60일선 아래 하락 추세)',
       '같은 섹터 보유 한도 (전기·전자 3>=3)',
     ]);
+  });
+
+  it('모델 코드와 서버 게이트에 같은 코드가 있으면 한 번만 보인다 (React key 중복 방지)', () => {
+    const lines = translateSkipReason(
+      'SCORE_LOW,TREND_GATE: 사유 · GATE: DECISION_SKIP, SCORE_BELOW_MIN(4<8, strong_bear), TREND_GATE',
+    );
+    expect(lines).toEqual([
+      '점수 낮음',
+      '추세 게이트(60일선 아래 하락 추세)',
+      '사유',
+      '판단 에이전트가 보류',
+      '점수가 체제별 최소 점수보다 낮음 (4<8, strong_bear)',
+    ]);
+    expect(new Set(lines).size).toBe(lines.length);
   });
 
   it('판단 사유는 그대로, 게이트 코드는 한글로 푼다', () => {
