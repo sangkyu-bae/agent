@@ -30,24 +30,6 @@ export const useUnsubscribeAgent = () => {
   });
 };
 
-export const useTogglePin = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      agentId,
-      is_pinned,
-    }: {
-      agentId: string;
-      is_pinned: boolean;
-    }) =>
-      agentSubscriptionService
-        .updateSubscription(agentId, { is_pinned })
-        .then((r) => r.data),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.agent.all }),
-  });
-};
-
 export const useForkAgent = () => {
   const queryClient = useQueryClient();
   return useMutation({

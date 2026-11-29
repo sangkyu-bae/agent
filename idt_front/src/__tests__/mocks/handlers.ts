@@ -5,6 +5,7 @@ import type { ExcelPreviewResponse } from '@/types/excelPreview';
 import { graphRagHandlers } from './graphRagMocks';
 import { groundingJudgeHandlers } from './groundingJudgeMocks';
 import { documentThemeHandlers } from './documentThemeMocks';
+import { agentLibraryHandlers } from './agentLibraryMocks';
 
 // ── Agent Schedule (agent-schedule) — stateful in-memory store ──
 const scheduleStore = new Map<string, ScheduleResponse[]>();
@@ -204,6 +205,8 @@ export const handlers = [
   ...groundingJudgeHandlers,
   // document-theme (Design §8.4)
   ...documentThemeHandlers,
+  // sidebar-agent-folders (Design §8.3)
+  ...agentLibraryHandlers,
 
   // ── kb-profile-selector (Design §8.5) ───────────────────────────────────────
   http.get(`*${API_ENDPOINTS.CHUNKING_PROFILES}`, () =>
