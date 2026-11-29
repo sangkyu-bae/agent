@@ -1,10 +1,17 @@
 // stock-analysis-agents §9.4 설정 — 역할 매핑 11행(역할·에이전트·빌더로 이동) + "기본 에이전트 만들기".
 // 지침·모델·도구는 빌더에서 바꾼다(D3) — 여기서는 어떤 에이전트를 쓰는지만 정한다.
+// ma-judgement-criteria §6.1 — 역할별 "기본 지침으로 바꾸기"(확인 후에만, 지침만 교체).
 import { useState } from 'react';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Link } from 'react-router-dom';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import { useBootstrapAgents, useRoleAgents, useSaveRoleAgents } from '@/hooks/useMarketAnalysis';
+import {
+  useBootstrapAgents,
+  useResetRolePrompt,
+  useRoleAgents,
+  useSaveRoleAgents,
+} from '@/hooks/useMarketAnalysis';
 import type { RoleAgentRow } from '@/types/marketAnalysis';
 import { marketAnalysisErrorMessage } from '@/utils/marketAnalysis';
 import { Card, ErrorBox, Loading, Table, Td, Th } from './parts';
@@ -20,13 +27,16 @@ const RoleAgentForm = ({
   canManage,
   save,
   bootstrap,
+  reset,
 }: {
   rows: RoleAgentRow[];
   canManage: boolean;
   /** 부모가 들고 있는 mutation — 매핑이 바뀌어 표가 새로 그려져도 결과가 남는다 */
   save: ReturnType<typeof useSaveRoleAgents>;
   bootstrap: ReturnType<typeof useBootstrapAgents>;
+  reset: ReturnType<typeof useResetRolePrompt>;
 }) => {
+  const [confirmRole, setConfirmRole] = useState<RoleAgentRow | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>(() =>
     Object.fromEntries(rows.map((r) => [r.role, r.agent_id ?? ''])),
   );
@@ -80,12 +90,18 @@ const RoleAgentForm = ({
           ))}
         </ul>
       )}
+      {reset.isSuccess && (
+        <p role="status" className="mb-2 text-sm text-success">
+          {rows.find((r) => r.role === reset.data.role)?.name ?? reset.data.role} 지침을 기본값으로 바꿨습니다.
+        </p>
+      )}
       <Table label="역할별 에이전트">
         <thead>
           <tr>
             <Th>역할</Th>
             <Th>에이전트 ID</Th>
             <Th>빌더</Th>
+            {canManage && <Th>기본 지침</Th>}
           </tr>
         </thead>
         <tbody>
@@ -123,6 +139,25 @@ const RoleAgentForm = ({
                   '-'
                 )}
               </Td>
+              {canManage && (
+                <Td>
+                  {r.agent_id ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`${r.name} 기본 지침으로 바꾸기`}
+                      onClick={() => {
+                        reset.reset();
+                        setConfirmRole(r);
+                      }}
+                    >
+                      기본 지침으로 바꾸기
+                    </Button>
+                  ) : (
+                    '-'
+                  )}
+                </Td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -145,6 +180,19 @@ const RoleAgentForm = ({
           </Button>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={confirmRole !== null}
+        title={`${confirmRole?.name ?? ''} 기본 지침으로 바꾸기`}
+        description="이 역할의 지침을 기본값으로 덮어씁니다. 빌더에서 직접 고친 내용은 사라집니다. 모델·도구는 그대로입니다."
+        confirmLabel="바꾸기"
+        variant="warning"
+        isPending={reset.isPending}
+        error={reset.isError ? marketAnalysisErrorMessage(reset.error, '지침을 바꾸지 못했습니다.') : null}
+        onClose={() => setConfirmRole(null)}
+        onConfirm={() =>
+          confirmRole && reset.mutate(confirmRole.role, { onSuccess: () => setConfirmRole(null) })
+        }
+      />
     </Card>
   );
 };
@@ -153,6 +201,7 @@ const RoleAgentTable = ({ canManage }: RoleAgentTableProps) => {
   const query = useRoleAgents();
   const save = useSaveRoleAgents();
   const bootstrap = useBootstrapAgents();
+  const reset = useResetRolePrompt();
   if (query.isLoading) return <Loading />;
   if (query.isError) return <ErrorBox error={query.error} fallback="역할 매핑을 불러오지 못했습니다." />;
   if (!query.data) return null;
@@ -164,6 +213,7 @@ const RoleAgentTable = ({ canManage }: RoleAgentTableProps) => {
       canManage={canManage}
       save={save}
       bootstrap={bootstrap}
+      reset={reset}
     />
   );
 };

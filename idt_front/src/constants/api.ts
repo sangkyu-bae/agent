@@ -455,4 +455,7 @@ export const API_ENDPOINTS = {
   MARKET_ANALYSIS_SETTINGS_ENABLED: '/api/v1/market-analysis/settings/enabled',
   MARKET_ANALYSIS_ROLE_AGENTS: '/api/v1/market-analysis/role-agents',
   MARKET_ANALYSIS_BOOTSTRAP: '/api/v1/market-analysis/bootstrap-agents',
+  // ma-judgement-criteria §4.2 — 역할 에이전트 지침을 기본값으로
+  MARKET_ANALYSIS_RESET_PROMPT: (role: string) =>
+    `/api/v1/market-analysis/role-agents/${encodeURIComponent(role)}/reset-prompt`,
 } as const;

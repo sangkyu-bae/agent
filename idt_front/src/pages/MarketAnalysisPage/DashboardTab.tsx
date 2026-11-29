@@ -148,8 +148,30 @@ const DashboardDetails = ({
   onOpenRounds: () => void;
 }) => {
   const round = d.last_round;
+  const sectors = d.sector_distribution ?? [];
   return (
     <>
+      {/* ma-judgement-criteria §6.1 — 보유 포지션 섹터 분포 (표준 업종명 밖은 '미확인') */}
+      <Card title="섹터별 보유 분포">
+        {sectors.length > 0 ? (
+          <ul className="space-y-2 text-sm">
+            {sectors.map((s) => (
+              <li key={s.sector} className="flex items-center gap-3">
+                <span className="w-28 shrink-0 text-fg">{s.sector}</span>
+                <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted" aria-hidden="true">
+                  <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.round(s.ratio * 100)}%` }} />
+                </span>
+                <span className="w-28 shrink-0 text-right tabular-nums text-fg-muted">
+                  {s.count}종목 · {(s.ratio * 100).toFixed(1)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>보유 종목이 없어 섹터 분포가 없습니다.</Empty>
+        )}
+      </Card>
+
       <Card title="누적 수익률">
         {d.equity.length > 0 ? (
           <EquityChart points={d.equity} />

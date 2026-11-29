@@ -7,6 +7,7 @@ import {
   roundKindAt,
   settingFieldErrors,
   translateSkipReason,
+  decisionGateNotes,
   withinPeriod,
   withoutSwitch,
   formatSignalValues,
@@ -14,6 +15,21 @@ import {
 } from './marketAnalysis';
 
 describe('translateSkipReason', () => {
+  it('ma-judgement-criteria — 앞의 미진입 코드 여러 개와 새 게이트 사유를 푼다', () => {
+    expect(
+      translateSkipReason(
+        'MOMENTUM_LOW,TREND_GATE: 신호 부족 · GATE: MOMENTUM_BELOW_MIN(1<2, bear), TREND_GATE, SECTOR_LIMIT(전기·전자 3>=3)',
+      ),
+    ).toEqual([
+      '모멘텀 신호 부족',
+      '추세 게이트(60일선 아래 하락 추세)',
+      '신호 부족',
+      '모멘텀 신호가 체제별 최소보다 적음 (1<2, bear)',
+      '추세 게이트(60일선 아래 하락 추세)',
+      '같은 섹터 보유 한도 (전기·전자 3>=3)',
+    ]);
+  });
+
   it('판단 사유는 그대로, 게이트 코드는 한글로 푼다', () => {
     expect(
       translateSkipReason('거래량 부족 · GATE: DECISION_SKIP, RR_BELOW_MIN(1.60<2.00), NO_SLOT'),
@@ -96,5 +112,51 @@ describe('roundKindAt — 서울 15:30 기준 (자동 회차와 같은 규칙)',
     ['2026-11-26T15:30:00Z', 'intraday'], // 다음 날 00:30
   ])('%s → %s', (iso, kind) => {
     expect(roundKindAt(new Date(iso))).toBe(kind);
+  });
+});
+
+
+describe('decisionGateNotes (Check I-2)', () => {
+  const base = { kind: 'buy' as const, gate: null };
+
+  it('서버·모델 신호 수 불일치와 점수 상한을 알린다', () => {
+    expect(
+      decisionGateNotes({
+        ...base,
+        gate: {
+          momentum: { code: 1, model: 3, mismatch: true, signals: ['SMART_MONEY'] },
+          score: { model: 8, applied: 4, capped: true },
+          fundamental_check: { F1: { result: 'pass', note: '' } },
+        },
+      }),
+    ).toEqual([
+      '신호 수 불일치 — 모델 3개 · 서버 판정 1개 (서버 값 적용)',
+      '추세 게이트로 점수 상한 적용 (8 → 4점)',
+    ]);
+  });
+
+  it('v2 필드가 없는 매수 판단은 기본 지침으로 바꾸기를 권한다', () => {
+    const notes = decisionGateNotes({
+      ...base,
+      gate: { momentum: { code: 2, model: null, mismatch: false, signals: [] }, fundamental_check: null },
+    });
+    expect(notes).toEqual([
+      '이 판단 에이전트는 이전 지침입니다. 설정 › 역할별 에이전트에서 기본 지침으로 바꾸기를 권장합니다.',
+    ]);
+  });
+
+  it('이전 서버의 판단(momentum 키 없음)·매도 판단·문제없는 판단은 알릴 것이 없다', () => {
+    expect(decisionGateNotes({ ...base, gate: { passed: true } })).toEqual([]);
+    expect(decisionGateNotes({ kind: 'sell', gate: { momentum: { code: 0, model: null, mismatch: false, signals: [] } } })).toEqual([]);
+    expect(
+      decisionGateNotes({
+        ...base,
+        gate: {
+          momentum: { code: 2, model: 2, mismatch: false, signals: [] },
+          score: { model: 6, applied: 6, capped: false },
+          fundamental_check: {},
+        },
+      }),
+    ).toEqual([]);
   });
 });

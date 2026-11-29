@@ -228,6 +228,65 @@ const SettingsForm = ({
         </label>
       </Card>
 
+      <Card title="섹터 한도 · 모멘텀 · 청산 (서버가 다시 계산)">
+        <p className="mb-2 text-xs text-fg-muted">
+          값은 매수 판단 에이전트에게 [판단 기준]으로 그대로 전달되고, 서버 진입·청산 규칙도 같은 값을 씁니다.
+        </p>
+        <div className="mb-3 grid gap-3 md:grid-cols-3">
+          <Field label="같은 섹터 최대 종목 수" error={errors.max_same_sector}>
+            <input aria-label="같은 섹터 최대 종목 수" {...num('max_same_sector')} />
+          </Field>
+          <Field label="한 섹터 최대 비율 (0~1)" error={errors.max_sector_ratio}>
+            <input aria-label="한 섹터 최대 비율" step="0.05" {...num('max_sector_ratio')} />
+          </Field>
+          <Field label="비율 검사 시작 보유 종목 수" error={errors.sector_ratio_min_positions}>
+            <input aria-label="비율 검사 시작 보유 종목 수" {...num('sector_ratio_min_positions')} />
+          </Field>
+        </div>
+        <p className="mb-2 text-xs text-fg-muted">체제별 최소 모멘텀 신호 수 (서버 판정 신호 5종 중)</p>
+        <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+          {REGIMES.map((r) => (
+            <Field key={r} label={REGIME_LABELS[r]}>
+              <input
+                aria-label={`${REGIME_LABELS[r]} 최소 모멘텀 신호`}
+                type="number"
+                value={String(form.min_momentum_by_regime?.[r] ?? '')}
+                onChange={(e) =>
+                  set('min_momentum_by_regime', { ...form.min_momentum_by_regime, [r]: Number(e.target.value) })
+                }
+                className={inputClass}
+              />
+            </Field>
+          ))}
+        </div>
+        {errors.min_momentum_by_regime && <p className="mb-2 text-xs text-danger">{errors.min_momentum_by_regime}</p>}
+        <p className="mb-2 text-xs text-fg-muted">
+          청산 — 목표가 도달은 청산하지 않고 기록만 합니다. 손절은 모든 회차, 트레일링·추세 약화는 지정 시각 이후 회차에서만.
+        </p>
+        <div className="grid gap-3 md:grid-cols-5">
+          <Field label="트레일링 활성 수익률 (%)" error={errors.trail_activation_pct}>
+            <input aria-label="트레일링 활성 수익률" step="0.5" {...num('trail_activation_pct')} />
+          </Field>
+          <Field label="허용 하락 · 상승 체제 (%)" error={errors.trail_pct_bull}>
+            <input aria-label="상승 체제 허용 하락" step="0.5" {...num('trail_pct_bull')} />
+          </Field>
+          <Field label="허용 하락 · 그 외 (%)" error={errors.trail_pct_other}>
+            <input aria-label="그 외 체제 허용 하락" step="0.5" {...num('trail_pct_other')} />
+          </Field>
+          <Field label="추세 약화 연속 하락 일수" error={errors.trend_exit_down_days}>
+            <input aria-label="추세 약화 연속 하락 일수" {...num('trend_exit_down_days')} />
+          </Field>
+          <Field label="트레일링·추세 청산 시각 (서울)" error={errors.late_exit_time}>
+            <input
+              aria-label="트레일링·추세 청산 시각"
+              value={form.late_exit_time ?? ''}
+              onChange={(e) => set('late_exit_time', e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+      </Card>
+
       <Card title="매매 원칙">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="판단에 넣을 원칙 수" error={errors.max_principles}>

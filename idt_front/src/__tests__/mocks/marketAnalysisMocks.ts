@@ -73,6 +73,10 @@ export const MA_DASHBOARD: MarketAnalysisDashboardResponse = {
   ],
   regime: { date: '2026-11-26', value: 'bear' },
   last_round: MA_ROUND,
+  sector_distribution: [
+    { sector: '전기·전자', count: 2, ratio: 0.6667 },
+    { sector: '미확인', count: 1, ratio: 0.3333 },
+  ],
 };
 
 export const MA_DASHBOARD_OFF: MarketAnalysisDashboardResponse = {
@@ -304,6 +308,16 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   kis_server_id: 'kis-1',
   dart_server_id: null,
   perplexity_server_id: null,
+  max_same_sector: 3,
+  max_sector_ratio: 0.3,
+  sector_ratio_min_positions: 4,
+  min_momentum_by_regime: { strong_bull: 1, bull: 1, neutral: 1, bear: 2, strong_bear: 2 },
+  judgement_params: null,
+  trail_activation_pct: 5,
+  trail_pct_bull: 8,
+  trail_pct_other: 5,
+  trend_exit_down_days: 3,
+  late_exit_time: '14:00',
 };
 
 export const MA_ROLE_AGENTS: RoleAgentsResponse = {
@@ -364,3 +378,56 @@ export const marketAnalysisHandlers = (access: MarketAnalysisAccessResponse = MA
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_SETTINGS}`, () => HttpResponse.json(MA_SETTINGS)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_ROLE_AGENTS}`, () => HttpResponse.json(MA_ROLE_AGENTS)),
 ];
+
+
+// ── ma-judgement-criteria §3.5 · §4.2 ─────────────────────────────────────
+
+export const MA_OPEN_POSITIONS_V2: MarketAnalysisPage<MarketPosition> = {
+  items: [
+    position({
+      sector: '전기·전자',
+      sector_code: '0013',
+      sector_source: 'kis',
+      peak_price: 12500,
+      target_hit_at: '2026-11-25T05:00:00+00:00',
+      current_price: 12300,
+      unrealized_rate: 23,
+    }),
+  ],
+  total: 1,
+  page: 1,
+  size: 20,
+};
+
+export const MA_CLOSED_POSITIONS_V2: MarketAnalysisPage<MarketPosition> = {
+  items: [
+    position({ id: 7, status: 'closed', exit_reason: 'trail', exit_price: 11500, profit_rate: 15, holding_days: 9 }),
+    position({ id: 8, status: 'closed', exit_reason: 'trend', exit_price: 9700, profit_rate: -3, holding_days: 4 }),
+  ],
+  total: 2,
+  page: 1,
+  size: 20,
+};
+
+export const MA_REPORT_DETAIL_V2: MarketReportDetail = {
+  ...MA_REPORT_DETAIL,
+  header_facts: {
+    ...MA_REPORT_DETAIL.header_facts,
+    sector: { name: '전기·전자', code: '0013', source: 'kis', level: 'mid', board: 'kospi' },
+    judgement_facts: {
+      close: '71200',
+      ma: { '5': '70300', '20': '68900', '60': '65900', '120': '63200' },
+      ma20_slope_pct: '0.80',
+      volume_ratio: '1.40',
+      smart_streak: 4,
+      near_high_pct: '93.07',
+      high_n_bars: 250,
+      sector_change_20d: '6.20',
+      board_change_20d: '2.10',
+    },
+    evidence_status: { daily: 'OK', sector_index: 'SOURCE_UNAVAILABLE' },
+    signals_code: ['SMART_MONEY', 'SECTOR_UP'],
+    trend_gate: false,
+    overheated: false,
+  },
+};

@@ -3,10 +3,13 @@ import { ApiError } from '@/services/api/ApiError';
 import {
   SKIP_REASON_LABELS,
   type MarketAnalysisSettings,
+  type MarketDecision,
   type MarketAnalysisSettingsUpdate,
 } from '@/types/marketAnalysis';
 
 const CODE = /^([A-Z][A-Z_]+)(?:\((.*)\))?(?::\s*(.*))?$/;
+// ma-judgement-criteria §5.3 — 판단 사유 앞의 미진입 코드 여러 개: `CODE_A,CODE_B: 사유`
+const CODE_LIST = /^([A-Z][A-Z_]+(?:,[A-Z][A-Z_]+)+)(?::\s*(.*))?$/;
 
 const translateCode = (raw: string): string => {
   const m = CODE.exec(raw.trim());
@@ -33,7 +36,13 @@ export const translateSkipReason = (reason: string | null | undefined): string[]
         .split(/,\s*(?=[A-Z])/)
         .forEach((code) => code.trim() && out.push(translateCode(code)));
     } else {
-      out.push(translateCode(text));
+      const list = CODE_LIST.exec(text);
+      if (list) {
+        list[1].split(',').forEach((code) => out.push(translateCode(code)));
+        if (list[2]) out.push(list[2]);
+      } else {
+        out.push(translateCode(text));
+      }
     }
   }
   return out;
@@ -171,3 +180,24 @@ export const formatSignalValues = (values: Record<string, unknown> | undefined):
 
 export const signalArrow = (direction: string | undefined): string =>
   (direction && DIRECTION_ARROWS[direction]) || '';
+
+/**
+ * ma-judgement-criteria Check I-2 — 판단의 서버 재검증 기록을 사람이 읽을 문장으로.
+ * 신호 수 불일치 · 추세 게이트 점수 상한 · 이전 지침 에이전트(v2 필드 없음) 권고.
+ */
+export const decisionGateNotes = (d: Pick<MarketDecision, 'kind' | 'gate'>): string[] => {
+  const gate = d.gate;
+  if (!gate) return [];
+  const notes: string[] = [];
+  const m = gate.momentum;
+  if (m?.mismatch) {
+    notes.push(`신호 수 불일치 — 모델 ${m.model ?? '-'}개 · 서버 판정 ${m.code ?? '-'}개 (서버 값 적용)`);
+  }
+  if (gate.score?.capped) {
+    notes.push(`추세 게이트로 점수 상한 적용 (${gate.score.model} → ${gate.score.applied}점)`);
+  }
+  if (d.kind === 'buy' && m && m.model === null && !gate.fundamental_check) {
+    notes.push('이 판단 에이전트는 이전 지침입니다. 설정 › 역할별 에이전트에서 기본 지침으로 바꾸기를 권장합니다.');
+  }
+  return notes;
+};
