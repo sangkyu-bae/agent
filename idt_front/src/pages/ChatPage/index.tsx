@@ -47,6 +47,8 @@ import {
 } from '@/utils/imageAttachmentValidators';
 import type { AgentChatOutletContext, AgentSummary } from '@/types/agent';
 import type { ChatToolEvent } from '@/hooks/useChatStream';
+import type { ReasoningEffort } from '@/types/reasoningEffort';
+import { keepIfSupported, supportedEffortsOf } from '@/utils/reasoningEffort';
 
 interface EmptyAgentStateProps {
   agent: AgentSummary | null;
@@ -117,6 +119,8 @@ type ActiveStream =
       placeholderId: string;
       // ws-agent-excel-attachment: 업로드된 엑셀 등 첨부 참조
       attachments?: AgentAttachmentRef[];
+      // agent-reasoning-effort §5.2: 이번 메시지의 추론 강도 (null = 에이전트 기본)
+      reasoningEffort?: ReasoningEffort | null;
     };
 
 interface NormalizedView {
@@ -168,6 +172,31 @@ const ChatPage = () => {
     const model = llmModels?.find((m) => m.id === selectedAgent?.llmModelId);
     return model ? model.supports_vision !== false : true;
   }, [llmModels, selectedAgent?.llmModelId]);
+
+  // agent-reasoning-effort §5.2: 에이전트 채팅 + 지원 모델일 때만 메뉴.
+  // 고른 값은 고른 에이전트와 함께 보관하고, 에이전트가 바뀌면 렌더 중에 비운다
+  // (Act-1 I-1: A→B→A 로 돌아와도 A 의 선택이 되살아나지 않게).
+  const isAgentChat = !!selectedAgent && selectedAgent.id !== 'super';
+  const effortOptions = useMemo(
+    () =>
+      isAgentChat
+        ? supportedEffortsOf(llmModels?.find((m) => m.id === selectedAgent?.llmModelId))
+        : [],
+    [isAgentChat, llmModels, selectedAgent?.llmModelId],
+  );
+  const [effortChoice, setEffortChoice] = useState<{
+    agentId: string | null;
+    effort: ReasoningEffort | null;
+  }>({ agentId, effort: null });
+  if (effortChoice.agentId !== agentId) {
+    setEffortChoice({ agentId, effort: null });
+  }
+  const reasoningEffort = keepIfSupported(
+    effortChoice.agentId === agentId ? effortChoice.effort : null,
+    effortOptions,
+  );
+  const handleReasoningEffortChange = (effort: ReasoningEffort | null) =>
+    setEffortChoice({ agentId, effort });
 
   const draftSessionIds = useMemo(
     () => new Set(sessions.filter((s) => s.title === '새 대화' && s.messages.length === 0).map((s) => s.id)),
@@ -247,6 +276,7 @@ const ChatPage = () => {
     query: activeStream?.kind === 'agent' ? activeStream.message : '',
     sessionId: activeStream?.kind === 'agent' ? activeStream.sessionId : undefined,
     attachments: activeStream?.kind === 'agent' ? activeStream.attachments : undefined,
+    reasoningEffort: activeStream?.kind === 'agent' ? activeStream.reasoningEffort : undefined,
     enabled: activeStream?.kind === 'agent',
   });
 
@@ -476,6 +506,7 @@ const ChatPage = () => {
           sentAttachments.length > 0
             ? sentAttachments.map((a): AgentAttachmentRef => a.ref)
             : undefined,
+        reasoningEffort,
       });
       lastSentAttachmentsRef.current = sentAttachments;
       setPendingAttachments([]); // 전송과 함께 첨부 소진(run 1회성)
@@ -605,6 +636,9 @@ const ChatPage = () => {
           attachmentNotice={attachmentNotice}
           backgroundEnabled={!!selectedAgent && selectedAgent.id !== 'super'}
           onSendBackground={handleSendBackground}
+          effortOptions={effortOptions}
+          reasoningEffort={reasoningEffort}
+          onReasoningEffortChange={handleReasoningEffortChange}
         />
       </div>
     </div>

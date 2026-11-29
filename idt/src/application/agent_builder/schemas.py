@@ -8,6 +8,12 @@ from pydantic.json_schema import SkipJsonSchema
 from src.application.document_extractor.schemas import TemplateSlotDto
 from src.application.tool_access.schemas import ExcludedToolInfo, ToolAccessInfo
 
+# agent-reasoning-effort §4.2: 스키마 단계에서 받는 값 — 모델별 허용은 정책이 판정한다.
+# domain REASONING_EFFORT_VALUES 와 같은 집합(tests 가 대조).
+ReasoningEffortValue = Literal[
+    "none", "minimal", "low", "medium", "high", "xhigh", "max",
+]
+
 
 
 # agent-opener D4: 항목 길이 상한(strip 전 기준). 개수 상한은 각 요청의 Field(max_length=12).
@@ -132,6 +138,8 @@ class CreateAgentRequest(BaseModel):
     visibility: str = Field("private", pattern="^(private|department|public)$")
     department_id: str | None = None
     temperature: float = Field(0.70, ge=0.0, le=2.0)
+    # agent-reasoning-effort §4.1: None = 모델 기본값. 모델이 받지 않으면 422.
+    reasoning_effort: ReasoningEffortValue | None = None
     # agent-recursion-limit D10: supervisor 반복 한도 (미전달 시 25)
     max_iterations: int = Field(25, ge=10, le=1000)
     # agent-token-limit D4: supervisor 토큰 예산 (미전달 시 50000, 범위 8000~500000)
@@ -184,6 +192,7 @@ class CreateAgentResponse(BaseModel):
     max_visibility: str | None = None
     department_id: str | None = None
     temperature: float
+    reasoning_effort: str | None = None
     max_iterations: int = 25
     # agent-token-limit D4
     token_limit: int = 50000
@@ -200,6 +209,9 @@ class UpdateAgentRequest(BaseModel):
     visibility: str | None = Field(None, pattern="^(private|department|public)$")
     department_id: str | None = None
     temperature: float | None = Field(None, ge=0.0, le=2.0)
+    # agent-reasoning-effort §4.1: 생략 = 무변경, 명시적 null = 해제(모델 기본값).
+    # 둘의 구분은 model_fields_set 으로 한다 (update use case).
+    reasoning_effort: ReasoningEffortValue | None = None
     # agent-recursion-limit D10: None = 반복 한도 변경 안 함
     max_iterations: int | None = Field(None, ge=10, le=1000)
     # agent-token-limit D4: None = 토큰 예산 변경 안 함
@@ -241,6 +253,8 @@ class UpdateAgentResponse(BaseModel):
     visibility: str = "private"
     visibility_clamped: bool = False
     max_visibility: str | None = None
+    # agent-reasoning-effort: 수정 후 저장값
+    reasoning_effort: str | None = None
 
 
 class DocumentGenerationTypeInfo(BaseModel):
@@ -304,6 +318,8 @@ class GetAgentResponse(BaseModel):
     department_id: str | None = None
     department_name: str | None = None
     temperature: float
+    # agent-reasoning-effort: edit 폼 프라임용 (None = 모델 기본값)
+    reasoning_effort: str | None = None
     # agent-recursion-limit D10: edit 폼 프라임용
     max_iterations: int = 25
     # agent-token-limit D4: edit 폼 프라임용
@@ -336,6 +352,10 @@ class RunAgentRequest(BaseModel):
     llm_model_id_override: str | None = None
     # D9: 0.0은 falsy이므로 소비 측에서 반드시 `is not None`으로 판정해야 한다.
     temperature_override: float | None = Field(default=None, ge=0.0, le=2.0)
+    # agent-reasoning-effort §4.1: 이번 실행만의 추론 강도(채팅 메뉴). HTTP 본문
+    # (RunAgentHttpRequest)에도 노출되는 것이 의도다 — 허용 문자열만 받고, 실행
+    # 모델이 받지 않으면 무시된다. 프롬프트에 들어가는 값이 아니다(C1 과 다름).
+    reasoning_effort_override: ReasoningEffortValue | None = None
     # D2: 평가 실행은 conversation_message를 남기지 않는다 — 스윕 1회가
     # 모델 수 × 케이스 수만큼 세션을 만들어 사용자 대화 이력을 오염시킨다.
     persist_conversation: bool = True

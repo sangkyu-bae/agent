@@ -15,6 +15,7 @@ from enum import StrEnum
 from src.application.market_analysis.default_prompts import (
     ROLE_NAMES,
     ROLE_PROMPTS,
+    ROLE_REASONING_EFFORTS,
     ROLE_TOKEN_LIMITS,
     ROLE_TOOLS,
 )
@@ -99,6 +100,7 @@ class BootstrapAgentsUseCase:
                 owner_user_id=owner_user_id,
                 token_limit=ROLE_TOKEN_LIMITS[role],
                 request_id=request_id,
+                reasoning_effort=ROLE_REASONING_EFFORTS[role],
             )
             if agent_id is None:
                 self._logger.warning(

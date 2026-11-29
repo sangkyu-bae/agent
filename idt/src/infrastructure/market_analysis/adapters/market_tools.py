@@ -29,6 +29,13 @@ from src.domain.market_analysis.tool_policy import (
 ServerFinder = Callable[[str, str], Awaitable[Any]]
 ClientFactory = Callable[[Any, str, str], Any]
 
+# 서버 하나에 동시에 여는 MCP 세션 수. 2026-11-27 회차에서 종목 2개 × 호출 4개가
+# 한꺼번에 SSE 세션을 열어 연결 단계 실패가 났다. 실측상 서버는 요청을 거의 하나씩
+# 처리해 동시 세션을 늘려도 빨라지지 않는다.
+DEFAULT_MAX_CONCURRENT_PER_SERVER = 3
+# 추적 트리 도구 노드에 남기는 결과 길이 (가격 이력·공시 목록은 길다)
+TRACE_TEXT_MAX = 4000
+
 
 class PlatformMarketTools:
     def __init__(
@@ -38,13 +45,76 @@ class PlatformMarketTools:
         client_factory: ClientFactory,
         news_search: Callable[..., str],
         logger: LoggerInterface,
+        max_concurrent_per_server: int = DEFAULT_MAX_CONCURRENT_PER_SERVER,
+        tracer: Any = None,
     ) -> None:
         self._find = server_finder
         self._client_factory = client_factory
         self._news_search = news_search
         self._logger = logger
+        self._slot_limit = max(1, max_concurrent_per_server)
+        self._slots: dict[str, asyncio.Semaphore] = {}
+        self._tracer = tracer
+
+    def _slot(self, server_id: str) -> asyncio.Semaphore:
+        slot = self._slots.get(server_id)
+        if slot is None:
+            slot = self._slots[server_id] = asyncio.Semaphore(self._slot_limit)
+        return slot
 
     async def call(
+        self,
+        *,
+        source: ToolSource,
+        server_id: str,
+        tool: str,
+        args: dict[str, Any],
+        run_as_user_id: str,
+        request_id: str,
+    ) -> ToolOutcome:
+        return await self._traced(
+            f"{source.value}:{tool}",
+            args,
+            self._call(
+                source=source,
+                server_id=server_id,
+                tool=tool,
+                args=args,
+                run_as_user_id=run_as_user_id,
+                request_id=request_id,
+            ),
+        )
+
+    async def news(
+        self, *, query: str, days: int, max_results: int, request_id: str
+    ) -> ToolOutcome:
+        args = {"query": query, "days": days, "max_results": max_results}
+        return await self._traced(
+            "tavily:search",
+            args,
+            self._news(
+                query=query, days=days, max_results=max_results, request_id=request_id
+            ),
+        )
+
+    async def _traced(
+        self, name: str, args: dict[str, Any], work: Awaitable[ToolOutcome]
+    ) -> ToolOutcome:
+        """추적 트리에 도구 노드로 남긴다 (트리가 열려 있을 때만 실제로 기록된다)."""
+        if self._tracer is None:
+            return await work
+        async with self._tracer.span(name, run_type="tool", inputs=args) as span:
+            outcome = await work
+            span.set_output(
+                {
+                    "is_error": outcome.is_error,
+                    "error_code": outcome.error_code,
+                    "text": (outcome.text or "")[:TRACE_TEXT_MAX],
+                }
+            )
+            return outcome
+
+    async def _call(
         self,
         *,
         source: ToolSource,
@@ -94,7 +164,8 @@ class PlatformMarketTools:
 
         try:
             client = self._client_factory(registration, run_as_user_id, request_id)
-            result = await client.call_tool(tool, args, request_id)
+            async with self._slot(server_id):
+                result = await client.call_tool(tool, args, request_id)
         except Exception as e:  # noqa: BLE001 — 전송 실패도 값으로 돌려준다
             self._logger.warning(
                 "market_analysis tool call failed",
@@ -102,7 +173,10 @@ class PlatformMarketTools:
                 request_id=request_id,
                 tool=f"{source}:{tool}",
             )
-            return fail("TOOL_CALL_FAILED", f"{type(e).__name__}: {str(e)[:200]}")
+            cause = _root_cause(e)
+            timed_out = isinstance(cause, TimeoutError)
+            code = "TOOL_TIMEOUT" if timed_out else "TOOL_CALL_FAILED"
+            return fail(code, f"{type(cause).__name__}: {str(cause)[:200]}")
 
         text = str(getattr(result, "content", "") or "")
         if getattr(result, "is_error", False):
@@ -117,7 +191,7 @@ class PlatformMarketTools:
             cost_usd=_reported_cost(payload),
         )
 
-    async def news(
+    async def _news(
         self, *, query: str, days: int, max_results: int, request_id: str
     ) -> ToolOutcome:
         args = {"query": query, "days": days, "max_results": max_results}
@@ -149,6 +223,14 @@ class PlatformMarketTools:
             payload=_json_or_none(text),
             text=text,
         )
+
+
+def _root_cause(exc: BaseException) -> BaseException:
+    """MCP SDK 는 anyio TaskGroup 안에서 돌아 원인이 ExceptionGroup 으로 감싸인다.
+    근거에 껍데기 이름만 남으면 원인을 알 수 없다 — 첫 안쪽 예외까지 내려간다."""
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return exc
 
 
 def _json_or_none(text: str) -> Any:

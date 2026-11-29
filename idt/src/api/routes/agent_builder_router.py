@@ -50,6 +50,7 @@ from src.application.agent_builder.schemas import (
     UpdateSubscriptionRequest,
     WorkerInfo,
 )
+from src.domain.llm.reasoning_effort_policy import ReasoningEffortNotSupportedError
 
 from src.application.agent_skill.schemas import (
     AttachSkillRequest,
@@ -196,6 +197,9 @@ async def create_agent(
         raise tool_access_denied_http_exception(e)
     except PermissionError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    except ReasoningEffortNotSupportedError as e:
+        # ValueError 하위형 — 반드시 그보다 먼저 잡는다 (agent-reasoning-effort §4.2)
+        raise reasoning_effort_http_exception(e)
     except ValueError as e:
         raise _attach_skill_http_error(e)
     except DocumentExtractorError as e:
@@ -281,6 +285,8 @@ async def update_agent(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(e) or "수정 권한 없음",
         )
+    except ReasoningEffortNotSupportedError as e:
+        raise reasoning_effort_http_exception(e)
     except ValueError as e:
         raise save_error_http_exception(e)
     except DocumentExtractorError as e:
@@ -724,3 +730,17 @@ async def detach_skill(
         raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+def reasoning_effort_http_exception(
+    e: ReasoningEffortNotSupportedError,
+) -> HTTPException:
+    """agent-reasoning-effort §4.2: 422 + 지원 단계 목록 (화면이 그대로 안내)."""
+    return HTTPException(
+        status_code=422,
+        detail={
+            "code": "REASONING_EFFORT_NOT_SUPPORTED",
+            "message": str(e),
+            "supported": list(e.supported),
+        },
+    )

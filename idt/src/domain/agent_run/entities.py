@@ -45,6 +45,8 @@ class AgentRun:
     latency_ms: Optional[int]
     error_message: Optional[str]
     error_stack: Optional[str]
+    # agent-reasoning-effort §3.3: 이 실행에 실제 적용한 추론 강도 (None=미전달)
+    reasoning_effort: str | None = None
 
 
 @dataclass

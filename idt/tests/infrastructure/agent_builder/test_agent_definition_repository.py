@@ -119,6 +119,8 @@ class TestAgentDefinitionRepositoryFindById:
         mock_model.max_iterations = 25
         # agent-token-limit D5: row→entity 매핑
         mock_model.token_limit = 60000
+        # agent-reasoning-effort: row→entity 매핑 (V105 컬럼)
+        mock_model.reasoning_effort = "medium"
         mock_model.created_at = now
         mock_model.updated_at = now
         mock_model.tools = [mock_tool]
@@ -132,6 +134,7 @@ class TestAgentDefinitionRepositoryFindById:
         assert result.id == "agent-1"
         assert result.max_iterations == 25
         assert result.token_limit == 60000
+        assert result.reasoning_effort == "medium"
         assert len(result.workers) == 1
         assert result.workers[0].tool_id == "tavily_search"
 
@@ -278,3 +281,30 @@ class TestMiddlewareSyncPreservesConfig:
             dialect=mysql.dialect(), compile_kwargs={"literal_binds": True}
         ))
         assert "NOT IN" in sql.upper() and "approval_gate" in sql
+
+
+class TestAgentDefinitionRepositoryReasoningEffort:
+    """agent-reasoning-effort §3.3 — save·update·row→entity 매핑."""
+
+    @pytest.mark.asyncio
+    async def test_save_persists_reasoning_effort(self):
+        repo, session = _make_repo()
+        agent = _make_agent()
+        agent.reasoning_effort = "low"
+        await repo.save(agent, "req-1")
+        assert session.add.call_args[0][0].reasoning_effort == "low"
+
+    @pytest.mark.asyncio
+    async def test_update_persists_reasoning_effort_including_clear(self):
+        repo, session = _make_repo()
+        mock_model = MagicMock()
+        mock_model.tools = []
+        mock_model.reasoning_effort = "high"
+        mock_result = MagicMock()
+        mock_result.scalar_one.return_value = mock_model
+        session.execute.return_value = mock_result
+
+        agent = _make_agent()
+        agent.reasoning_effort = None
+        await repo.update(agent, "req-1")
+        assert mock_model.reasoning_effort is None

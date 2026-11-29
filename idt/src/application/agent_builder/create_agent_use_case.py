@@ -48,6 +48,7 @@ from src.domain.agent_builder.schemas import (
     WorkflowSkeleton,
 )
 from src.domain.auth.entities import UserRole
+from src.domain.llm.reasoning_effort_policy import ensure_effort_supported
 from src.domain.collection.permission_interfaces import (
     CollectionPermissionRepositoryInterface,
 )
@@ -158,6 +159,10 @@ class CreateAgentUseCase:
             # Step 0: LLM 모델 ID 결정 (지정 없으면 기본 모델 사용)
             llm_model_id = await self._resolve_llm_model_id(
                 request.llm_model_id, request_id
+            )
+            # agent-reasoning-effort §4.2: 정한 모델이 받지 않는 값이면 422
+            await self._ensure_reasoning_effort(
+                request.reasoning_effort, llm_model_id, request_id
             )
 
             # Step 1: 도구 선택 + 플로우 결정
@@ -331,6 +336,7 @@ class CreateAgentUseCase:
                 visibility=visibility,
                 department_id=request.department_id,
                 temperature=request.temperature,
+                reasoning_effort=request.reasoning_effort,
                 max_iterations=request.max_iterations,
                 token_limit=request.token_limit,
                 created_at=now,
@@ -394,6 +400,7 @@ class CreateAgentUseCase:
                 max_visibility=max_vis,
                 department_id=saved.department_id,
                 temperature=saved.temperature,
+                reasoning_effort=saved.reasoning_effort,
                 max_iterations=saved.max_iterations,
                 token_limit=saved.token_limit,
                 openers=openers,
@@ -612,6 +619,16 @@ class CreateAgentUseCase:
         except (TypeError, ValueError):
             return []
         return [m.department_id for m in memberships]
+
+    async def _ensure_reasoning_effort(
+        self, effort: str | None, llm_model_id: str, request_id: str
+    ) -> None:
+        if effort is None:
+            return
+        model = await self._llm_model_repository.find_by_id(llm_model_id, request_id)
+        if model is None:
+            raise ValueError(f"LLM 모델을 찾을 수 없습니다: {llm_model_id}")
+        ensure_effort_supported(effort, model)
 
     async def _resolve_llm_model_id(
         self, llm_model_id: str | None, request_id: str

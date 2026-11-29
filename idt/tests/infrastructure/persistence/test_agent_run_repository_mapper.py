@@ -211,3 +211,25 @@ class TestRetrievalToDomain:
         repo = _make_repo()
         domain = repo._retrieval_to_domain(row)
         assert domain.created_at.tzinfo == timezone.utc
+
+
+class TestRunReasoningEffortMapping:
+    """agent-reasoning-effort §3.3: ai_run.reasoning_effort 왕복 매핑."""
+
+    def test_round_trip(self) -> None:
+        from src.domain.agent_run.entities import AgentRun
+        from src.domain.agent_run.value_objects import CostUsd, RunId, RunStatus, TokenUsage
+
+        run = AgentRun(
+            id=RunId(RUN_ID), conversation_id="c", user_id="u", agent_id="a",
+            llm_model_id=None, user_message_id=None, status=RunStatus.RUNNING,
+            langgraph_thread_id="c", langsmith_trace_id=None, langsmith_run_url=None,
+            token_usage=TokenUsage(), cost_usd=CostUsd(), llm_call_count=0,
+            started_at=datetime(2026, 11, 27, tzinfo=timezone.utc), ended_at=None,
+            latency_ms=None, error_message=None, error_stack=None,
+            reasoning_effort="low",
+        )
+        repo = _make_repo()
+        row = repo._run_to_orm(run)
+        assert row.reasoning_effort == "low"
+        assert repo._run_to_domain(row).reasoning_effort == "low"

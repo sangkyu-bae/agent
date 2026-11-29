@@ -3,6 +3,11 @@ import type { LlmModel } from '@/types/llmModel';
 import type { ModelSettingsValue } from '@/types/agentBuilder';
 import Dropdown from '@/components/common/Dropdown';
 import Modal from '@/components/common/Modal';
+import { REASONING_EFFORT_LABEL, type ReasoningEffort } from '@/types/reasoningEffort';
+import { keepIfSupported, supportedEffortsOf } from '@/utils/reasoningEffort';
+
+/** 추론 강도 '모델 기본값'(null) 을 Dropdown 문자열 값으로 표현 */
+const EFFORT_DEFAULT = 'default';
 
 interface ModelSettingsModalProps {
   isOpen: boolean;
@@ -32,21 +37,38 @@ const ModelSettingsModal = ({
 }: ModelSettingsModalProps) => {
   const [model, setModel] = useState(current.model);
   const [temperature, setTemperature] = useState(current.temperature);
+  const [reasoningEffort, setReasoningEffort] = useState(current.reasoningEffort ?? null);
 
   // 열릴 때마다 현재 form 값으로 로컬 상태 초기화.
   useEffect(() => {
     if (isOpen) {
       setModel(current.model);
       setTemperature(current.temperature);
+      setReasoningEffort(current.reasoningEffort ?? null);
     }
-  }, [isOpen, current.model, current.temperature]);
+  }, [isOpen, current.model, current.temperature, current.reasoningEffort]);
 
   if (!isOpen) return null;
 
   const hasActiveKey = (models ?? []).some((m) => m.is_active);
+  const findModel = (name: string) => (models ?? []).find((m) => m.model_name === name);
+  const effortsOf = (name: string) => supportedEffortsOf(findModel(name));
+  // Design Ref: agent-reasoning-effort §5.1 — 지원 단계가 없으면 행 자체를 숨긴다
+  const supportedEfforts = effortsOf(model);
+
+  // 모델을 바꿔 현재 값이 새 모델에서 무효가 되면 '모델 기본값'으로 되돌린다
+  const handleModelChange = (name: string) => {
+    setModel(name);
+    setReasoningEffort((prev) => keepIfSupported(prev, effortsOf(name)));
+  };
 
   const handleSave = () => {
-    onApply({ model, temperature });
+    // Act-1 M-2: 목록을 못 읽었거나(로딩·오류) 현재 모델이 목록에 없으면 판단할 근거가
+    // 없으므로 저장값을 그대로 둔다 — 빈 목록으로 판정해 조용히 지우지 않는다.
+    const effort = findModel(model)
+      ? keepIfSupported(reasoningEffort, supportedEfforts)
+      : reasoningEffort;
+    onApply({ model, temperature, reasoningEffort: effort });
     onClose();
   };
 
@@ -99,7 +121,7 @@ const ModelSettingsModal = ({
                 variant="model"
                 ariaLabel="모델"
                 value={model}
-                onChange={setModel}
+                onChange={handleModelChange}
                 placeholder="모델 선택"
                 options={(models ?? []).map((m) => ({
                   value: m.model_name,
@@ -120,6 +142,27 @@ const ModelSettingsModal = ({
 
         {/* 파라미터 */}
         <p className="mb-3 text-[12.5px] font-semibold text-zinc-500">파라미터</p>
+
+        {/* 추론 강도 — 지원 모델만 (agent-reasoning-effort §5.1) */}
+        {supportedEfforts.length > 0 && (
+          <div className="mb-4">
+            <label className="mb-1.5 block text-[13px] font-semibold text-zinc-700">추론 강도</label>
+            <Dropdown
+              ariaLabel="추론 강도"
+              value={reasoningEffort ?? EFFORT_DEFAULT}
+              onChange={(v) =>
+                setReasoningEffort(v === EFFORT_DEFAULT ? null : (v as ReasoningEffort))
+              }
+              options={[
+                { value: EFFORT_DEFAULT, label: '모델 기본값' },
+                ...supportedEfforts.map((e) => ({ value: e, label: REASONING_EFFORT_LABEL[e] })),
+              ]}
+            />
+            <p className="mt-1.5 text-[11.5px] text-zinc-400">
+              높을수록 답이 깊어지고 비용·시간이 늘어납니다
+            </p>
+          </div>
+        )}
 
         {/* 온도 (활성) */}
         <div className="mb-4">

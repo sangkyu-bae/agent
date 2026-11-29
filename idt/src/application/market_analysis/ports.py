@@ -10,6 +10,7 @@ Design Ref: stock-analysis-agents §4 — 플랫폼과 닿는 곳은 이 Protoco
 
 from __future__ import annotations
 
+from contextlib import AbstractAsyncContextManager
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Protocol, TypeVar
@@ -24,6 +25,7 @@ from src.domain.market_analysis.account import (
     Position,
     RegimeResult,
 )
+from src.domain.market_analysis.index_chart import IndexBar
 from src.domain.market_analysis.principle import (
     ClosedPosition,
     DecisionSummary,
@@ -48,6 +50,23 @@ from src.domain.market_analysis.value_objects import (
 )
 
 T = TypeVar("T", bound=BaseModel)
+
+
+class TraceSpan(Protocol):
+    def set_output(self, outputs: dict[str, Any]) -> None: ...
+
+
+class RoundTracer(Protocol):
+    """회차를 추적 트리 하나로 묶는다 (LangSmith). 실패해도 본 흐름을 막지 않는다."""
+
+    def span(
+        self,
+        name: str,
+        *,
+        run_type: str = "chain",
+        inputs: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> AbstractAsyncContextManager[TraceSpan]: ...
 
 
 class PermissionCodesReader(Protocol):
@@ -147,6 +166,7 @@ class AgentCreator(Protocol):
         owner_user_id: str,
         token_limit: int,
         request_id: str,
+        reasoning_effort: str | None = None,
     ) -> tuple[str | None, str | None]: ...
 
 
@@ -451,3 +471,26 @@ class QueryStore(Protocol):
     async def recent_journals(
         self, limit: int, request_id: str
     ) -> list[dict[str, Any]]: ...
+
+
+class IndexDailyStore(Protocol):
+    """market-index-ytd-chart §3.4.
+
+    ma_index_daily 읽기·덮어쓰기, ma_market_regime 읽기.
+    """
+
+    async def last_date(self, index: str, since: date, request_id: str) -> date | None:
+        """since 이후 저장된 마지막 거래일."""
+        ...
+
+    async def upsert(self, bars: list[IndexBar], request_id: str) -> int:
+        """확정 봉만 덮어써 저장, 저장한 수."""
+        ...
+
+    async def bars(
+        self, index: str, start: date, end: date, request_id: str
+    ) -> list[IndexBar]: ...
+
+    async def regimes(
+        self, start: date, end: date, request_id: str
+    ) -> list[tuple[date, str]]: ...

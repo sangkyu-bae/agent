@@ -18,8 +18,13 @@ class LLMFactoryInterface(ABC):
         self,
         llm_model: LlmModel,
         temperature: float = 0.0,
+        reasoning_effort: str | None = None,
     ) -> BaseChatModel:
-        """provider에 맞는 LLM 인스턴스를 생성한다."""
+        """provider에 맞는 LLM 인스턴스를 생성한다.
+
+        reasoning_effort — agent-reasoning-effort §2.3: None 이면 미전달(기존 동작).
+        모델이 받지 않는 값은 구현체가 버린다(reasoning_effort_policy).
+        """
 
 
 class UtilityLLMProviderPort(ABC):

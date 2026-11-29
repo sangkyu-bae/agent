@@ -37,6 +37,7 @@ class AgentDefinitionRepository(AgentDefinitionRepositoryInterface):
                 visibility=agent.visibility,
                 department_id=agent.department_id,
                 temperature=agent.temperature,
+                reasoning_effort=agent.reasoning_effort,
                 max_iterations=agent.max_iterations,
                 token_limit=agent.token_limit,
                 include_user_context=agent.include_user_context,
@@ -115,6 +116,8 @@ class AgentDefinitionRepository(AgentDefinitionRepositoryInterface):
             model.visibility = agent.visibility
             model.department_id = agent.department_id
             model.temperature = agent.temperature
+            # agent-reasoning-effort: None(해제)도 그대로 반영한다
+            model.reasoning_effort = agent.reasoning_effort
             model.max_iterations = agent.max_iterations
             # agent-token-limit D5: 미반영 시 설정 변경이 조용히 무효
             model.token_limit = agent.token_limit
@@ -432,6 +435,7 @@ class AgentDefinitionRepository(AgentDefinitionRepositoryInterface):
             visibility=model.visibility,
             department_id=model.department_id,
             temperature=model.temperature,
+            reasoning_effort=model.reasoning_effort,
             max_iterations=model.max_iterations,
             token_limit=model.token_limit,
             include_user_context=model.include_user_context,

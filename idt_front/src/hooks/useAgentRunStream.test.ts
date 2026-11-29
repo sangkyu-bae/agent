@@ -388,3 +388,26 @@ describe('useAgentRunStream', () => {
     });
   });
 });
+
+// agent-reasoning-effort §5.2: 메시지별 추론 강도
+describe('useAgentRunStream — reasoning_effort', () => {
+  beforeEach(() => {
+    mockState.sendCalls.length = 0;
+  });
+
+  it('값이 있으면 subscribe 에 reasoning_effort 를 싣는다', () => {
+    renderHook(() =>
+      useAgentRunStream({ runId: 'r1', agentId: 'a', query: 'q', reasoningEffort: 'low' }),
+    );
+    act(() => mockState.options.onOpen());
+    expect(mockState.sendCalls[0]).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('null·미지정(에이전트 기본)이면 키를 보내지 않는다', () => {
+    renderHook(() =>
+      useAgentRunStream({ runId: 'r1', agentId: 'a', query: 'q', reasoningEffort: null }),
+    );
+    act(() => mockState.options.onOpen());
+    expect(mockState.sendCalls[0]).not.toHaveProperty('reasoning_effort');
+  });
+});

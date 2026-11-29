@@ -42,6 +42,7 @@ from src.application.agent_run.context import (
     reset_run_context,
     set_current_run_context,
 )
+from src.application.agent_builder.reasoning_effort import resolve_run_effort
 from src.application.agent_builder.message_content import (
     message_text,
     redact_messages,
@@ -416,10 +417,15 @@ class RunAgentUseCase:
             persist=request.persist_conversation,
         )
 
+        # Design Ref: agent-reasoning-effort §2.2 — 기록(ai_run)과 실행(compile)이
+        # 같은 값을 쓰도록 관측 시작 전에 한 번만 해석한다.
+        reasoning_effort = await self._resolve_reasoning_effort(
+            agent, request, request_id
+        )
         run_id, callback, ctx_token = await self._begin_observability(
             agent=agent, request=request, session_id=session_id,
             user_message_id=user_message_id, agent_id=agent_id,
-            request_id=request_id,
+            request_id=request_id, reasoning_effort=reasoning_effort,
         )
 
         # agent-user-context Design §4.4.1: AuthContext ContextVar 세팅
@@ -463,6 +469,7 @@ class RunAgentUseCase:
                 pii_scope=pii_scope,
                 excluded_sink=state.excluded_workers,
                 supplemental_grant=supplemental_grant,
+                reasoning_effort=reasoning_effort,
             )
             node_names = _collect_node_names(agent.to_workflow_definition())
 
@@ -967,6 +974,26 @@ class RunAgentUseCase:
                 raise PermissionError("이 에이전트에 대한 실행 권한이 없습니다")
         return agent
 
+    async def _resolve_reasoning_effort(
+        self, agent: AgentDefinition, request: RunAgentRequest, request_id: str,
+    ) -> str | None:
+        """agent-reasoning-effort §2.2: 실행 모델 기준 최종 effort.
+
+        덮어쓰기·저장값이 모두 없으면 모델을 조회하지 않는다(기존 경로 무변경).
+        모델을 못 찾으면 None — 실패는 _prepare_graph 가 기존 메시지로 낸다.
+        """
+        override = request.reasoning_effort_override
+        if override is None and agent.reasoning_effort is None:
+            return None
+        llm_model = await self._llm_model_repository.find_by_id(
+            _effective_model_id(agent, request), request_id
+        )
+        if llm_model is None:
+            return None
+        return resolve_run_effort(
+            override, agent.reasoning_effort, llm_model, self._logger, request_id,
+        )
+
     async def _begin_observability(
         self,
         *,
@@ -976,6 +1003,7 @@ class RunAgentUseCase:
         user_message_id: int | None,
         agent_id: str,
         request_id: str,
+        reasoning_effort: str | None = None,
     ) -> tuple[Optional[RunId], Optional[UsageCallback], Any]:
         """RunTracker.start_run + UsageCallback 생성 + RunContext 설정."""
         if self._tracker is None:
@@ -993,6 +1021,7 @@ class RunAgentUseCase:
                 agent_llm_model_id=_effective_model_id(agent, request),
                 user_message_id=user_message_id,
                 langgraph_thread_id=session_id,
+                reasoning_effort=reasoning_effort,
             )
         except RuntimeError as e:
             # 관측성 시작 실패는 본 흐름을 막지 않는다 (degraded mode).
@@ -1034,8 +1063,12 @@ class RunAgentUseCase:
         pii_scope: Optional[PiiRunScope] = None,
         excluded_sink: list | None = None,
         supplemental_grant: SupplementalGrant | None = None,
+        reasoning_effort: str | None = None,
     ) -> tuple[Any, dict, dict]:
-        """llm_model 로드 + messages 빌드 + compile + initial_state + graph_config."""
+        """llm_model 로드 + messages 빌드 + compile + initial_state + graph_config.
+
+        reasoning_effort — 호출자(stream)가 이미 실행 모델 기준으로 해석한 값.
+        """
         # agent-model-benchmark D1: 모델·temperature 오버라이드 해석 단일 지점.
         # 하위 컴포넌트(컴파일러·워커·툴)는 오버라이드의 존재를 알지 못한다.
         # chat-image-attachment D-06: provider 별 이미지 블록 생성에 모델이 필요해
@@ -1078,6 +1111,7 @@ class RunAgentUseCase:
             workflow=workflow,
             llm_model=llm_model,
             temperature=_effective_temperature(agent, request),
+            reasoning_effort=reasoning_effort,
             request_id=request_id,
             supervisor_config=sv_config,
             depth=0,
@@ -1454,12 +1488,17 @@ class RunAgentUseCase:
             raise ValueError(f"LLM 모델 없음: {agent.llm_model_id}")
         workflow = agent.to_workflow_definition()
         workflow = await self._inject_attached_skills(workflow, agent, request_id)
+        # agent-reasoning-effort §2.2: 재개는 덮어쓰기가 없다 — 저장값을 재판정
+        reasoning_effort = resolve_run_effort(
+            None, agent.reasoning_effort, llm_model, self._logger, request_id,
+        )
         # FR-08: 재개는 새 런 scope. 스냅샷이 원본이라 재마스킹으로 충분하다.
         pii_scope = self._pii_masker.new_scope() if self._pii_masker else None
         graph = await self._compiler.compile(
             workflow=workflow,
             llm_model=llm_model,
             temperature=agent.temperature,
+            reasoning_effort=reasoning_effort,
             request_id=request_id,
             # agent-token-limit D6 (Plan FR-04): 승인 재개도 같은 값.
             supervisor_config=SupervisorConfig(

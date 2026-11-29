@@ -85,6 +85,7 @@ from src.application.agent_builder.supervisor_nodes import (
 )
 from src.application.agent_builder.supervisor_state import SupervisorState
 from src.application.agent_builder.worker_run_cap_hooks import WorkerRunCapHooks
+from src.application.agent_builder.reasoning_effort import resolve_run_effort
 from src.application.approval.gate_interface import ApprovalGateInterface
 from src.application.approval.gate_middleware import StatelessGate
 from src.application.middleware.middleware_builder import MiddlewareBuilder
@@ -682,7 +683,11 @@ class WorkflowCompiler:
         tool_access: "ToolAccessSet | None" = None,
         excluded_sink: list | None = None,
         supplemental_grant: SupplementalGrant | None = None,
+        reasoning_effort: str | None = None,
     ):
+        # reasoning_effort — agent-reasoning-effort §2.2: 호출자가 이 그래프의 모델
+        # 기준으로 이미 판정한 값. None 이면 LLM 생성 호출 형태가 변경 전과 같다.
+        # 서브에이전트에는 넘기지 않는다 — 서브는 자기 저장값을 자기 모델로 판정.
         # supplemental_grant — graph-rag-foundation FR-20: 대화 경로만 넘기는 보조 검색
         # 허용값. None 이면 도구 생성 호출 형태가 변경 전과 같다(인자 미전달).
         # pii_scope — pii-masking-integration §3.1 (FR-08): 런 1개의 vault. 호출자
@@ -734,7 +739,13 @@ class WorkflowCompiler:
         try:
             # Design Ref: pii-masking-integration §2.1 (FR-05) — raw 는 create_agent
             # 워커 전용(미들웨어가 경계). 그 외 노드는 guarded 를 받는다.
-            raw_llm = self._llm_factory.create(llm_model, temperature)
+            raw_llm = (
+                self._llm_factory.create(llm_model, temperature)
+                if reasoning_effort is None
+                else self._llm_factory.create(
+                    llm_model, temperature, reasoning_effort=reasoning_effort,
+                )
+            )
             llm = self._guard_llm(raw_llm, pii_scope)
             policy = QualityGatePolicy()
 
@@ -1518,6 +1529,10 @@ class WorkflowCompiler:
             llm_model=sub_llm_model,
             request_id=request_id,
             temperature=sub_agent.temperature,
+            reasoning_effort=resolve_run_effort(
+                None, sub_agent.reasoning_effort, sub_llm_model,
+                self._logger, request_id,
+            ),
             supervisor_config=supervisor_config,
             depth=depth,
             visited=new_visited,

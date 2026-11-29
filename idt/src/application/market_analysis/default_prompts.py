@@ -173,3 +173,13 @@ ROLE_TOKEN_LIMITS: dict[AgentRole, int] = {
     role: (40_000 if role in AgentRole.section_roles() else 60_000)
     for role in AgentRole
 }
+
+# agent-reasoning-effort FR-11 (사용자 결정 2026-11-27): 정해진 틀을 채우는 섹션·요약은
+# low, 판단이 필요한 매수·매도·시나리오·복기는 medium. 기본 모델이 받지 않으면
+# 생성 어댑터가 effort 없이 만든다(PlatformAgentCreator).
+_MEDIUM_EFFORT_ROLES = (
+    AgentRole.STRATEGY, AgentRole.BUY_JUDGE, AgentRole.SELL_JUDGE, AgentRole.JOURNAL,
+)
+ROLE_REASONING_EFFORTS: dict[AgentRole, str] = {
+    role: ("medium" if role in _MEDIUM_EFFORT_ROLES else "low") for role in AgentRole
+}

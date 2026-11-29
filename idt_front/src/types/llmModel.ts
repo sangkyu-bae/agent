@@ -21,6 +21,9 @@ export interface LlmModel {
   price_per_image_usd?: string | null;
   // claude-agent-e2e-fixes §3.3 (V092): 응답 출력 한도 — null 이면 provider 기본(Anthropic 16000)
   max_output_tokens?: number | null;
+  // agent-reasoning-effort §4.1: 이 모델이 받는 추론 강도(낮은 순, 서버 정책 계산값).
+  // 비어 있거나 없으면(구버전 응답) 선택 메뉴를 숨긴다.
+  reasoning_efforts?: string[];
 }
 
 export interface LlmModelListResponse {

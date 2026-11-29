@@ -7,8 +7,10 @@
  * Design fe-websocket-integration-guide §3.3.
  */
 
+import type { AgentAttachmentRef } from './agentAttachment';
 import type { ChartPayload } from './chart';
 import type { DocumentSource } from './chat';
+import type { ReasoningEffort } from './reasoningEffort';
 import type { ToolTrace } from './toolTrace';
 
 export interface WSEnvelope<T = unknown> {
@@ -120,6 +122,10 @@ export interface SubscribeAgentRunPayload {
   agent_id: string;
   query: string;
   session_id?: string;
+  // ws-agent-excel-attachment: 백엔드 계약에는 있었으나 타입에서 빠져 있던 필드
+  attachments?: AgentAttachmentRef[];
+  // agent-reasoning-effort §4.1: 이번 실행만의 추론 강도 (없으면 에이전트 저장값)
+  reasoning_effort?: ReasoningEffort;
 }
 
 // ── General Chat stream message payloads ────────────────────────────────

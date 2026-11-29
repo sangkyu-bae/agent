@@ -894,3 +894,56 @@ class TestCreateAgentTokenLimit:
         result = await use_case.execute(request, "req-1")
         assert repository.save.call_args[0][0].token_limit == 120000
         assert result.token_limit == 120000
+
+
+class TestCreateAgentReasoningEffort:
+    """agent-reasoning-effort §4.2 — 생성 시 저장·모델 지원 검증 (T11)."""
+
+    @staticmethod
+    def _claude() -> LlmModel:
+        now = datetime.now(timezone.utc)
+        return LlmModel(
+            id="model-claude", provider="anthropic", model_name="claude-sonnet-5-5",
+            display_name="Sonnet", description=None, api_key_env="ANTHROPIC_API_KEY",
+            max_tokens=None, is_active=True, is_default=False,
+            created_at=now, updated_at=now,
+        )
+
+    @pytest.mark.asyncio
+    async def test_default_is_none(self):
+        use_case, repository, _ = _make_use_case()
+        request = CreateAgentRequest(
+            user_request="t", name="t", user_id="user-1", system_prompt=PROMPT,
+        )
+        result = await use_case.execute(request, "req-1")
+        assert repository.save.call_args[0][0].reasoning_effort is None
+        assert result.reasoning_effort is None
+
+    @pytest.mark.asyncio
+    async def test_supported_effort_saved_and_returned(self):
+        use_case, repository, _ = _make_use_case()
+        use_case._llm_model_repository.find_by_id = AsyncMock(
+            return_value=self._claude()
+        )
+        request = CreateAgentRequest(
+            user_request="t", name="t", user_id="user-1", system_prompt=PROMPT,
+            llm_model_id="model-claude", reasoning_effort="low",
+        )
+        result = await use_case.execute(request, "req-1")
+        assert repository.save.call_args[0][0].reasoning_effort == "low"
+        assert result.reasoning_effort == "low"
+
+    @pytest.mark.asyncio
+    async def test_unsupported_for_default_model_raises(self):
+        from src.domain.llm.reasoning_effort_policy import (
+            ReasoningEffortNotSupportedError,
+        )
+
+        use_case, repository, _ = _make_use_case()  # 기본 모델 gpt-4o — 미지원
+        request = CreateAgentRequest(
+            user_request="t", name="t", user_id="user-1", system_prompt=PROMPT,
+            reasoning_effort="low",
+        )
+        with pytest.raises(ReasoningEffortNotSupportedError):
+            await use_case.execute(request, "req-1")
+        repository.save.assert_not_called()

@@ -16,6 +16,7 @@ import { useWebSocket, type WebSocketStatus } from '@/hooks/useWebSocket';
 import type { AgentAttachmentRef } from '@/types/agentAttachment';
 import type { ChartPayload } from '@/types/chart';
 import type { DocumentSource } from '@/types/chat';
+import type { ReasoningEffort } from '@/types/reasoningEffort';
 import type { ToolTrace } from '@/types/toolTrace';
 import type { ExcludedTool } from '@/types/toolAccess';
 import type { LimitReason } from '@/types/websocket';
@@ -65,6 +66,8 @@ export interface UseAgentRunStreamOptions {
   sessionId?: string;
   // ws-agent-excel-attachment: 업로드된 엑셀 등 첨부 참조 (optional)
   attachments?: AgentAttachmentRef[];
+  // agent-reasoning-effort §5.2: 메시지별 추론 강도 (null·생략 = 에이전트 기본)
+  reasoningEffort?: ReasoningEffort | null;
   enabled?: boolean;
 }
 
@@ -87,7 +90,9 @@ const INITIAL_STATE: Omit<AgentRunStreamState, 'streamId'> = {
 export function useAgentRunStream(
   opts: UseAgentRunStreamOptions,
 ): AgentRunStreamState {
-  const { streamId = '', runId, agentId, query, sessionId, attachments, enabled = true } = opts;
+  const {
+    streamId = '', runId, agentId, query, sessionId, attachments, reasoningEffort, enabled = true,
+  } = opts;
   const accessToken = useAuthStore((s) => s.accessToken);
 
   const [state, setState] = useState<AgentRunStreamState>({ ...INITIAL_STATE, streamId: '' });
@@ -98,8 +103,8 @@ export function useAgentRunStream(
   }
 
   // Latest subscribe payload — refs so onOpen always uses current values.
-  const subscribeRef = useRef({ agentId, query, sessionId, attachments });
-  subscribeRef.current = { agentId, query, sessionId, attachments };
+  const subscribeRef = useRef({ agentId, query, sessionId, attachments, reasoningEffort });
+  subscribeRef.current = { agentId, query, sessionId, attachments, reasoningEffort };
 
   const handleMessage = useCallback((raw: { type: string; data?: unknown }) => {
     const msg = raw as unknown as AgentRunMessage;
@@ -190,13 +195,17 @@ export function useAgentRunStream(
     reconnect: false,
     onMessage: handleMessage,
     onOpen: () => {
-      const { agentId: a, query: q, sessionId: s, attachments: att } = subscribeRef.current;
+      const {
+        agentId: a, query: q, sessionId: s, attachments: att, reasoningEffort: effort,
+      } = subscribeRef.current;
       send({
         type: 'subscribe',
         agent_id: a,
         query: q,
         session_id: s,
         ...(att && att.length > 0 ? { attachments: att } : {}),
+        // 에이전트 기본이면 키 자체를 보내지 않는다 (서버가 저장값 사용)
+        ...(effort ? { reasoning_effort: effort } : {}),
       });
     },
   });
