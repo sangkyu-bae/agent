@@ -40,7 +40,7 @@
 
 | SC | 상태 | 근거 |
 |----|:----:|------|
-| SC-1 PDF 테마 반영 | ✅ | 실행 PDF: A4·Pretendard·머리글/바닥글·"1 / 2"·제목 #1F3864·로고 (`spikes/document-theme/e2e/check.json`) |
+| SC-1 PDF 테마 반영 | ✅ | 실행 PDF: A4·Pretendard·머리글/바닥글·"1 / 2"·제목 #1F3864·로고 (`spikes/e2e/check.json`) |
 | SC-2 Word 테마 반영 | ✅ | 실행 DOCX: 여백·머리글 로고·PAGE·Heading 1 20pt #1F3864·`ThemeTable`·Strong 6곳 |
 | SC-3 테마 미지정 불변 | ✅ | 테마 없는 경로는 어댑터 호출 형태 그대로, 전체 회귀 신규 실패 0 |
 | SC-4 남의 private 차단 | ✅ | 조회 404·연결 거부 테스트 |
@@ -69,7 +69,7 @@
 - Plan: `docs/01-plan/features/document-theme.plan.md` (v0.2)
 - Design: `docs/02-design/features/document-theme.design.md` (v0.2, §12.1 달라진 점)
 - Analysis: `docs/03-analysis/document-theme.analysis.md`, 정적 대조 원본 `document-theme.gap-detector.md`
-- 스파이크·실측 증거: `docs/02-design/spikes/document-theme/` (`e2e/` 포함)
+- 스파이크·실측 증거: `docs/archive/2026-11/document-theme/spikes/` (`e2e/` 포함)
 
 ## 3. 완료 항목
 
