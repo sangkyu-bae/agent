@@ -31,6 +31,8 @@ class DocumentGenerationType:
     status: str                 # active | deleted (soft-delete)
     created_at: datetime
     updated_at: datetime
+    # document-theme Design §3.2: document_theme.id 소프트 참조 (None = 테마 없음, 기존 동작)
+    theme_id: str | None = None
 
 
 @dataclass(frozen=True)

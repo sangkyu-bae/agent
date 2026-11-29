@@ -27,6 +27,7 @@ import AdminGraphRagPage from '@/pages/AdminGraphRagPage';
 import AdminKbDefaultsPage from '@/pages/AdminKbDefaultsPage';
 import AdminBlueprintsPage from '@/pages/AdminBlueprintsPage';
 import AdminSkillsPage from '@/pages/AdminSkillsPage';
+import DocumentThemesPage from '@/pages/DocumentThemesPage';
 import AdminRagasPage from '@/pages/AdminRagasPage';
 import AdminAgentRunsPage from '@/pages/AdminAgentRunsPage';
 import AdminDashboardPage from '@/pages/AdminDashboardPage';
@@ -89,6 +90,8 @@ const App = () => (
           <Route path="/jobs" element={<JobsPage />} />
           {/* stock-analysis-agents: 시장 분석 (권한·모듈 off 는 페이지가 안내) */}
           <Route path="/market-analysis" element={<MarketAnalysisPage />} />
+          {/* document-theme D11: 문서 테마 라이브러리 (빌더 모달 링크로 진입) */}
+          <Route path="/document-themes" element={<DocumentThemesPage />} />
           {/* agent-memory: AI 메모리 관리 */}
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

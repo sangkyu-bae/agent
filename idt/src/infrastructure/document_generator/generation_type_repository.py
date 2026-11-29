@@ -152,6 +152,7 @@ class DocumentGenerationTypeRepository(DocumentGenerationTypeRepositoryInterface
                 for s in gen_type.sections
             ],
             output_format=gen_type.output_format,
+            theme_id=gen_type.theme_id,
             status=gen_type.status,
             created_at=gen_type.created_at,
             updated_at=gen_type.updated_at,
@@ -175,6 +176,7 @@ class DocumentGenerationTypeRepository(DocumentGenerationTypeRepositoryInterface
             status=row.status,
             created_at=row.created_at,
             updated_at=row.updated_at,
+            theme_id=row.theme_id,
         )
 
 

@@ -81,20 +81,33 @@ class DocumentConversionAdapter:
         output_format: str,
         mcp_tool_id: str,
         request_id: str,
+        *,
+        options: dict | None = None,
+        embed_font: bool = True,
+        font_extra_text: str = "",
     ) -> bytes:
         """채워진 HTML → PDF/Word 바이트. `html_to_{output_format}` 도구 선택.
 
         변환 서버에 한글 폰트가 없어도 깨지지 않도록, 전송 직전 HTML 에 사용
         문자만 서브셋한 폰트를 심는다 (Plan SC: 한글 .notdef 비율 0%).
+
+        document-theme §2.2 (모두 선택, 기본값 = 기존 동작):
+        - options: MCP 변환 옵션 (Word 테마: base_docx·table_style)
+        - embed_font: False면 폰트 임베드 생략 (테마 글꼴이 컨테이너 시스템 글꼴, D14)
+        - font_extra_text: <style> 안 머리글·바닥글 문자 — 서브셋에 포함
         """
         tool = await self._select_tool(
             mcp_tool_id, f"html_to_{output_format}", request_id
         )
+        body = (
+            self._embed_fonts(html, output_format, request_id, font_extra_text)
+            if embed_font
+            else html
+        )
         payload = self._build_payload(
-            base64.b64encode(
-                self._embed_fonts(html, output_format, request_id).encode("utf-8")
-            ).decode("ascii"),
+            base64.b64encode(body.encode("utf-8")).decode("ascii"),
             filename="filled.html",
+            options=options,
         )
         result = await self._invoke(tool, payload, mcp_tool_id, request_id)
         self._log_warnings(result, mcp_tool_id, request_id)
@@ -113,7 +126,9 @@ class DocumentConversionAdapter:
         return self._normalize_file(result, mcp_tool_id)
 
     # ── 폰트 임베드 ──────────────────────────────────────────────────────
-    def _embed_fonts(self, html: str, output_format: str, request_id: str) -> str:
+    def _embed_fonts(
+        self, html: str, output_format: str, request_id: str, extra_text: str = ""
+    ) -> str:
         """폰트 처리 실패는 변환을 막지 않는다 (Plan FR-09).
 
         GAP-04: PDF 만 대상이다. Word 는 CSS @font-face 로 폰트를 싣지 못하므로
@@ -122,6 +137,8 @@ class DocumentConversionAdapter:
         if self._font_embedder is None or output_format.lower() != "pdf":
             return html
         try:
+            if extra_text:
+                return self._font_embedder.wrap(html, request_id, extra_text=extra_text).html
             return self._font_embedder.wrap(html, request_id).html
         except Exception as e:
             self._logger.warning(

@@ -36,6 +36,7 @@ class DocumentGenerationTypePlan:
     description: str
     sections: list[DocumentSection]
     output_format: str
+    theme_id: str | None = None  # document-theme §4.1 — 권한 검사는 호출 UseCase 책임
 
 
 def build_document_generation_type_plan(
@@ -74,7 +75,34 @@ def build_document_generation_type_plan(
         description=type_request.description,
         sections=sections,
         output_format=type_request.output_format,
+        theme_id=getattr(type_request, "theme_id", None) or None,
     )
+
+
+async def ensure_theme_usable(
+    plan: DocumentGenerationTypePlan,
+    checker,
+    viewer_user_id: str,
+    request_id: str,
+    current_theme_id: str | None = None,
+) -> None:
+    """document-theme D12: 새로 연결하는 테마만 권한 검사한다.
+
+    이미 연결된 테마를 그대로 다시 저장하는 경우(current_theme_id와 같음)는 검사하지 않는다 —
+    연결 후 삭제·비공개가 된 테마 때문에 에이전트의 다른 수정까지 막지 않기 위해서다
+    (실행 시 테마 없이 생성 + 경고 로그, 화면은 theme_available=false로 안내).
+
+    Raises:
+        ValueError: 테마 검사 구성 미배선
+        ThemeNotUsableError: 없음·삭제됨·열람 권한 없음
+    """
+    if plan.theme_id is None or plan.theme_id == current_theme_id:
+        return
+    if checker is None:
+        raise ValueError(
+            "문서 테마 구성이 초기화되지 않았습니다 (theme_access_checker 미주입)."
+        )
+    await checker.ensure_usable(plan.theme_id, viewer_user_id, request_id)
 
 
 async def persist_document_generation_type(
@@ -96,6 +124,7 @@ async def persist_document_generation_type(
         status=GENERATION_TYPE_STATUS_ACTIVE,
         created_at=now,
         updated_at=now,
+        theme_id=plan.theme_id,
     )
     return await type_repo.save(gen_type, request_id)
 

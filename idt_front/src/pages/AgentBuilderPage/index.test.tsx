@@ -330,6 +330,7 @@ describe('AgentBuilderPage 문서생성기 (doc-generator)', () => {
       sections: [{ title: '개요', guidance: '' }],
       output_format: 'docx',
       mcp_html_to_doc_tool_id: '',
+      theme_id: null, // document-theme §4.1: 테마 미선택
     });
   });
 
@@ -443,6 +444,7 @@ describe('AgentBuilderPage 문서생성기 (doc-generator)', () => {
       ],
       output_format: 'docx',
       mcp_html_to_doc_tool_id: 'mcp_h2d',
+      theme_id: null, // document-theme §4.1: detail에 테마 없음 → 그대로 null
     });
   });
 });

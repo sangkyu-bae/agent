@@ -1,6 +1,8 @@
 import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
+import { EMPTY_GENERATOR_DRAFT } from '@/types/documentGenerator';
 import Modal from '@/components/common/Modal';
 import DocumentGeneratorConfigPanel from './DocumentGeneratorConfigPanel';
+import DocumentThemeSelect from './DocumentThemeSelect';
 
 interface DocumentGeneratorConfigModalProps {
   isOpen: boolean;
@@ -39,6 +41,22 @@ const DocumentGeneratorConfigModal = ({
       }
     >
       <DocumentGeneratorConfigPanel draft={draft} onChange={onChange} />
+      {/* document-theme D11: 결과물 모양 — 테마 라이브러리에서 고른다 */}
+      <div className="mt-5 border-t border-zinc-100 pt-5">
+        <DocumentThemeSelect
+          themeId={draft?.themeId ?? null}
+          themeName={draft?.themeName ?? null}
+          themeAvailable={draft?.themeAvailable ?? true}
+          onChange={(themeId) =>
+            onChange({
+              ...(draft ?? EMPTY_GENERATOR_DRAFT),
+              themeId,
+              // 다른 테마를 고르면 '사용 불가' 경고는 더 이상 해당하지 않는다
+              themeAvailable: true,
+            })
+          }
+        />
+      </div>
     </Modal>
   );
 };

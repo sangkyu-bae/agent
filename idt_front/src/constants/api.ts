@@ -270,6 +270,11 @@ export const API_ENDPOINTS = {
   SKILL_DETAIL: (id: string) => `/api/v1/skills/${id}`,
   SKILL_FORK: (id: string) => `/api/v1/skills/${id}/fork`,
 
+  // document-theme Design §4.1: 문서 테마 라이브러리 (로그인 사용자)
+  DOCUMENT_THEMES: '/api/v1/document-themes',
+  DOCUMENT_THEME_DETAIL: (id: string) => `/api/v1/document-themes/${id}`,
+  DOCUMENT_THEME_PREVIEW: '/api/v1/document-themes/preview',
+
   // Admin — Agent Run Observability (M5 dashboard)
   ADMIN_AGENT_RUN_DETAIL: (runId: string) => `/api/v1/agents/runs/${runId}`,
   ADMIN_AGENT_RUNS: '/api/v1/admin/runs',

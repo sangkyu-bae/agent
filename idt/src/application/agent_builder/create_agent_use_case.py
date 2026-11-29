@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from src.application.agent_builder.document_generation_type_binding import (
     build_document_generation_type_plan,
     ensure_generation_type_wiring,
+    ensure_theme_usable,
     persist_document_generation_type,
 )
 from src.application.agent_builder.document_template_binding import (
@@ -101,8 +102,11 @@ class CreateAgentUseCase:
         opener_repo: AgentOpenerRepositoryInterface | None = None,
         tool_access_resolver: "ToolAccessResolver | None" = None,
         extension_hooks: ExtensionHooks | None = None,
+        theme_access_checker=None,
     ) -> None:
         self._repository = repository
+        # document-theme D12: 문서 유형에 테마를 연결할 때만 권한 검사 (미주입 시 테마 요청은 에러)
+        self._theme_access_checker = theme_access_checker
         # graph-rag-foundation §7: 노출되지 않은 use_graph 는 저장 시 조용히 False.
         self._extension_hooks = extension_hooks
         # Design Ref: tool-access-control §2.2 (FR-06·07) — 저장 시 도구 권한 판정.
@@ -234,6 +238,10 @@ class CreateAgentUseCase:
                     request.document_generation_type,
                     skeleton.workers,
                     self._max_generation_sections,
+                )
+                await ensure_theme_usable(
+                    generation_type_plan, self._theme_access_checker,
+                    request.user_id, request_id,
                 )
 
             # Step 1.9 (golden-sample-blueprint D7): 발표자료 워커 tool_config 주입.

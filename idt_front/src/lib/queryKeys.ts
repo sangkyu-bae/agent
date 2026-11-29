@@ -467,6 +467,15 @@ export const queryKeys = {
       [...queryKeys.sourceViewer.all, 'original', kbId, documentId] as const,
   },
 
+  // ── Document Theme (document-theme §5) ─────────────────
+  documentTheme: {
+    all: ['documentTheme'] as const,
+    lists: () => [...queryKeys.documentTheme.all, 'list'] as const,
+    list: (params: import('@/types/documentTheme').ListDocumentThemesRequest) =>
+      [...queryKeys.documentTheme.lists(), params] as const,
+    detail: (id: string) => [...queryKeys.documentTheme.all, 'detail', id] as const,
+  },
+
   // ── Market Analysis (stock-analysis-agents §9) ─────────
   marketAnalysis: {
     all: ['marketAnalysis'] as const,

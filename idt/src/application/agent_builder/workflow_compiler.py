@@ -558,6 +558,7 @@ class WorkflowCompiler:
         document_composer=None,
         document_generation_type_repository=None,
         document_generator=None,
+        document_theme_reader=None,
         wiki_toc_provider=None,
         middleware_provider=None,
         presentation_generator=None,
@@ -626,6 +627,8 @@ class WorkflowCompiler:
         # doc-generator §4-4: 생성 노드 의존 (미주입 시 안내 노옵 — D9).
         self._document_generation_type_repository = document_generation_type_repository
         self._document_generator = document_generator
+        # document-theme D12: 실행 시 테마 조회 (active 여부만 판정, 미주입 시 테마 없음).
+        self._document_theme_reader = document_theme_reader
         # wiki-agentic-navigation D1: 위키 목차 블록 공급자 (미주입 시 완전 비활성).
         self._wiki_toc_provider = wiki_toc_provider
         # builtin-middleware D6: 미들웨어 공급자 (미주입 시 미들웨어 0 — 무회귀).
@@ -2310,6 +2313,7 @@ class WorkflowCompiler:
             evidence_block, conversation_block = self._split_fill_context(
                 state["messages"]
             )
+            theme = await self._load_generation_theme(gen_type, request_id)
             try:
                 config = DocumentGeneratorToolConfig(**tool_config)
                 result = await generator.generate(
@@ -2322,6 +2326,8 @@ class WorkflowCompiler:
                     request_id=request_id,
                     # worker-context-injection §4.1 (GAP-01)
                     worker_context_block=worker_context_block,
+                    # document-theme §2.2: 연결 테마 (None = 기본 모양)
+                    theme=theme,
                 )
             except (
                 GenerateError,
@@ -2347,6 +2353,28 @@ class WorkflowCompiler:
             return _reply(state, self._render_generate_summary(gen_type, result))
 
         return document_generator_node
+
+    async def _load_generation_theme(self, gen_type, request_id: str):
+        """document-theme D7·D12: 연결 테마 조회. 권한은 연결 시점에 이미 검사했으므로
+        여기서는 active 여부만 본다. 없음·삭제·조회 오류는 테마 없이 생성(fail-open)."""
+        theme_id = getattr(gen_type, "theme_id", None)
+        if not theme_id or self._document_theme_reader is None:
+            return None
+        try:
+            theme = await self._document_theme_reader.find_by_id(theme_id, request_id)
+        except Exception as e:
+            self._logger.warning(
+                "document theme lookup failed, fallback to default look",
+                request_id=request_id, theme_id=theme_id, reason=str(e),
+            )
+            return None
+        if theme is None or not theme.is_active:
+            self._logger.warning(
+                "document theme unavailable, fallback to default look",
+                request_id=request_id, theme_id=theme_id,
+            )
+            return None
+        return theme
 
     @staticmethod
     def _render_generate_summary(gen_type, result) -> str:

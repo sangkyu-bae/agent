@@ -1,0 +1,129 @@
+{
+ "steps": [
+  {
+   "step": "theme_create",
+   "status": 201,
+   "body": {
+    "id": "f63518f3-8c67-4ec0-baa3-c7ca699f987b",
+    "name": "[E2E] 여신 보고서 테마",
+    "description": "",
+    "spec": {
+     "schema_version": 1,
+     "font": "pretendard",
+     "body_size_pt": 10.5,
+     "line_height": 1.6,
+     "h1": {
+      "size_pt": 20,
+      "bold": true
+     },
+     "h2": {
+      "size_pt": 14,
+      "bold": true
+     },
+     "h3": {
+      "size_pt": 12,
+      "bold": true
+     },
+     "color_heading": "#1F3864",
+     "color_accent": "#C00000",
+     "table_header_bg": "#D9E2F3",
+     "table_header_fg": "#1F3864",
+     "page_size": "A4",
+     "orientation": "portrait",
+     "margin_mm": {
+      "top": 25,
+      "bottom": 25,
+      "left": 20,
+      "right": 20
+     },
+     "header_text": "대외비 · 여신심사부",
+     "logo_position": "left",
+     "footer_text": "상상인플러스저축은행",
+     "page_number": true
+    },
+    "logo_data_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAA8CAIAAADXHaAKAAAA20lEQVR4nO3dsQkDMRAAQcm4D7Xhbpx8WZ+4my/rK3BgMAiWmfQSBcsFl2iu1zGg4rH7AfBPgiZF0KQImhRBkyJoUgRNyvPb4HOdY7e3Gzk/sqFJETQpgiZF0KQImhRBkyJoUgRNiqBJETQpgiZF0KQImhRBkyJoUgRNiqBJETQpgiZF0KQImhRBkyJoUgRNiqBJETQpgiZF0KQImhRBkyJoUgRNiqBJETQpgiZF0KQImhRBkyJoUgRNiqBJETQpgiZlLv9pE2JDkyJoUgRNiqBJETQpgiZF0IySG+U7BO/mvzezAAAAAElFTkSuQmCC",
+    "visibility": "private",
+    "department_id": null,
+    "owner_user_id": "7",
+    "can_edit": true,
+    "can_delete": true,
+    "usage_count": 0,
+    "created_at": "2026-11-27T07:28:50.841888",
+    "updated_at": "2026-11-27T07:28:50.841888"
+   }
+  },
+  {
+   "step": "theme_list",
+   "status": 200,
+   "found": [
+    "[E2E] 여신 보고서 테마"
+   ]
+  },
+  {
+   "step": "preview",
+   "status": 200,
+   "ctype": "application/pdf",
+   "bytes": 19716
+  },
+  {
+   "step": "agent_create",
+   "status": 201,
+   "body": "{\"agent_id\":\"ff04e3a8-517f-44ba-9990-9a9db13cd64a\",\"name\":\"[E2E] 테마 보고서봇\",\"system_prompt\":\"사용자가 준 정보만으로 여신 심사 보고서를 문서생성기로 작성한다. 검색하지 않는다.\",\"tool_ids\":[\"document_generator\",\"wiki_read\",\"wiki_list\"],\"workers\":[{\"tool_id\":\"document_generator\",\"worker_id\":\"document_generator_worker\",\"description\":\"등록된 문"
+  },
+  {
+   "step": "agent_get",
+   "status": 200,
+   "theme_id": "f63518f3-8c67-4ec0-baa3-c7ca699f987b",
+   "theme_name": "[E2E] 여신 보고서 테마",
+   "theme_available": true
+  },
+  {
+   "step": "theme_usage",
+   "usage_count": 1
+  },
+  {
+   "step": "run_run_pdf",
+   "status": 200,
+   "file": false,
+   "answer": "여신심사보고서  \n차주: (주)가나상사  \n업종: 식품 도매업  \n작성자: 배상규 (테스트1, 관리자)  \n\n---\n\n## 1. 여신 신청 개요\n\n1) 차주명: (주)가나상사  \n2) 업종: 식품 도매업  \n4) 신청금액: 500,000,000원 (5억원)  \n5) 여신기간: 3년  \n\n---\n\n## 2. 재무 현황 및 매출 추이\n\n1) 최근 3년 매출액 "
+  },
+  {
+   "step": "agent_to_docx",
+   "status": 200,
+   "body": "{\"agent_id\":\"ff04e3a8-517f-44ba-9990-9a9db13cd64a\",\"name\":\"[E2E] 테마 보고서봇\",\"system_prompt\":\"사용자가 준 정보만으로 여신 심사 보고서를 문서생성기로 작성한다. 검색하지 않는다.\",\"updated_at\":\"2026-11-27T07:28:55\",\"visibility\":\"private\",\"vi"
+  },
+  {
+   "step": "run_run_docx",
+   "status": 200,
+   "file": false,
+   "answer": "아래는 요청하신 정보를 바탕으로 작성한 여신 심사 보고서 예시입니다.  \n(제공 정보 외 내용은 모두 “확인되지 않습니다”로 표기했습니다.)\n\n---\n\n## 1. 여신 개요\n\n1) 차주  \n- 법인명: **(주)가나상사**  \n- 업종: **식품 도매**\n\n2) 여신 조건  \n- 신청 금액: **500,000,000원 (5억원)**  \n- 여신 기간: **"
+  },
+  {
+   "step": "theme_delete",
+   "status": 204
+  },
+  {
+   "step": "agent_get_after_delete",
+   "theme_available": false,
+   "theme_name": "[E2E] 여신 보고서 테마"
+  },
+  {
+   "step": "agent_resave_same_deleted_theme(D17)",
+   "status": 200
+  },
+  {
+   "step": "run_run_after_delete",
+   "status": 200,
+   "file": false,
+   "answer": "여신 심사 보고서  \n차주 : ㈜가나상사  \n업종 : 식품 도매  \n신청금액 : 5억원  \n여신기간 : 3년  \n담보 : 공장 부동산(감정가 8억원)  \n\n---\n\n## 1. 회사 개요\n\n- 상호 : ㈜가나상사  \n- 업종 : 식품 도매  \n- 여신 신청내역 : 금액 5억원, 기간 3년, 담보 제공(공장 부동산, 감정가 8억원)\n\n---\n\n## 2. 재무현"
+  },
+  {
+   "step": "cleanup_agent",
+   "status": 204
+  },
+  {
+   "step": "cleanup_theme",
+   "status": 404
+  }
+ ]
+}

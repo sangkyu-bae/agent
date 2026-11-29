@@ -20,6 +20,8 @@ from src.domain.document_generator.schemas import (
     GenerateResult,
 )
 from src.domain.document_generator.tool_config import DocumentGeneratorToolConfig
+from src.domain.document_theme.interfaces import ThemeApplierInterface
+from src.domain.document_theme.schemas import DocumentTheme
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.infrastructure.langsmith.langsmith import (
@@ -49,10 +51,13 @@ class DocumentGenerator:
         default_html_to_doc_tool_id: str = "",
         fallback_html_to_doc_tool_id: str = "",
         llm_input_max_chars: int = 20000,
+        theme_applier: ThemeApplierInterface | None = None,
     ) -> None:
         self._adapter = conversion_adapter
         self._store = attachment_store
         self._logger = logger
+        # document-theme §2.2: sanitize 뒤 테마 적용 (미주입이면 테마 무시 — 기존 동작)
+        self._theme_applier = theme_applier
         # D5 폴백 체인: tool_config → generator 설정 → extractor 설정
         self._default_h2d = default_html_to_doc_tool_id
         self._fallback_h2d = fallback_html_to_doc_tool_id
@@ -68,17 +73,31 @@ class DocumentGenerator:
         owner_user_id: str,
         request_id: str,
         worker_context_block: str = "",
+        theme: DocumentTheme | None = None,
     ) -> GenerateResult:
         mcp_tool_id = self._resolve_mcp_tool_id(tool_config)
         draft = await self._write_html(
             llm, gen_type, evidence_block, conversation_block, request_id,
             worker_context_block,
         )
+        # FR-12: LLM이 넣은 style은 여기서 제거되고, 테마 CSS는 그 뒤에만 들어간다.
         html = HtmlSanitizePolicy.clean(draft.html)
 
-        file_bytes = await self._adapter.to_document(
-            html, tool_config.output_format, mcp_tool_id, request_id,
-        )
+        if theme is not None and self._theme_applier is not None:
+            # Design Ref: document-theme §2.2 — 모양은 저장된 테마가 정한다 (LLM 프롬프트 불변, D6)
+            prepared = self._theme_applier.prepare(
+                html, tool_config.output_format, theme, request_id
+            )
+            file_bytes = await self._adapter.to_document(
+                prepared.html, tool_config.output_format, mcp_tool_id, request_id,
+                options=prepared.options,
+                embed_font=prepared.embed_font,
+                font_extra_text=prepared.font_extra_text,
+            )
+        else:
+            file_bytes = await self._adapter.to_document(
+                html, tool_config.output_format, mcp_tool_id, request_id,
+            )
         filename = f"{gen_type.name}.{tool_config.output_format}"
         stored = self._store.save(
             file_bytes=file_bytes,
