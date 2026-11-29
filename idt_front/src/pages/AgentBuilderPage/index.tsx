@@ -116,6 +116,8 @@ const DEFAULT_FORM: AgentBuilderFormData = {
   systemPrompt: '',
   tools: [],
   temperature: 0.7,
+  // agent-reasoning-effort: null = 모델 기본값(미전달)
+  reasoningEffort: null,
   toolConfigs: {},
   subAgents: [],
   skills: [],
@@ -347,6 +349,8 @@ const AgentBuilderPage = () => {
             name: form.name,
             system_prompt: form.systemPrompt,
             temperature: form.temperature,
+            // agent-reasoning-effort §4.1: null 도 명시 전송 = '모델 기본값'으로 해제
+            reasoning_effort: form.reasoningEffort ?? null,
             // agent-builder-edit-mapping FR-5: 역조회 실패(미등록 모델 유지 상태)
             // 시 undefined 전송 = 모델 변경 안 함
             llm_model_id: models?.find((m) => m.model_name === form.model)?.id,
@@ -431,6 +435,7 @@ const AgentBuilderPage = () => {
           system_prompt: form.systemPrompt,
           llm_model_id: selectedModel?.id,
           temperature: form.temperature,
+          reasoning_effort: form.reasoningEffort ?? null,
           tool_ids: toolIds,
           tool_configs: toolConfigs,
           sub_agent_configs: subAgentConfigs,

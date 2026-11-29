@@ -65,6 +65,7 @@ class AutoForkService:
                     visibility="private",
                     department_id=None,
                     temperature=agent.temperature,
+                    reasoning_effort=agent.reasoning_effort,
                     max_iterations=agent.max_iterations,
                     token_limit=agent.token_limit,
                     forked_from=agent.id,

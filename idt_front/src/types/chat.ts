@@ -185,6 +185,8 @@ export interface AgentChatRequest {
   query: string;
   user_id: string;
   session_id: string | null;
+  // agent-reasoning-effort §4.1: REST 실행 본문의 이번 실행만 덮어쓰는 추론 강도
+  reasoning_effort_override?: import('./reasoningEffort').ReasoningEffort;
 }
 
 /** AGENT-RUN: POST /api/v1/agents/{agent_id}/run 응답 */

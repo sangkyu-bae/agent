@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 
+from src.domain.llm.reasoning_effort_policy import supported_reasoning_efforts
 from src.domain.llm.sampling_policy import MAX_OUTPUT_TOKENS_LIMIT
 from src.domain.llm_model.entity import LlmModel
 from src.domain.llm_model.policies import LlmModelPolicy
@@ -92,6 +93,9 @@ class LlmModelResponse(BaseModel):
     price_per_image_usd: Decimal | None = None
     # claude-agent-e2e-fixes: additive
     max_output_tokens: int | None = None
+    # agent-reasoning-effort §4.1: 이 모델이 받는 추론 강도(낮은 순). 저장값이
+    # 아니라 domain 정책 계산값 — 비어 있으면 화면이 선택 메뉴를 숨긴다.
+    reasoning_efforts: list[str] = []
 
     @classmethod
     def from_domain(cls, model: LlmModel) -> "LlmModelResponse":
@@ -112,6 +116,11 @@ class LlmModelResponse(BaseModel):
             model_kind=model.model_kind,
             price_per_image_usd=model.price_per_image_usd,
             max_output_tokens=model.max_output_tokens,
+            reasoning_efforts=list(
+                supported_reasoning_efforts(
+                    model.provider, model.model_name, model.base_url,
+                )
+            ),
         )
 
 

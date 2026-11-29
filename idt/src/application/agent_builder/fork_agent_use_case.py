@@ -107,6 +107,7 @@ class ForkAgentUseCase:
                 visibility="private",
                 department_id=None,
                 temperature=source.temperature,
+                reasoning_effort=source.reasoning_effort,
                 max_iterations=source.max_iterations,
                 # agent-token-limit FR-08: 원본 값 복사
                 token_limit=source.token_limit,

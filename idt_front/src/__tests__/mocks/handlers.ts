@@ -578,6 +578,8 @@ export const handlers = [
         id: 'uuid-1',
         provider: 'openai',
         model_name: 'gpt-4o',
+        // agent-reasoning-effort §4.1: 서버 정책 계산값과 같은 단계
+        reasoning_efforts: [],
         display_name: 'GPT-4o',
         description: 'OpenAI GPT-4o model',
         max_tokens: null,
@@ -596,6 +598,8 @@ export const handlers = [
         id: 'uuid-2',
         provider: 'anthropic',
         model_name: 'claude-sonnet-4-6',
+        // agent-reasoning-effort §4.1: 서버 정책 계산값과 같은 단계
+        reasoning_efforts: ['low', 'medium', 'high', 'max'],
         display_name: 'Claude Sonnet 4.6',
         description: 'Anthropic Claude Sonnet',
         max_tokens: null,
@@ -615,6 +619,8 @@ export const handlers = [
         id: 'uuid-3',
         provider: 'ollama',
         model_name: 'llama-3-8b',
+        // agent-reasoning-effort §4.1: 서버 정책 계산값과 같은 단계
+        reasoning_efforts: [],
         display_name: 'Llama 3 8B',
         description: null,
         max_tokens: 4096,

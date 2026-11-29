@@ -390,6 +390,7 @@ class SqlAlchemyAgentRunRepository(AgentRunRepositoryInterface):
             user_id=run.user_id,
             agent_id=run.agent_id,
             llm_model_id=run.llm_model_id,
+            reasoning_effort=run.reasoning_effort,
             user_message_id=run.user_message_id,
             status=run.status.value,
             langgraph_thread_id=run.langgraph_thread_id,
@@ -431,6 +432,7 @@ class SqlAlchemyAgentRunRepository(AgentRunRepositoryInterface):
             latency_ms=row.latency_ms,
             error_message=row.error_message,
             error_stack=row.error_stack,
+            reasoning_effort=row.reasoning_effort,
         )
 
     def _step_to_domain(self, row: AgentRunStepModel) -> AgentRunStep:

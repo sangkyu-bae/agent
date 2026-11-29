@@ -16,6 +16,7 @@ import { draftFromWorkerToolConfig } from '@/utils/presentationGenerator';
 import { draftFromImageWorkerToolConfig } from '@/utils/imageGeneration';
 import { IMAGE_GENERATE_WORKER_TOOL_ID } from '@/types/imageGeneration';
 import { draftArgKeysFromWorkers } from '@/utils/toolConfigPayload';
+import { REASONING_EFFORT_LABEL, type ReasoningEffort } from '@/types/reasoningEffort';
 
 /** RAG 도구의 저장 형식 tool_id (worker.tool_id) */
 const RAG_WORKER_TOOL_ID = 'internal_document_search';
@@ -65,6 +66,8 @@ export function mapDetailToForm(
     systemPrompt: detail.system_prompt,
     tools: mapDraftToolIdsToCatalog(detail.tool_ids, catalogTools),
     temperature: detail.temperature,
+    // agent-reasoning-effort §5.1: 저장값 복원 — 지원 여부 정리는 모달이 모델 기준으로 한다
+    reasoningEffort: toReasoningEffort(detail.reasoning_effort),
     toolConfigs,
     // approval-gate-run-termination §5.1: 승인 필요 도구의 본문 인자 프리필
     draftArgKeys: draftArgKeysFromWorkers(detail.workers),
@@ -118,3 +121,8 @@ export const savedTemplateIdFromWorkers = (
     ?.template_id;
   return typeof templateId === 'string' && templateId ? templateId : null;
 };
+
+/** 서버 문자열 → 폼 값. 모르는 값·없음은 null(모델 기본값). */
+function toReasoningEffort(value: string | null | undefined): ReasoningEffort | null {
+  return value && value in REASONING_EFFORT_LABEL ? (value as ReasoningEffort) : null;
+}

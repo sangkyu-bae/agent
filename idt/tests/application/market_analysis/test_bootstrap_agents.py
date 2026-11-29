@@ -38,7 +38,8 @@ class FakeCreator:
         self.fail_names = fail_names or set()
 
     async def create(
-        self, *, name, system_prompt, tool_ids, owner_user_id, token_limit, request_id
+        self, *, name, system_prompt, tool_ids, owner_user_id, token_limit, request_id,
+        reasoning_effort=None,
     ):
         self.created.append(
             {
@@ -47,6 +48,7 @@ class FakeCreator:
                 "tools": tool_ids,
                 "owner": owner_user_id,
                 "token_limit": token_limit,
+                "reasoning_effort": reasoning_effort,
             }
         )
         if any(f in name for f in self.fail_names):
@@ -118,3 +120,28 @@ async def test_requires_owner():
         await _uc(FakeRoles({}), FakeCreator()).execute(
             owner_user_id="", request_id="r"
         )
+
+
+async def test_role_default_reasoning_efforts():
+    """agent-reasoning-effort FR-11: 섹션·요약 low, 판단·시나리오·복기 medium."""
+    from src.application.market_analysis.default_prompts import ROLE_REASONING_EFFORTS
+    from src.domain.market_analysis.value_objects import AgentRole
+
+    for role in AgentRole.section_roles():
+        assert ROLE_REASONING_EFFORTS[role] == "low"
+    assert ROLE_REASONING_EFFORTS[AgentRole.SUMMARY] == "low"
+    for role in (AgentRole.STRATEGY, AgentRole.BUY_JUDGE, AgentRole.SELL_JUDGE,
+                 AgentRole.JOURNAL):
+        assert ROLE_REASONING_EFFORTS[role] == "medium"
+    assert set(ROLE_REASONING_EFFORTS) == set(AgentRole)
+
+
+async def test_bootstrap_passes_role_effort_to_creator():
+    from src.application.market_analysis.default_prompts import ROLE_NAMES
+    from src.domain.market_analysis.value_objects import AgentRole
+
+    creator = FakeCreator()
+    await _uc(FakeRoles({}), creator).execute(owner_user_id="7", request_id="r")
+    by_name = {c["name"]: c["reasoning_effort"] for c in creator.created}
+    assert by_name[f"[시장 분석] {ROLE_NAMES[AgentRole.SECTION_FLOW]}"] == "low"
+    assert by_name[f"[시장 분석] {ROLE_NAMES[AgentRole.BUY_JUDGE]}"] == "medium"

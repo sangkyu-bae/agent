@@ -1478,3 +1478,57 @@ describe('AgentBuilderPage 편집 진입 (agent-edit-entry)', () => {
     expect(location()).toBe('/chatpage');
   });
 });
+
+// ── agent-reasoning-effort §5.1: 저장 본문의 추론 강도 ─────────────────────
+describe('AgentBuilderPage 추론 강도 저장 (agent-reasoning-effort)', () => {
+  it('create 저장 → 기본은 reasoning_effort: null(모델 기본값)', async () => {
+    useBuilderHandlers();
+    let captured: Record<string, unknown> | null = null;
+    server.use(
+      http.post('*/api/v1/agents', async ({ request }) => {
+        captured = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          agent_id: 'a-1', name: '테스트 에이전트', system_prompt: '테스트 지침',
+          tool_ids: [], workers: [], flow_hint: '', llm_model_id: 'model-1',
+          visibility: 'private', temperature: 0.7, max_iterations: 25,
+          created_at: '2026-08-01T00:00:00Z', has_sub_agents: false,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await enterCreateView(user);
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(captured).not.toBeNull());
+    expect(captured!).toHaveProperty('reasoning_effort', null);
+  });
+
+  it('edit 프라임된 저장값(medium)이 update 본문에 그대로 실린다', async () => {
+    useBuilderHandlers();
+    let captured: Record<string, unknown> | null = null;
+    server.use(
+      http.get('*/api/v1/agents', () =>
+        HttpResponse.json({ agents: [EDIT_SUMMARY], total: 1, page: 1, size: 20 }),
+      ),
+      http.get('*/api/v1/agents/a-9', () =>
+        HttpResponse.json({ ...EDIT_DETAIL, reasoning_effort: 'medium' }),
+      ),
+      http.patch('*/api/v1/agents/a-9', async ({ request }) => {
+        captured = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          agent_id: 'a-9', name: '수정용 봇', system_prompt: '기존 지침',
+          updated_at: '2026-08-02T00:00:00Z',
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: '수정용 봇 수정' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('에이전트 이름')).toHaveValue('수정용 봇'),
+    );
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(captured).not.toBeNull());
+    expect(captured!.reasoning_effort).toBe('medium');
+  });
+});

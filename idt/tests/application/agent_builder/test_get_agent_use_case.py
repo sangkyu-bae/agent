@@ -160,3 +160,15 @@ class TestGetAgentTokenLimit:
         agent.token_limit = 88000
         result = await use_case.execute(agent.id, "req-1")
         assert result.token_limit == 88000
+
+
+class TestGetAgentReasoningEffort:
+    """agent-reasoning-effort §4.1 — 상세 응답에 reasoning_effort 포함."""
+
+    @pytest.mark.asyncio
+    async def test_detail_includes_reasoning_effort(self):
+        use_case, repository = _make_use_case()
+        agent = repository.find_by_id.return_value
+        agent.reasoning_effort = "medium"
+        result = await use_case.execute(agent.id, "req-1")
+        assert result.reasoning_effort == "medium"

@@ -95,8 +95,12 @@ class RunTracker:
         agent_llm_model_id: Optional[str],
         user_message_id: Optional[int],
         langgraph_thread_id: str,
+        reasoning_effort: str | None = None,
     ) -> RunId:
-        """ai_run INSERT. 실패 시 RuntimeError raise (관측성 시작 자체가 깨진 상황)."""
+        """ai_run INSERT. 실패 시 RuntimeError raise (관측성 시작 자체가 깨진 상황).
+
+        reasoning_effort — agent-reasoning-effort §2.2: compile 에 넘긴 값과 같은 값.
+        """
         run = AgentRun(
             id=run_id,
             conversation_id=conversation_id,
@@ -116,6 +120,7 @@ class RunTracker:
             latency_ms=None,
             error_message=None,
             error_stack=None,
+            reasoning_effort=reasoning_effort,
         )
         try:
             async with self._session_factory() as session:

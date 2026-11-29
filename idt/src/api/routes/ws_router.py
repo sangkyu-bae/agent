@@ -215,9 +215,13 @@ async def ws_agent_run(
     Wire protocol:
         C → S (첫 메시지):
             { type: "subscribe", agent_id, query, session_id?,
-              attachments?: [{type:"excel"|"image", file_id}] }  (이미지 최대 N장)
+              attachments?: [{type:"excel"|"image", file_id}],  (이미지 최대 N장)
+              reasoning_effort?: "none"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max" }
         S → C: AgentRunEventWsAdapter.to_ws_message(event)  (loop)
         S closes(1000) on RUN_COMPLETED, closes(4500) on internal error.
+
+    agent-reasoning-effort §4.1: reasoning_effort 는 이번 실행만의 덮어쓰기 값이다.
+    실행 모델이 받지 않으면 무시되고 에이전트 저장값으로 돈다(경고 로그).
 
     ws-agent-excel-attachment: attachments는 업로드된 file_id 참조이며,
     소유자 검증 후 file_path로 해석되어 분석 노드에 전달된다.
@@ -280,6 +284,7 @@ async def ws_agent_run(
             query=sub.query,
             session_id=sub.session_id,
             attachments=attachments,
+            reasoning_effort_override=sub.reasoning_effort,
         )
 
         async for event in use_case.stream(

@@ -4,7 +4,18 @@ from datetime import datetime
 from typing import Literal
 
 from src.domain.agent_builder.policies import IterationLimitPolicy, TokenLimitPolicy
+from src.domain.llm.reasoning_effort_policy import REASONING_EFFORT_VALUES
 from src.domain.llm_model.entity import LlmModel
+
+
+class _Unset:
+    """'값을 보내지 않음' 표지 — None(해제)과 구분한다 (agent-reasoning-effort §4.1)."""
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET = _Unset()
 
 # action-category-compose-node D-01: 허용값은 ToolCategoryPolicy.ALLOWED 와 같다.
 # None = 미분류(react 경로). "action"은 관리자가 명시 지정할 때만 의미를 가진다.
@@ -122,10 +133,18 @@ class AgentDefinition:
     # None = 미지정/미로드 — repository.update는 None이면 동기화를 건너뛴다
     # (find_by_id 로드 후 미들웨어 무변경 수정 시 스냅샷 소실 방지).
     middleware_types: list[str] | None = None
+    # agent-reasoning-effort §3.2: 추론 강도. None = 모델 기본값(미전달).
+    # 모델별 허용 여부는 저장 use case 와 실행 시점 정책이 판정한다.
+    reasoning_effort: str | None = None
 
     def __post_init__(self) -> None:
         if not (0.0 <= self.temperature <= 2.0):
             raise ValueError(f"temperature must be 0.0~2.0, got {self.temperature}")
+        if (
+            self.reasoning_effort is not None
+            and self.reasoning_effort not in REASONING_EFFORT_VALUES
+        ):
+            raise ValueError(f"unknown reasoning_effort: {self.reasoning_effort!r}")
         IterationLimitPolicy.validate(self.max_iterations)
         TokenLimitPolicy.validate(self.token_limit)
         if self.visibility == "department" and self.department_id is None:
@@ -150,8 +169,12 @@ class AgentDefinition:
         llm_model_id: str | None = None,
         middleware_types: list[str] | None = None,
         token_limit: int | None = None,
+        reasoning_effort: "str | None | _Unset" = UNSET,
     ) -> None:
-        """업데이트 적용."""
+        """업데이트 적용.
+
+        reasoning_effort 만 None 이 '해제'다 — 생략(UNSET)이 무변경 (Design §4.1).
+        """
         if middleware_types is not None:
             # builtin-middleware D5: 전체 교체 (None = 미변경)
             self.middleware_types = middleware_types
@@ -171,6 +194,8 @@ class AgentDefinition:
             self.token_limit = token_limit
         if llm_model_id is not None:
             self.llm_model_id = llm_model_id
+        if reasoning_effort is not UNSET:
+            self.reasoning_effort = reasoning_effort
         self.__post_init__()
 
     def replace_sub_agents(self, sub_workers: list["WorkerDefinition"]) -> None:

@@ -31,6 +31,15 @@ class AgentDefinitionModel(Base):
         nullable=True,
     )
     temperature: Mapped[float] = mapped_column(nullable=False, default=0.70)
+    # agent-reasoning-effort V105: 추론 강도. NULL=모델 기본값(미전달)
+    reasoning_effort: Mapped[str | None] = mapped_column(
+        String(16),
+        nullable=True,
+        comment=(
+            "추론 강도(none|minimal|low|medium|high|xhigh|max). "
+            "NULL=모델 기본값(미전달)"
+        ),
+    )
     # agent-recursion-limit V045: supervisor 반복 한도 (기본 25, 범위는 도메인 정책 검증).
     max_iterations: Mapped[int] = mapped_column(nullable=False, default=25)
     # agent-token-limit V085: supervisor 토큰 예산 (기본 50000, 범위는 도메인 정책 검증).
