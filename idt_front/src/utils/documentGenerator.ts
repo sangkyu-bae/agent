@@ -23,6 +23,8 @@ export const buildDocumentGenerationTypeRequest = (
     })),
     output_format: draft.outputFormat,
     mcp_html_to_doc_tool_id: draft.mcpHtmlToDocToolId,
+    // document-theme §4.1: null = 테마 없음 (수정 시 연결 해제)
+    theme_id: draft.themeId ?? null,
   };
 };
 
@@ -38,4 +40,7 @@ export const draftFromGenerationTypeInfo = (
   })),
   outputFormat: info.output_format === 'pdf' ? 'pdf' : 'docx',
   mcpHtmlToDocToolId: info.mcp_html_to_doc_tool_id ?? '',
+  themeId: info.theme_id ?? null,
+  themeName: info.theme_name ?? null,
+  themeAvailable: info.theme_available ?? true,
 });

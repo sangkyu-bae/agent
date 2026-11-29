@@ -3,7 +3,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
-import { PDF_KOREAN_FONT_WARNING } from '@/types/documentGenerator';
 import DocumentGeneratorConfigPanel from './DocumentGeneratorConfigPanel';
 
 const draftFixture = (
@@ -69,17 +68,14 @@ describe('DocumentGeneratorConfigPanel', () => {
     expect(next.sections.map((s) => s.title)).toEqual(['시장 현황', '개요']);
   });
 
-  it('기본 포맷은 DOCX이고 PDF 경고가 없다 (D4)', () => {
+  it('기본 포맷은 DOCX다 (D4)', () => {
     render(
       <DocumentGeneratorConfigPanel draft={draftFixture()} onChange={vi.fn()} />,
     );
-    expect(screen.getByRole('radio', { name: /DOCX/ })).toBeChecked();
-    expect(
-      screen.queryByText(new RegExp(PDF_KOREAN_FONT_WARNING.slice(0, 10))),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Word (DOCX)' })).toBeChecked();
   });
 
-  it('PDF 선택 시 한글 폰트 경고문이 노출된다 (FR-13)', () => {
+  it('PDF 선택 시에도 한글 폰트 경고·DOCX 권장 문구가 없다 (document-theme: 폰트 임베드·띄어쓰기 수정 실측)', () => {
     render(
       <DocumentGeneratorConfigPanel
         draft={draftFixture({ outputFormat: 'pdf' })}
@@ -87,9 +83,8 @@ describe('DocumentGeneratorConfigPanel', () => {
       />,
     );
     expect(screen.getByRole('radio', { name: 'PDF' })).toBeChecked();
-    expect(
-      screen.getByText(new RegExp(PDF_KOREAN_FONT_WARNING.slice(0, 10))),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/한글 폰트가 깨질/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/권장/)).not.toBeInTheDocument();
   });
 
   it('포맷 라디오 전환이 onChange로 전달된다', async () => {

@@ -14,6 +14,9 @@ const draft = (
   sections: [{ title: '개요', guidance: 'g' }],
   outputFormat: 'pdf',
   mcpHtmlToDocToolId: 'mcp_h2d',
+  themeId: null,
+  themeName: null,
+  themeAvailable: true,
   ...overrides,
 });
 
@@ -25,6 +28,7 @@ describe('buildDocumentGenerationTypeRequest', () => {
       sections: [{ title: '개요', guidance: 'g' }],
       output_format: 'pdf',
       mcp_html_to_doc_tool_id: 'mcp_h2d',
+      theme_id: null,
     });
   });
 
@@ -72,6 +76,34 @@ describe('draftFromGenerationTypeInfo', () => {
       sections: [],
       outputFormat: 'docx',
       mcpHtmlToDocToolId: '',
+      themeId: null,
+      themeName: null,
+      themeAvailable: true,
     });
+  });
+});
+
+// document-theme §4.1: 테마 연결 왕복 (F10)
+describe('document-theme 연결', () => {
+  it('선택한 테마 id를 요청에 싣는다', () => {
+    expect(
+      buildDocumentGenerationTypeRequest(draft({ themeId: 'theme-1' }), 'f')?.theme_id,
+    ).toBe('theme-1');
+  });
+
+  it('detail의 테마 정보를 드래프트로 옮긴다', () => {
+    const result = draftFromGenerationTypeInfo({
+      name: 'n',
+      description: '',
+      sections: [],
+      output_format: 'pdf',
+      mcp_html_to_doc_tool_id: '',
+      theme_id: 'theme-1',
+      theme_name: '여신',
+      theme_available: false,
+    });
+    expect(result.themeId).toBe('theme-1');
+    expect(result.themeName).toBe('여신');
+    expect(result.themeAvailable).toBe(false);
   });
 });

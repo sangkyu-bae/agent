@@ -6,7 +6,6 @@ import type {
 import {
   EMPTY_GENERATOR_DRAFT,
   MAX_SECTIONS,
-  PDF_KOREAN_FONT_WARNING,
   SOURCE_GUIDANCE_NOTICE,
 } from '@/types/documentGenerator';
 
@@ -187,15 +186,10 @@ const DocumentGeneratorConfigPanel = ({
                 checked={value.outputFormat === fmt}
                 onChange={() => patch({ outputFormat: fmt })}
               />
-              {fmt === 'docx' ? 'Word (DOCX) — 권장' : 'PDF'}
+              {fmt === 'docx' ? 'Word (DOCX)' : 'PDF'}
             </label>
           ))}
         </div>
-        {value.outputFormat === 'pdf' && (
-          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-700">
-            ⚠ {PDF_KOREAN_FONT_WARNING}
-          </p>
-        )}
       </div>
 
       {/* MCP 변환 도구 (D5: 미지정 시 서버 기본값) */}

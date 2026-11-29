@@ -56,6 +56,16 @@ authApiClient.interceptors.response.use(
       }
     }
 
+    // responseType: 'blob' 요청(문서 미리보기 등)은 오류 본문도 Blob으로 온다.
+    // JSON 오류면 풀어서 아래 detail 해석을 그대로 쓴다 (document-theme G-9).
+    if (error.response?.data instanceof Blob && error.response.data.type.includes('json')) {
+      try {
+        error.response.data = JSON.parse(await error.response.data.text());
+      } catch {
+        // 해석 실패 시 기본 메시지로 진행
+      }
+    }
+
     // FastAPI 검증 에러는 detail 필드로 내려온다 (agent-schedule 등).
     // detail이 {code, message} 객체인 라우터(document-extractor 등)도 지원.
     const detail = error.response?.data?.detail;
