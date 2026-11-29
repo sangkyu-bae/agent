@@ -69,7 +69,7 @@ class FakeComposeLLM:
         self._raises = raises
         self.calls: list = []
 
-    async def ainvoke(self, messages):
+    async def ainvoke(self, messages, config=None):
         self.calls.append(messages)
         if self._raises is not None:
             raise self._raises
@@ -81,7 +81,7 @@ class FakeStructured:
         self._out = out
         self._raises = raises
 
-    async def ainvoke(self, _messages):
+    async def ainvoke(self, _messages, config=None):
         if self._raises is not None:
             raise self._raises
         return self._out

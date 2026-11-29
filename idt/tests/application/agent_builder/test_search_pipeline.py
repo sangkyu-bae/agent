@@ -28,7 +28,7 @@ class _StructuredRunner:
         self._owner = owner
         self._schema = schema
 
-    async def ainvoke(self, messages):
+    async def ainvoke(self, messages, config=None):
         self._owner.structured_calls.append((self._schema, messages))
         item = self._owner.structured_responses.pop(0)
         if isinstance(item, Exception):
@@ -48,7 +48,7 @@ class FakeLLM:
     def with_structured_output(self, schema):
         return _StructuredRunner(self, schema)
 
-    async def ainvoke(self, messages):
+    async def ainvoke(self, messages, config=None):
         self.invoke_calls.append(messages)
         item = self.invoke_responses.pop(0)
         if isinstance(item, Exception):

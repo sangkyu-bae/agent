@@ -242,7 +242,7 @@ async def _request_arguments(pipeline_llm, context_block: str, user_content: str
     return await pipeline_llm.with_structured_output(CollectArguments).ainvoke([
         {"role": "system", "content": context_block + ACTION_ARGUMENT_SYSTEM_PROMPT},
         {"role": "user", "content": user_content},
-    ])
+    ], config={"tags": [INTERNAL_LLM_TAG]})
 
 
 def _interpret_arguments(out) -> tuple[dict | None, str, int]:

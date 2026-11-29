@@ -27,7 +27,7 @@ class FakeStructuredLLM:
         self._parent = parent
         self._slot = slot
 
-    async def ainvoke(self, messages: list[dict]) -> Any:
+    async def ainvoke(self, messages: list[dict], config: dict | None = None) -> Any:
         self._parent.calls.append((self._slot, messages))
         queue = self._parent.scripts.get(self._slot) or []
         if not queue:

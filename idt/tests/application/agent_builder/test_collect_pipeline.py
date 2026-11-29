@@ -68,7 +68,7 @@ class FakeStructured:
         self._outputs = list(outputs)
         self._raises = raises
 
-    async def ainvoke(self, _messages):
+    async def ainvoke(self, _messages, config=None):
         if self._raises is not None:
             raise self._raises
         return self._outputs.pop(0)
@@ -89,7 +89,7 @@ class FakeLLM:
         self.structured_calls += 1
         return FakeStructured(self._structured_outputs, self._structured_raises)
 
-    async def ainvoke(self, _messages):
+    async def ainvoke(self, _messages, config=None):
         self.compress_calls += 1
         return AIMessage(content=self._compress_text)
 
@@ -216,7 +216,7 @@ class TestCollectCompression:
         tool = FakeTool(result="나" * 500)
 
         class BoomLLM(FakeLLM):
-            async def ainvoke(self, _messages):
+            async def ainvoke(self, _messages, config=None):
                 self.compress_calls += 1
                 raise RuntimeError("compress down")
 

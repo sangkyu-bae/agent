@@ -30,6 +30,7 @@ from src.application.agent_builder.search_pipeline import (
 from src.application.agent_builder.supervisor_state import SupervisorState
 from src.application.agent_run.step_tracking import STEP_OUTPUT_SUMMARY_KEY
 from src.application.agent_builder.message_content import message_text
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.agent_builder.rag_tool_config import clamp_llm_name
 from src.domain.agent_builder.policies import CollectPipelinePolicy
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
@@ -211,7 +212,7 @@ async def _build_arguments(
         out = await llm.with_structured_output(CollectArguments).ainvoke([
             {"role": "system", "content": user_context + ARGUMENT_SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
     except Exception as e:
         # #1: 그래프를 멈추지 않는다 — 근거 부족 경로로 낙하.
         logger.warning("collect_node argument build failed", error=str(e))
@@ -255,7 +256,7 @@ async def _maybe_compress(
         out = await llm.ainvoke([
             {"role": "system", "content": user_context + COMPRESS_SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
         compressed = message_text(out).strip()
         if compressed:
             return compressed, len(compressed), True

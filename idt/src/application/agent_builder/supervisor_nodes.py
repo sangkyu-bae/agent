@@ -12,6 +12,7 @@ from src.application.agent_builder.search_pipeline import (
 from src.application.agent_builder.supervisor_hooks import SupervisorHooks
 from src.application.agent_builder.supervisor_state import SupervisorState
 from src.application.agent_run.context import get_current_run_context
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.agent_builder.policies import GatedWorkerHintPolicy, QualityGatePolicy
 from src.domain.agent_builder.schemas import SupervisorConfig, WorkerDefinition
 from src.domain.agent_builder.worker_repeat_policy import (
@@ -592,7 +593,9 @@ def create_supervisor_node(
 
         try:
             llm_with_structure = llm.with_structured_output(SupervisorDecision)
-            decision = await llm_with_structure.ainvoke(messages)
+            decision = await llm_with_structure.ainvoke(
+                messages, config={"tags": [INTERNAL_LLM_TAG]}
+            )
             next_worker = decision.next
         except Exception as e:
             logger.error(

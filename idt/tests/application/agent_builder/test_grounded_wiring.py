@@ -72,7 +72,7 @@ class PlainLLM:
         self.output = output
         self.calls: list = []
 
-    async def ainvoke(self, messages):
+    async def ainvoke(self, messages, config=None):
         self.calls.append(messages)
         return AIMessage(content=self.output)
 
@@ -88,7 +88,7 @@ class FakeTool:
 
 
 class FakeStructured:
-    async def ainvoke(self, _messages):
+    async def ainvoke(self, _messages, config=None):
         out = MagicMock()
         out.arguments_json = '{"inquiry_id": "63116"}'
         out.grounded, out.missing = True, ""
