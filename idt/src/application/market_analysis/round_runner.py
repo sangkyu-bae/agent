@@ -39,6 +39,7 @@ from src.application.market_analysis.ports import (
 )
 from src.application.market_analysis.positions import ManageResult, PositionManager
 from src.application.market_analysis.regime import MarketRegimeService, MarketSnapshot
+from src.application.market_analysis.sectors import SectorResolver
 from src.application.market_analysis.tracing import (
     NoopTracer,
     round_span_name,
@@ -54,6 +55,7 @@ from src.domain.market_analysis.round import (
     SignaledCandidate,
     SkipReason,
 )
+from src.domain.market_analysis.sector import SectorInfo
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import (
     AgentRole,
@@ -85,8 +87,10 @@ class RoundRunner:
         performance: PerformanceRecorder | None = None,
         roles: RoleAgentStore | None = None,
         tracer: RoundTracer | None = None,
+        sectors: SectorResolver | None = None,
     ) -> None:
         self._tools = tools
+        self._sectors = sectors
         self._tracer: RoundTracer = tracer or NoopTracer()
         self._pipeline = pipeline
         self._rounds = rounds
@@ -240,6 +244,11 @@ class RoundRunner:
             else {}
         )
 
+        # ⑤-1 섹터 (ma-judgement-criteria §2.1 ④) — 분석 대상 전체를 한 번에
+        sectors = await self._resolve_sectors(
+            [c.symbol for c in decision.selected], setting, request_id
+        )
+
         # ⑥ 종목 분석 + 매수 판단
         stock_slots = asyncio.Semaphore(max(1, setting.max_concurrent_stocks))
 
@@ -247,6 +256,7 @@ class RoundRunner:
             async with stock_slots:
                 return await self._analyze(
                     candidate,
+                    sectors.get(candidate.symbol),
                     ids[candidate.symbol],
                     round_id,
                     trade_date,
@@ -312,6 +322,21 @@ class RoundRunner:
             )
             return ManageResult()
 
+    async def _resolve_sectors(
+        self, symbols: list[str], setting: MarketAnalysisSetting, request_id: str
+    ) -> dict[str, SectorInfo]:
+        if self._sectors is None or not symbols:
+            return {}
+        try:
+            return await self._sectors.resolve(symbols, setting, request_id=request_id)
+        except Exception as e:  # noqa: BLE001 — 섹터를 몰라도 분석은 계속한다
+            self._logger.warning(
+                "market_analysis sector resolve failed",
+                exception=e,
+                request_id=request_id,
+            )
+            return {}
+
     async def _record_performance(
         self,
         trade_date: date,
@@ -338,6 +363,7 @@ class RoundRunner:
     async def _analyze(
         self,
         candidate: SignaledCandidate,
+        sector: SectorInfo | None,
         item_id: int,
         round_id: int,
         trade_date: date,
@@ -354,6 +380,7 @@ class RoundRunner:
         ) as span:
             ok, tokens, cost = await self._analyze_stock(
                 candidate,
+                sector,
                 item_id,
                 round_id,
                 trade_date,
@@ -369,6 +396,7 @@ class RoundRunner:
     async def _analyze_stock(
         self,
         candidate: SignaledCandidate,
+        sector: SectorInfo | None,
         item_id: int,
         round_id: int,
         trade_date: date,
@@ -391,6 +419,7 @@ class RoundRunner:
             market_context=snapshot.context,
             round_id=round_id,
             regime=snapshot.regime.regime.value,
+            sector=sector,
         )
         try:
             result = await self._pipeline.run(

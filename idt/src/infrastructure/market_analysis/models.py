@@ -116,6 +116,55 @@ class MaSettingModel(Base):
     perplexity_server_id: Mapped[str | None] = mapped_column(
         String(36), nullable=True, comment="Perplexity MCP 서버 ID"
     )
+    # ma-judgement-criteria §3.3 (V106)
+    max_same_sector: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3, comment="같은 섹터 최대 보유 종목 수"
+    )
+    max_sector_ratio: Mapped[Decimal] = mapped_column(
+        Numeric(4, 2),
+        nullable=False,
+        default=Decimal("0.30"),
+        comment="한 섹터 최대 보유 비율 (0~1)",
+    )
+    sector_ratio_min_positions: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=4,
+        comment="섹터 비율 검사를 시작하는 보유 종목 수",
+    )
+    min_momentum_by_regime: Mapped[dict | None] = mapped_column(
+        JSON, nullable=True, comment="체제별 최소 모멘텀 신호 수 (NULL이면 기본값)"
+    )
+    judgement_params: Mapped[dict | None] = mapped_column(
+        JSON, nullable=True, comment="모멘텀 신호·추세 게이트 임계값 (NULL이면 기본값)"
+    )
+    trail_activation_pct: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("5.00"),
+        comment="트레일링 활성 수익률 (%)",
+    )
+    trail_pct_bull: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("8.00"),
+        comment="상승 체제 고점 대비 허용 하락 (%)",
+    )
+    trail_pct_other: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("5.00"),
+        comment="그 외 체제 고점 대비 허용 하락 (%)",
+    )
+    trend_exit_down_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3, comment="추세 약화 청산 연속 하락 일수"
+    )
+    late_exit_time: Mapped[str] = mapped_column(
+        String(5),
+        nullable=False,
+        default="14:00",
+        comment="트레일링·추세 청산을 허용하는 회차 시각 (KST HH:MM)",
+    )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
     )
@@ -401,6 +450,9 @@ class MaDecisionModel(Base):
     sector: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="섹터"
     )
+    sector_code: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="업종 지수 코드 (KIS)"
+    )
     confidence: Mapped[int | None] = mapped_column(
         Integer, nullable=True, comment="확신도 (1~10, 매도 판단)"
     )
@@ -477,7 +529,7 @@ class MaPositionModel(Base):
         DateTime, nullable=True, comment="청산 시각 (UTC)"
     )
     exit_reason: Mapped[str | None] = mapped_column(
-        String(16), nullable=True, comment="target|stop|judge"
+        String(16), nullable=True, comment="target|stop|judge|trail|trend"
     )
     profit_rate: Mapped[Decimal | None] = mapped_column(
         Numeric(8, 4), nullable=True, comment="실현 수익률 (%)"
@@ -487,6 +539,20 @@ class MaPositionModel(Base):
     )
     buy_decision_id: Mapped[int | None] = mapped_column(
         _ID, nullable=True, comment="진입 근거 매수 판단 ID"
+    )
+    sector_code: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="업종 지수 코드 (KIS)"
+    )
+    sector_source: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="섹터 출처 kis|dart"
+    )
+    peak_price: Mapped[Decimal | None] = mapped_column(
+        _PRICE, nullable=True, comment="진입 후 최고가 (트레일링 기준)"
+    )
+    target_hit_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+        comment="목표가 첫 도달 시각 (UTC, 마일스톤·청산 아님)",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, comment="생성 시각 (UTC)"

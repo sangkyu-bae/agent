@@ -123,7 +123,7 @@ async def test_enter_opens_position_at_quote_price_sc1():
         "[투자 시나리오]",
         "[머리 사실",
         "[계좌 상태]",
-        "[진입 규칙",
+        "[판단 기준",  # ma-judgement-criteria §5.1 — 이전 '[진입 규칙' 블록을 대체
         "[활성 매매 원칙]\n없음",
         "[시장 체제]",
     ):
@@ -230,3 +230,195 @@ async def test_m3_position_open_failure_reverts_enter_decision():
     with pytest.raises(RuntimeError):
         await judge(_target(), _result(), SETTING, "r")
     assert decisions.reverted == {1: "ENTRY_FAILED: db down"}
+
+
+# ── ma-judgement-criteria §5.1·§5.3 — 기준 블록 · 코드 재검증 · 시스템 섹터 ──
+
+from src.domain.market_analysis.judgement_facts import (  # noqa: E402
+    EvidenceStatus,
+    JudgementFacts,
+)
+from src.domain.market_analysis.sector import SectorInfo  # noqa: E402
+
+D = Decimal
+ELEC = SectorInfo("전기·전자", "0013", "kis", "mid", "kospi")
+
+
+def _facts(**kw):
+    base = dict(
+        close=D("10000"),
+        ma={5: D("9900"), 20: D("9700"), 60: D("9300"), 120: D("9000")},
+        ma20_slope_pct=D("0.8"),
+        ma60_slope_pct=D("0.3"),
+        gap_ma20_pct=D("3.09"),
+        volume_ratio=D("1.1"),
+        rsi14=D("58"),
+        foreign_streak=3,
+        institution_streak=3,
+        smart_streak=3,
+        smart_net_5d=100,
+        high_n=D("12000"),
+        high_n_bars=250,
+        near_high_pct=D("83.33"),
+        breakout=False,
+        sector_change_20d=D("5"),
+        board_change_20d=D("1"),
+        sector_above_ma20=True,
+        provisional=False,
+        status={"daily": EvidenceStatus.OK},
+    )
+    base.update(kw)
+    return JudgementFacts(**base)  # 신호: SMART_MONEY · SECTOR_UP
+
+
+DOWN = dict(close=D("9000"), ma20_slope_pct=D("-1.2"), gap_ma20_pct=D("-7.2"))
+
+
+def _v2_result(facts=None):
+    return dataclasses.replace(_result(), facts=facts or _facts())
+
+
+def _v2_target(regime="bull", sector=ELEC):
+    return dataclasses.replace(_target(regime=regime), sector=sector)
+
+
+ENTER_V2 = (
+    '```json\n{"score": 8, "decision": "enter", "target_price": 12000, '
+    '"stop_loss": 9500, "investment_period": "단기", "momentum_signal_count": 3, '
+    '"fundamental_check": {"F1": {"result": "pass", "note": "흑자"}}, '
+    '"rejection_codes": [], "rationale": "수급 개선", "skip_reason": null}\n```'
+)
+
+
+async def test_criteria_block_leads_the_context():
+    judge, runner, *_ = _judge(answer=ENTER_V2)
+    await judge(_v2_target(), _v2_result(), SETTING, "r")
+    ctx = runner.runs[0]["reference_context"]
+    assert ctx.startswith("[판단 기준")
+    assert "모멘텀 신호(서버 판정 2개): SMART_MONEY, SECTOR_UP" in ctx
+    assert "[진입 규칙" not in ctx  # 이전 블록은 기준 블록으로 대체
+
+
+async def test_enter_stores_the_system_sector_and_the_evidence_in_gate():
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(_v2_target(), _v2_result(), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.decision == "enter"
+    assert (d.sector, d.sector_code) == ("전기·전자", "0013")
+    assert d.gate["momentum"] == {
+        "code": 2,
+        "model": 3,
+        "mismatch": True,
+        "signals": ["SMART_MONEY", "SECTOR_UP"],
+    }
+    assert d.gate["score"] == {"model": 8, "applied": 8, "capped": False}
+    assert d.gate["trend_gate"] is False
+    assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
+    assert d.gate["sector"] == {"name": "전기·전자", "held_same": 0, "reasons": []}
+    (pos,) = positions.rows.values()
+    assert (pos["sector"], pos["sector_code"], pos["sector_source"]) == (
+        "전기·전자",
+        "0013",
+        "kis",
+    )
+
+
+async def test_server_signal_count_decides_the_momentum_minimum():
+    # 하락 체제 최소 2개 — 모델은 3이라 했지만 서버 판정은 1개
+    facts = _facts(sector_change_20d=D("-1"))
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(_v2_target(regime="bear"), _v2_result(facts), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.decision == "skip" and positions.rows == {}
+    assert "MOMENTUM_BELOW_MIN(1<2, bear)" in d.skip_reason
+    assert d.gate["momentum"]["code"] == 1 and d.gate["momentum"]["mismatch"]
+
+
+async def test_trend_gate_caps_the_score_at_four():
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(_v2_target(), _v2_result(_facts(**DOWN)), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.decision == "skip" and positions.rows == {}
+    assert d.score == 4
+    assert d.gate["score"] == {"model": 8, "applied": 4, "capped": True}
+    assert (
+        "TREND_GATE" in d.skip_reason and "SCORE_BELOW_MIN(4<6, bull)" in d.skip_reason
+    )
+
+
+async def test_sector_limit_blocks_the_fourth_stock():
+    positions = FakePositions()
+    for symbol in ("000010", "000020", "000030"):
+        positions.seed(symbol=symbol, sector="전기·전자")
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2, positions=positions)
+    await judge(_v2_target(), _v2_result(), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.decision == "skip"
+    assert "SECTOR_LIMIT(전기·전자 3>=3)" in d.skip_reason
+    assert d.gate["sector"]["held_same"] == 3
+
+
+async def test_unknown_sector_is_recorded_but_not_blocked():
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(
+        _v2_target(sector=SectorInfo.unknown("kosdaq")), _v2_result(), SETTING, "r"
+    )
+    (d,) = decisions.rows
+    assert d.decision == "enter" and d.sector is None
+    assert d.gate["sector"]["reasons"] == ["SECTOR_UNKNOWN"]
+
+
+async def test_skip_reason_leads_with_rejection_codes():
+    answer = (
+        '```json\n{"score": 3, "decision": "skip", "rejection_codes": '
+        '["MOMENTUM_LOW", "관망"], "rationale": "r", "skip_reason": "신호 부족"}\n```'
+    )
+    judge, _, _, decisions, _ = _judge(answer=answer)
+    await judge(_v2_target(), _v2_result(), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.skip_reason.startswith("MOMENTUM_LOW: 신호 부족")
+    assert d.gate["rejection_codes"] == ["MOMENTUM_LOW"]
+    assert d.gate["unknown_codes"] == ["관망"]
+
+
+async def test_skip_without_any_code_is_flagged():
+    answer = '```json\n{"score": 3, "decision": "skip", "skip_reason": "관망"}\n```'
+    judge, _, _, decisions, _ = _judge(answer=answer)
+    await judge(_v2_target(), _v2_result(), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.gate["rejection_code_missing"] is True
+
+
+async def test_without_server_facts_the_old_gate_applies():
+    """facts 가 없는 결과(구 파이프라인·시세 실패)는 신호·게이트 판정을 하지 않는다."""
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(_v2_target(), _result(), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.decision == "enter"
+    assert d.gate["momentum"]["code"] is None and d.gate["trend_gate"] is None
+
+
+async def test_judge_sees_financial_and_company_sections():
+    """m7 실측: 재무 섹션을 못 봐 F1~F4 가 no_data 로 나왔다."""
+    judge, runner, *_ = _judge(answer=ENTER_V2)
+    result = dataclasses.replace(
+        _v2_result(), fundamentals="## 재무\n영업이익 흑자 · 부채비율 81%"
+    )
+    await judge(_v2_target(), result, SETTING, "r")
+    ctx = runner.runs[0]["reference_context"]
+    assert "[재무·기업 섹션 — 재무 확인 재료]" in ctx
+    assert "부채비율 81%" in ctx
+    # 기준 블록이 여전히 맨 앞
+    assert ctx.startswith("[판단 기준")
+
+
+async def test_quote_failure_still_records_the_reconciled_evidence():
+    """Check M-3 — 시세가 없어도 F1~F4·신호 수·점수 상한 기록은 남긴다."""
+    judge, _, positions, decisions, tools = _judge(answer=ENTER_V2)
+    tools.fail.add("get_quote")
+    await judge(_v2_target(), _v2_result(), SETTING, "r")
+    (d,) = decisions.rows
+    assert "QUOTE_UNAVAILABLE" in d.skip_reason and positions.rows == {}
+    assert d.gate["momentum"]["code"] == 2
+    assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
+    assert d.gate["sector"]["name"] == "전기·전자"

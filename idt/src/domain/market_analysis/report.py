@@ -13,6 +13,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
+from src.domain.market_analysis.sector import SectorInfo
 from src.domain.market_analysis.value_objects import AgentRole
 
 
@@ -41,6 +42,9 @@ class EvidenceKey(StrEnum):
     DART_DISCLOSURES = "dart_disclosures"
     NEWS = "news"
     RESEARCH = "research"
+    # ma-judgement-criteria §2.1 — 업종 지수 · 시장(보드) 지수 25봉
+    SECTOR_INDEX = "sector_index"
+    BOARD_INDEX = "board_index"
 
 
 SECTION_EVIDENCE: dict[AgentRole, tuple[EvidenceKey, ...]] = {
@@ -61,7 +65,11 @@ SECTION_EVIDENCE: dict[AgentRole, tuple[EvidenceKey, ...]] = {
         EvidenceKey.DART_DISCLOSURES,
     ),
     # 시장 섹션은 회차가 넘기는 시장 맥락(지수·체제)을 함께 받는다
-    AgentRole.SECTION_MARKET: (EvidenceKey.QUOTE,),
+    AgentRole.SECTION_MARKET: (
+        EvidenceKey.QUOTE,
+        EvidenceKey.SECTOR_INDEX,
+        EvidenceKey.BOARD_INDEX,
+    ),
 }
 
 SECTION_TITLES: dict[AgentRole, str] = {
@@ -88,6 +96,8 @@ class AnalysisTarget:
     market_context: str = ""
     round_id: int | None = None
     regime: str | None = None
+    sector: SectorInfo | None = None
+    """회차가 정한 섹터 (ma-judgement-criteria §2.1 ④). None 이면 조회하지 않았다."""
 
 
 @dataclass(frozen=True)
@@ -104,9 +114,15 @@ class HeaderFacts:
     as_of: str
     signals: tuple[dict[str, Any], ...]
     provisional: bool
+    sector: SectorInfo | None = None
+    judgement: dict[str, Any] | None = None
+    """서버 판단 사실 요약 — judgement_facts · evidence_status · signals_code ·
+    trend_gate · overheated (ma-judgement-criteria §3.5). application 이 계산한다."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **(self.judgement or {}),
+            "sector": None if self.sector is None else self.sector.to_dict(),
             "symbol": self.symbol,
             "name": self.name,
             "trade_date": self.trade_date.isoformat(),
@@ -129,8 +145,15 @@ class HeaderFacts:
             f"현재가 {self.price} · 전일 대비 {self.change} ({self.change_rate}%) · "
             f"거래량 {self.volume if self.volume is not None else '데이터 없음'} · "
             f"조회 {self.as_of}\n"
-            f"발생 신호: {rules}"
+            f"발생 신호: {rules}\n"
+            f"섹터: {self._sector_text()}"
         )
+
+    def _sector_text(self) -> str:
+        if self.sector is None or self.sector.name is None:
+            return "데이터 없음"
+        source = {"kis": "KIS 업종", "dart": "DART 업종 보충"}.get(self.sector.source)
+        return f"{self.sector.name} ({source})" if source else self.sector.name
 
 
 def header_facts_from_quote(
@@ -141,6 +164,8 @@ def header_facts_from_quote(
     signals: tuple[dict[str, Any], ...],
     provisional: bool,
     trade_date: date,
+    sector: SectorInfo | None = None,
+    judgement: dict[str, Any] | None = None,
 ) -> HeaderFacts | None:
     """KIS `get_quote` 결과 → 머리 사실.
     현재가가 없으면 None (리포트를 만들 수 없다)."""
@@ -158,6 +183,8 @@ def header_facts_from_quote(
         as_of=str(quote.get("as_of") or ""),
         signals=signals,
         provisional=provisional,
+        sector=sector,
+        judgement=judgement,
     )
 
 

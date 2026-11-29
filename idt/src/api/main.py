@@ -3836,7 +3836,9 @@ def _build_approval_executor(app_logger):
     )
 
 
-def _market_analysis_platform(create_uc_factory, build_run_agent_uc):
+def _market_analysis_platform(
+    create_uc_factory, build_run_agent_uc, update_uc_factory=None
+):
     """stock-analysis-agents §4 — 시장 분석 어댑터가 쓰는 플랫폼 의존성.
 
     wire_market_analysis 가 모듈이 켜졌을 때만 부른다
@@ -3883,6 +3885,12 @@ def _market_analysis_platform(create_uc_factory, build_run_agent_uc):
         session_factory=session_factory,
         run_agent_uc_builder=build_run_agent_uc,
         create_agent_uc_builder=lambda session: create_uc_factory(session),
+        # ma-judgement-criteria §4.2 — 기본 지침으로 바꾸기 (지침만 교체)
+        update_agent_uc_builder=(
+            (lambda session: update_uc_factory(session))
+            if update_uc_factory is not None
+            else None
+        ),
         auth_ctx_assembler=assemble,
         mcp_server_finder=CachedServerFinder(
             server_repo.find_by_id, ttl_seconds=DEFAULT_TTL_SECONDS
@@ -7167,7 +7175,10 @@ def create_app() -> FastAPI:
     # stock-analysis-agents §5 — 킬스위치 on 일 때만
     # /api/v1/market-analysis/* 등록 + 회차 조립
     wire_market_analysis(
-        app, lambda: _market_analysis_platform(_create_uc, _build_run_agent_uc)
+        app,
+        lambda: _market_analysis_platform(
+            _create_uc, _build_run_agent_uc, _update_uc
+        ),
     )
     # KB 문서 삭제 DI (kb-document-management)
     _kb_delete_factory = create_kb_document_delete_factory(_kb_uc_factory)

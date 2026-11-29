@@ -18,10 +18,16 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from src.application.market_analysis.criteria_block import render_facts
 from src.application.market_analysis.evidence import (
     plan_prefetch,
     render_evidence,
     run_prefetch,
+)
+from src.application.market_analysis.facts import (
+    compute_facts,
+    judgement_params,
+    judgement_summary,
 )
 from src.application.market_analysis.ports import (
     AgentRunner,
@@ -30,6 +36,7 @@ from src.application.market_analysis.ports import (
     RoleAgentStore,
 )
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.market_analysis.judgement_facts import JudgementFacts
 from src.domain.market_analysis.report import (
     SECTION_EVIDENCE,
     SECTION_TITLES,
@@ -47,6 +54,9 @@ from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import AgentRole
 
 STRATEGY_CONTEXT_MAX = 38_000
+# m7 실측: 매수 판단이 재무 섹션을 못 봐 재무 확인 F1~F4 가 대부분 no_data 였다
+FUNDAMENTAL_ROLES = (AgentRole.SECTION_FINANCIAL, AgentRole.SECTION_COMPANY)
+FUNDAMENTAL_SECTION_MAX = 3_000
 SUMMARY_SECTION_HEAD = 600
 SUMMARY_STRATEGY_MAX = 20_000  # 요약 참고 자료에서 섹션 요지가 잘리지 않게
 
@@ -61,11 +71,24 @@ class PipelineResult:
     tokens: int
     cost_usd: Decimal
     failed_sections: tuple[AgentRole, ...] = ()
+    facts: JudgementFacts | None = None
+    """서버 판단 사실 — 매수 판단 재검증(module-4)이 쓴다."""
+    fundamentals: str | None = None
+    """재무·기업 섹션 본문 — 매수 판단의 재무 확인(F1~F4) 재료."""
 
 
 def _when(target: AnalysisTarget) -> str:
     state = "장중 미확정 봉 기준" if target.provisional else "확정 봉 기준"
     return f"{target.trade_date.isoformat()} ({state})"
+
+
+def _fundamentals(sections: list[SectionResult]) -> str | None:
+    parts = [
+        f"## {SECTION_TITLES[s.role]}\n{s.content[:FUNDAMENTAL_SECTION_MAX]}"
+        for s in sections
+        if s.role in FUNDAMENTAL_ROLES and s.status is SectionStatus.DONE
+    ]
+    return "\n\n".join(parts) or None
 
 
 def _section_text(section: SectionResult) -> str:
@@ -113,6 +136,7 @@ class StockAnalysisPipeline:
             name=target.name,
             setting=setting,
             today=today or target.trade_date,
+            sector=target.sector,
         )
         outcomes = await run_prefetch(
             self._tools,
@@ -122,6 +146,9 @@ class StockAnalysisPipeline:
             request_id=request_id,
         )
         quote = outcomes.get(EvidenceKey.QUOTE)
+        # ma-judgement-criteria §2.2: 판단 사실은 서버가 계산해 머리 사실에 싣는다
+        facts = compute_facts(outcomes, provisional=target.provisional)
+        params = judgement_params(setting)
         header = header_facts_from_quote(
             symbol=target.symbol,
             name=target.name,
@@ -129,6 +156,8 @@ class StockAnalysisPipeline:
             signals=target.signals,
             provisional=target.provisional,
             trade_date=target.trade_date,
+            sector=target.sector,
+            judgement=judgement_summary(facts, params, target.sector),
         )
         report_id = await self._reports.create_report(
             target=target, header=header, request_id=request_id
@@ -155,11 +184,19 @@ class StockAnalysisPipeline:
                     request_id=request_id,
                 )
                 return PipelineResult(
-                    report_id, ReportStatus.FAILED, None, None, None, 0, tool_cost
+                    report_id,
+                    ReportStatus.FAILED,
+                    None,
+                    None,
+                    None,
+                    0,
+                    tool_cost,
+                    facts=facts,
                 )
 
             roles = await self._roles.get_all(request_id)
-            head = header.render()
+            # §5.1: 섹션·전략·요약도 서버 판단 사실을 같이 본다 (기준표는 매수 판단만)
+            head = f"{header.render()}\n\n" + render_facts(facts, target.sector, params)
 
             async def section(role: AgentRole) -> SectionResult:
                 evidence = render_evidence(SECTION_EVIDENCE[role], outcomes)
@@ -250,6 +287,8 @@ class StockAnalysisPipeline:
                 failed_sections=tuple(
                     s.role for s in sections if s.status is not SectionStatus.DONE
                 ),
+                facts=facts,
+                fundamentals=_fundamentals(sections),
             )
         except Exception:
             await self._close_failed(report_id, request_id)

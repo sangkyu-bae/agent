@@ -22,6 +22,7 @@ from src.application.market_analysis.access import (
 from src.application.market_analysis.commands import (
     InvalidSettingError,
     RoleAgentInvalidError,
+    RoleAgentNotFoundError,
     RoundBusyError,
 )
 from src.application.market_analysis.default_prompts import ROLE_NAMES
@@ -136,6 +137,9 @@ def _found(value: dict[str, Any] | None, what: str) -> dict[str, Any]:
     return value
 
 
+_DEFAULTS = MarketAnalysisSetting.defaults()
+
+
 class SettingsBody(BaseModel):
     # 하위 호환용으로 받기만 하고 무시한다 — 스위치는 PUT /settings/enabled 만 (G9)
     enabled: bool | None = None
@@ -161,6 +165,19 @@ class SettingsBody(BaseModel):
     kis_server_id: str | None = None
     dart_server_id: str | None = None
     perplexity_server_id: str | None = None
+    # ma-judgement-criteria §3.2 — 빠지면 기본값 (이전 화면과 호환)
+    max_same_sector: int = _DEFAULTS.max_same_sector
+    max_sector_ratio: Decimal = _DEFAULTS.max_sector_ratio
+    sector_ratio_min_positions: int = _DEFAULTS.sector_ratio_min_positions
+    min_momentum_by_regime: dict[str, int] = Field(
+        default_factory=lambda: dict(_DEFAULTS.min_momentum_by_regime)
+    )
+    judgement_params: dict[str, Any] | None = None
+    trail_activation_pct: Decimal = _DEFAULTS.trail_activation_pct
+    trail_pct_bull: Decimal = _DEFAULTS.trail_pct_bull
+    trail_pct_other: Decimal = _DEFAULTS.trail_pct_other
+    trend_exit_down_days: int = _DEFAULTS.trend_exit_down_days
+    late_exit_time: str = _DEFAULTS.late_exit_time
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -187,6 +204,16 @@ class SettingsBody(BaseModel):
             kis_server_id=self.kis_server_id or None,
             dart_server_id=self.dart_server_id or None,
             perplexity_server_id=self.perplexity_server_id or None,
+            max_same_sector=self.max_same_sector,
+            max_sector_ratio=self.max_sector_ratio,
+            sector_ratio_min_positions=self.sector_ratio_min_positions,
+            min_momentum_by_regime=dict(self.min_momentum_by_regime),
+            judgement_params=self.judgement_params or None,
+            trail_activation_pct=self.trail_activation_pct,
+            trail_pct_bull=self.trail_pct_bull,
+            trail_pct_other=self.trail_pct_other,
+            trend_exit_down_days=self.trend_exit_down_days,
+            late_exit_time=self.late_exit_time,
         )
 
 
@@ -215,6 +242,16 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "kis_server_id": s.kis_server_id,
         "dart_server_id": s.dart_server_id,
         "perplexity_server_id": s.perplexity_server_id,
+        "max_same_sector": s.max_same_sector,
+        "max_sector_ratio": float(s.max_sector_ratio),
+        "sector_ratio_min_positions": s.sector_ratio_min_positions,
+        "min_momentum_by_regime": dict(s.min_momentum_by_regime),
+        "judgement_params": s.judgement_params,
+        "trail_activation_pct": float(s.trail_activation_pct),
+        "trail_pct_bull": float(s.trail_pct_bull),
+        "trail_pct_other": float(s.trail_pct_other),
+        "trend_exit_down_days": s.trend_exit_down_days,
+        "late_exit_time": s.late_exit_time,
     }
 
 
@@ -455,6 +492,41 @@ async def put_role_agents(
             roles=e.roles,
         ) from None
     return {"mapping": {role.value: agent for role, agent in mapping.items()}}
+
+
+@router.post("/role-agents/{role}/reset-prompt")
+async def post_reset_prompt(
+    role: str,
+    user: User = Depends(require_manage),
+    api: Any = Depends(get_market_analysis_api),
+) -> dict[str, Any]:
+    """역할 에이전트 지침을 기본값으로 바꾼다 (ma-judgement-criteria §4.2)."""
+    known = {r.value: r for r in AgentRole}
+    if role not in known:
+        raise _error(422, "MA_ROLE_AGENT_INVALID", "모르는 역할입니다.", roles=[role])
+    service = _api(api).reset_role_prompt
+    if service is None:
+        raise _error(503, "MA_UNAVAILABLE", "지침 되돌리기를 쓸 수 없습니다.")
+    try:
+        agent_id, chars = await service.execute(
+            role=known[role], updated_by=str(user.id), request_id=_rid()
+        )
+    except RoleAgentNotFoundError:
+        raise _error(
+            404,
+            "MA_ROLE_AGENT_NOT_FOUND",
+            "이 역할에 연결된 에이전트가 없습니다. "
+            "기본 에이전트 만들기를 먼저 실행하세요.",
+            roles=[role],
+        ) from None
+    except RoleAgentInvalidError as e:
+        raise _error(
+            422,
+            "MA_ROLE_AGENT_INVALID",
+            "에이전트가 없거나 삭제되었습니다.",
+            roles=e.roles,
+        ) from None
+    return {"role": role, "agent_id": agent_id, "prompt_chars": chars}
 
 
 @router.post("/bootstrap-agents")

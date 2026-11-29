@@ -21,6 +21,7 @@ from src.domain.market_analysis.tool_policy import (
         (ToolSource.KIS, "get_rankings"),
         (ToolSource.KIS, "get_investor_flow"),
         (ToolSource.KIS, "get_index_history"),
+        (ToolSource.KIS, "get_sector_info"),  # ma-judgement-criteria §2.1
         (ToolSource.KIS, "list_condition_searches"),
         (ToolSource.KIS, "run_condition_search"),
         (ToolSource.DART, "find_corp"),

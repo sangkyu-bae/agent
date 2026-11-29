@@ -1,5 +1,7 @@
 // stock-analysis-agents §9.4 보유 / 거래 내역 — 같은 표 컴포넌트를 status 로 나눈다.
+// ma-judgement-criteria §6.1 — 최고가 · 목표가 도달(마일스톤) 배지 · 새 청산 사유 라벨.
 import { useState } from 'react';
+import Badge from '@/components/ui/Badge';
 import { useMarketPositions } from '@/hooks/useMarketAnalysis';
 import { EXIT_REASON_LABELS, MARKET_ANALYSIS_PAGE_SIZE } from '@/types/marketAnalysis';
 import { formatKst, formatPrice, formatRate, rateTone, rowProps } from '@/utils/marketAnalysis';
@@ -46,6 +48,7 @@ const PositionsTab = ({ status, onOpenReport }: PositionsTabProps) => {
               <>
                 <Th right>현재가</Th>
                 <Th right>평가 수익률</Th>
+                <Th right>최고가</Th>
                 <Th right>목표가</Th>
                 <Th right>손절가</Th>
                 <Th right>보유일</Th>
@@ -75,7 +78,15 @@ const PositionsTab = ({ status, onOpenReport }: PositionsTabProps) => {
                 <>
                   <Td right>{p.current_price === null || p.current_price === undefined ? '시세 없음' : formatPrice(p.current_price)}</Td>
                   <Td right className={rateTone(p.unrealized_rate)}>{formatRate(p.unrealized_rate)}</Td>
-                  <Td right>{formatPrice(p.target_price)}</Td>
+                  <Td right>{formatPrice(p.peak_price ?? null)}</Td>
+                  <Td right>
+                    {formatPrice(p.target_price)}
+                    {p.target_hit_at && (
+                      <Badge tone="success" className="ml-2">
+                        목표가 도달
+                      </Badge>
+                    )}
+                  </Td>
                   <Td right>{formatPrice(p.stop_loss)}</Td>
                   <Td right>{holdingDays(p.entry_at)}</Td>
                   <Td>{formatKst(p.entry_at)}</Td>

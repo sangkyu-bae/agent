@@ -22,6 +22,7 @@ ALLOWED_TOOLS: dict[ToolSource, frozenset[str]] = {
             "get_rankings",
             "get_investor_flow",
             "get_index_history",
+            "get_sector_info",  # ma-judgement-criteria §2.1 — 섹터 일괄 조회
             "list_condition_searches",
             "run_condition_search",
         }

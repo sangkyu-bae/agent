@@ -13,6 +13,7 @@ from src.application.market_analysis.evidence import (
 )
 from src.domain.market_analysis.report import EvidenceKey
 from src.domain.market_analysis.runtime import ToolOutcome, ToolSource
+from src.domain.market_analysis.sector import SectorInfo
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
 from .fakes import FakeTools
@@ -30,18 +31,24 @@ def _keys(calls):
     return [c.key for c in calls]
 
 
+ELEC = SectorInfo("전기·전자", "0013", "kis", "mid", "kospi")
+
+
 def test_plan_covers_all_sources_when_servers_configured():
     calls = plan_prefetch(
-        symbol="005930", name="삼성전자", setting=SETTING, today=TODAY
+        symbol="005930", name="삼성전자", setting=SETTING, today=TODAY, sector=ELEC
     )
     by_key = {c.key: c for c in calls}
     assert set(by_key) == set(EvidenceKey)
     assert by_key[EvidenceKey.QUOTE].tool == "get_quote"
+    # ma-judgement-criteria O3: 52주 고점용 250봉
     assert by_key[EvidenceKey.DAILY].args == {
         "symbol": "005930",
         "interval": "D",
-        "limit": 120,
+        "limit": 250,
     }
+    assert by_key[EvidenceKey.SECTOR_INDEX].args == {"index": "0013", "limit": 25}
+    assert by_key[EvidenceKey.BOARD_INDEX].args == {"index": "KOSPI", "limit": 25}
     assert by_key[EvidenceKey.INVESTOR].args == {"symbol": "005930", "days": 20}
     assert by_key[EvidenceKey.DART_FINANCIALS].args == {
         "symbol": "005930",
@@ -72,7 +79,11 @@ async def test_run_prefetch_returns_outcome_per_key():
     outcomes = await run_prefetch(
         tools, calls, setting=SETTING, run_as_user_id="7", request_id="r"
     )
-    assert set(outcomes) == set(EvidenceKey)
+    # 섹터를 모르면 업종·시장 지수는 계획에 없다
+    assert set(outcomes) == set(EvidenceKey) - {
+        EvidenceKey.SECTOR_INDEX,
+        EvidenceKey.BOARD_INDEX,
+    }
     assert tools.news_calls[0]["days"] == 7
     kis = [c for c in tools.calls if c[0] is ToolSource.KIS]
     assert {c[1] for c in kis} == {
@@ -226,3 +237,65 @@ def test_unit_note_is_absent_when_investor_failed():
     )
     text = render_evidence((EvidenceKey.INVESTOR,), {EvidenceKey.INVESTOR: failed})
     assert "[단위 investor]" not in text and "데이터 없음 (KIS_TIMEOUT)" in text
+
+
+def test_index_evidence_follows_the_sector_and_board():
+    kosdaq = SectorInfo("IT 서비스", "1033", "dart", "ksic", "kosdaq")
+    by_key = {
+        c.key: c
+        for c in plan_prefetch(
+            symbol="030520", name="한컴", setting=SETTING, today=TODAY, sector=kosdaq
+        )
+    }
+    assert by_key[EvidenceKey.SECTOR_INDEX].args["index"] == "1033"
+    assert by_key[EvidenceKey.BOARD_INDEX].args["index"] == "KOSDAQ"
+
+
+def test_unknown_sector_skips_the_sector_index_but_keeps_the_board():
+    board_only = SectorInfo(None, None, "unknown", None, "kosdaq")
+    keys = _keys(
+        plan_prefetch(
+            symbol="030520",
+            name="한컴",
+            setting=SETTING,
+            today=TODAY,
+            sector=board_only,
+        )
+    )
+    assert EvidenceKey.SECTOR_INDEX not in keys and EvidenceKey.BOARD_INDEX in keys
+    keys = _keys(
+        plan_prefetch(symbol="030520", name="한컴", setting=SETTING, today=TODAY)
+    )
+    assert EvidenceKey.SECTOR_INDEX not in keys and EvidenceKey.BOARD_INDEX not in keys
+
+
+# ── ma-judgement-criteria m7 실측 결함 ① — 일봉은 최근 봉만 간단한 표로 ──────
+
+
+def test_daily_evidence_shows_the_most_recent_bars_compactly():
+    from src.application.market_analysis.evidence import DAILY_RENDER_BARS
+
+    bars = [
+        {
+            "ts": f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}T00:00:00+09:00",
+            "open": str(100 + i),
+            "high": str(101 + i),
+            "low": str(99 + i),
+            "close": str(100 + i),
+            "volume": 1000 + i,
+            "provisional": i == 249,
+        }
+        for i in range(250)
+    ]
+    outcomes = {EvidenceKey.DAILY: _ok("get_price_history", {"bars": bars})}
+    text = render_evidence((EvidenceKey.DAILY,), outcomes)
+    assert f"최근 {DAILY_RENDER_BARS}봉" in text and "전체 250봉" in text
+    # 마지막(가장 최근) 봉은 보이고, 첫 봉은 보이지 않는다
+    assert "349 350 348 349 1249 미확정" in text.replace(",", "")
+    assert "2026-01-01" not in text
+    assert DAILY_RENDER_BARS == 60
+
+
+def test_daily_evidence_without_bars_falls_back_to_raw():
+    outcomes = {EvidenceKey.DAILY: _ok("get_price_history", {"weird": 1})}
+    assert '"weird":1' in render_evidence((EvidenceKey.DAILY,), outcomes)

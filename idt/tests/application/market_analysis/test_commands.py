@@ -8,7 +8,9 @@ from unittest.mock import MagicMock
 import pytest
 from src.application.market_analysis.commands import (
     InvalidSettingError,
+    ResetRolePromptUseCase,
     RoleAgentInvalidError,
+    RoleAgentNotFoundError,
     RoundBusyError,
     RunNowUseCase,
     SetEnabledUseCase,
@@ -166,3 +168,47 @@ async def test_run_now_busy():
         await RunNowUseCase(scheduler=Sched(None), logger=MagicMock()).execute(
             RoundKind.CLOSE, requested_by="3", request_id="r"
         )
+
+
+# ── ma-judgement-criteria §4.2 — 기본 지침으로 바꾸기 ──────────────────────
+
+
+class FakePromptWriter:
+    def __init__(self, fail=None):
+        self.calls = []
+        self.fail = fail
+
+    async def replace_prompt(self, *, agent_id, system_prompt, request_id):
+        self.calls.append((agent_id, system_prompt))
+        if self.fail:
+            raise self.fail
+
+
+async def test_reset_writes_the_default_prompt_for_that_role_only():
+    from src.application.market_analysis.default_prompts import ROLE_PROMPTS
+
+    writer = FakePromptWriter()
+    uc = ResetRolePromptUseCase(roles=FakeRoles(), writer=writer, logger=MagicMock())
+    agent_id, chars = await uc.execute(
+        role=AgentRole.BUY_JUDGE, updated_by="7", request_id="r"
+    )
+    assert writer.calls == [("buy_judge", ROLE_PROMPTS[AgentRole.BUY_JUDGE])]
+    assert (agent_id, chars) == ("buy_judge", len(ROLE_PROMPTS[AgentRole.BUY_JUDGE]))
+
+
+async def test_reset_without_mapping_is_not_found():
+    uc = ResetRolePromptUseCase(
+        roles=FakeRoles({}), writer=FakePromptWriter(), logger=MagicMock()
+    )
+    with pytest.raises(RoleAgentNotFoundError):
+        await uc.execute(role=AgentRole.BUY_JUDGE, updated_by="7", request_id="r")
+
+
+async def test_reset_on_a_missing_agent_is_invalid():
+    uc = ResetRolePromptUseCase(
+        roles=FakeRoles(),
+        writer=FakePromptWriter(fail=ValueError("에이전트를 찾을 수 없습니다")),
+        logger=MagicMock(),
+    )
+    with pytest.raises(RoleAgentInvalidError):
+        await uc.execute(role=AgentRole.SELL_JUDGE, updated_by="7", request_id="r")

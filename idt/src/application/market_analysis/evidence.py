@@ -20,6 +20,7 @@ from typing import Any
 from src.application.market_analysis.ports import MarketTools
 from src.domain.market_analysis.report import EvidenceKey
 from src.domain.market_analysis.runtime import ToolOutcome, ToolSource
+from src.domain.market_analysis.sector import SectorInfo
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
 INDICATORS = ["sma", "ema", "rsi", "macd", "bollinger", "volume_ratio"]
@@ -27,6 +28,15 @@ NEWS_DAYS = 7
 NEWS_MAX = 5
 RESEARCH_MAX = 8
 DISCLOSURE_DAYS = 30
+# ma-judgement-criteria O3: 52주 고점 계산용 일봉 수 (KIS 상한 260)
+DAILY_BARS = 250
+# 업종·시장 지수 — 20봉 등락 + 20일선 판단에 21봉 이상
+INDEX_BARS = 25
+# m7 실측: 250봉 원문 JSON 을 per_item 에서 앞(오래된 쪽)부터 잘라 최근 봉이 빠졌고,
+# 기술적 분석 에이전트가 일봉을 다시 받아 토큰을 80k~160k 썼다. 근거에는 최근 봉만
+# 간단한 표로 싣는다 — 긴 구간 통계(250봉 고점·이동평균)는 [판단 사실]이 준다.
+DAILY_RENDER_BARS = 60
+BOARD_INDEXES = {"kospi": "KOSPI", "kosdaq": "KOSDAQ"}
 # KIS get_investor_flow 의 *_net_amount 단위 — 실측(2026-11-27): amount/(qty×close)
 # 중앙값 0.9986e-6(587표본) → 백만 원. 에이전트가 "-143 단위"·"-55억 추정"처럼 추측했다
 INVESTOR_UNIT_NOTE = (
@@ -43,19 +53,55 @@ class PrefetchCall:
     args: dict[str, Any] = field(default_factory=dict)
 
 
+def _index_calls(sector: SectorInfo | None) -> list[PrefetchCall]:
+    """업종 지수 · 시장(보드) 지수 (ma-judgement-criteria §2.1).
+
+    모르면 계획하지 않는다.
+    """
+    if sector is None:
+        return []
+    calls: list[PrefetchCall] = []
+    if sector.code:
+        calls.append(
+            PrefetchCall(
+                EvidenceKey.SECTOR_INDEX,
+                ToolSource.KIS,
+                "get_index_history",
+                {"index": sector.code, "limit": INDEX_BARS},
+            )
+        )
+    board_index = BOARD_INDEXES.get(sector.board or "")
+    if board_index:
+        calls.append(
+            PrefetchCall(
+                EvidenceKey.BOARD_INDEX,
+                ToolSource.KIS,
+                "get_index_history",
+                {"index": board_index, "limit": INDEX_BARS},
+            )
+        )
+    return calls
+
+
 def plan_prefetch(
-    *, symbol: str, name: str, setting: MarketAnalysisSetting, today: date
+    *,
+    symbol: str,
+    name: str,
+    setting: MarketAnalysisSetting,
+    today: date,
+    sector: SectorInfo | None = None,
 ) -> list[PrefetchCall]:
     calls: list[PrefetchCall] = []
     if setting.kis_server_id:
         kis = ToolSource.KIS
+        calls += _index_calls(sector)
         calls += [
             PrefetchCall(EvidenceKey.QUOTE, kis, "get_quote", {"symbol": symbol}),
             PrefetchCall(
                 EvidenceKey.DAILY,
                 kis,
                 "get_price_history",
-                {"symbol": symbol, "interval": "D", "limit": 120},
+                {"symbol": symbol, "interval": "D", "limit": DAILY_BARS},
             ),
             PrefetchCall(
                 EvidenceKey.INDICATORS,
@@ -235,6 +281,30 @@ def _render_financial_changes(outcome: ToolOutcome) -> str | None:
     return "\n".join(lines)
 
 
+def _render_daily(outcome: ToolOutcome) -> str | None:
+    payload = outcome.payload
+    bars = payload.get("bars") if isinstance(payload, dict) else None
+    if not isinstance(bars, list) or not bars:
+        return None
+    rows = [b for b in bars if isinstance(b, dict) and b.get("close") is not None]
+    if not rows:
+        return None
+    recent = rows[-DAILY_RENDER_BARS:]
+    lines = [
+        f"[근거 {EvidenceKey.DAILY.value} · {outcome.source.value}:{outcome.tool}] "
+        f"최근 {len(recent)}봉 (전체 {len(rows)}봉 중, 오래된 순) — "
+        "날짜 시가 고가 저가 종가 거래량. 긴 구간 통계는 [판단 사실]을 본다."
+    ]
+    for b in recent:
+        day = str(b.get("ts") or b.get("date") or "")[:10]
+        state = " 미확정" if b.get("provisional") else ""
+        lines.append(
+            f"{day} {b.get('open')} {b.get('high')} {b.get('low')} "
+            f"{b.get('close')} {b.get('volume')}{state}"
+        )
+    return "\n".join(lines)
+
+
 def render_evidence(
     keys: tuple[EvidenceKey, ...],
     outcomes: dict[EvidenceKey, ToolOutcome],
@@ -259,5 +329,9 @@ def render_evidence(
                 parts.append(computed)
         if key is EvidenceKey.INVESTOR:
             parts.append(INVESTOR_UNIT_NOTE)
+        daily = _render_daily(outcome) if key is EvidenceKey.DAILY else None
+        if daily is not None:
+            parts.append(daily)
+            continue
         parts.append(f"{label}\n{_clip(_body(outcome), per_item)}")
     return _clip("\n\n".join(parts), total)

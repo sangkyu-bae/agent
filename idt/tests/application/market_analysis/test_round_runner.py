@@ -14,6 +14,7 @@ from src.application.market_analysis.pipeline import PipelineResult
 from src.application.market_analysis.round_runner import RoundRunner
 from src.domain.market_analysis.report import ReportStatus
 from src.domain.market_analysis.round import SkipReason
+from src.domain.market_analysis.sector import SectorInfo
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import RoundKind
 
@@ -495,3 +496,58 @@ async def test_without_tracer_nothing_changes():
     runner, rounds, _ = _runner(_tools())
     r = await _run(runner, rounds)
     assert r["status"] == "done"
+
+
+# ── ma-judgement-criteria §2.1 ④ — 섹터는 회차당 한 번 정해 대상에 싣는다 ───
+
+
+class FakeSectors:
+    def __init__(self, *, fail=False):
+        self.calls: list[list[str]] = []
+        self.fail = fail
+
+    async def resolve(self, symbols, setting, *, request_id):
+        self.calls.append(list(symbols))
+        if self.fail:
+            raise RuntimeError("boom")
+        return {
+            s: SectorInfo("전기·전자", "0013", "kis", "mid", "kospi") for s in symbols
+        }
+
+
+async def test_sectors_are_resolved_once_for_the_selected_stocks():
+    sectors = FakeSectors()
+    pipeline = FakePipeline()
+    rounds = FakeRounds()
+    runner = RoundRunner(
+        tools=_tools(),
+        pipeline=pipeline,
+        rounds=rounds,
+        held=FakeHeld(),
+        logger=MagicMock(),
+        now_utc=lambda: NOW_UTC,
+        sectors=sectors,
+    )
+    await _run(runner, rounds)
+
+    assert len(sectors.calls) == 1
+    assert sorted(sectors.calls[0]) == sorted(t.symbol for t in pipeline.targets)
+    assert {t.sector.name for t in pipeline.targets} == {"전기·전자"}
+
+
+async def test_sector_failure_does_not_stop_the_round():
+    pipeline = FakePipeline()
+    rounds = FakeRounds()
+    runner = RoundRunner(
+        tools=_tools(),
+        pipeline=pipeline,
+        rounds=rounds,
+        held=FakeHeld(),
+        logger=MagicMock(),
+        now_utc=lambda: NOW_UTC,
+        sectors=FakeSectors(fail=True),
+    )
+    r = await _run(runner, rounds)
+    assert r["status"] == "done"
+    assert len(pipeline.targets) == 2
+    assert {t.sector for t in pipeline.targets} == {None}

@@ -2,6 +2,7 @@ import authApiClient from '@/services/api/authClient';
 import { API_ENDPOINTS } from '@/constants/api';
 import type {
   BootstrapResponse,
+  ResetPromptResponse,
   IndexChartResponse,
   MarketAnalysisAccessResponse,
   MarketAnalysisDashboardResponse,
@@ -113,5 +114,9 @@ export const marketAnalysisService = {
   bootstrapAgents: () =>
     authApiClient
       .post<BootstrapResponse>(API_ENDPOINTS.MARKET_ANALYSIS_BOOTSTRAP)
+      .then((r) => r.data),
+  resetRolePrompt: (role: string) =>
+    authApiClient
+      .post<ResetPromptResponse>(API_ENDPOINTS.MARKET_ANALYSIS_RESET_PROMPT(role))
       .then((r) => r.data),
 };

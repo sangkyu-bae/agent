@@ -74,6 +74,10 @@ class PositionRepository:
                 stop_loss=Decimal(str(p.stop_loss)),
                 buy_decision_id=p.buy_decision_id,
                 buy_rationale=rationale,
+                sector_code=p.sector_code,
+                sector_source=p.sector_source,
+                peak_price=None if p.peak_price is None else Decimal(str(p.peak_price)),
+                target_hit_at=p.target_hit_at,
             )
             for p, rationale in rows
         ]
@@ -97,12 +101,16 @@ class PositionRepository:
         stop_loss: Decimal,
         buy_decision_id: int | None,
         request_id: str,
+        sector_code: str | None = None,
+        sector_source: str | None = None,
     ) -> int:
         now = _now()
         row = MaPositionModel(
             symbol=symbol,
             name=name,
             sector=(sector or None) and sector[:100],
+            sector_code=sector_code,
+            sector_source=sector_source,
             status=OPEN,
             slot_weight=Decimal("1.000"),
             entry_price=entry_price,
@@ -117,6 +125,23 @@ class PositionRepository:
             session.add(row)
             await session.flush()
             return int(row.id)
+
+    async def update_tracking(
+        self,
+        *,
+        position_id: int,
+        peak_price: Decimal,
+        target_hit_at: datetime | None,
+        request_id: str,
+    ) -> None:
+        """열린 포지션만 갱신한다 (닫힌 포지션은 그대로)."""
+        async with self._sf() as session, session.begin():
+            row = await session.get(MaPositionModel, position_id)
+            if row is None or row.status != OPEN:
+                return
+            row.peak_price = peak_price
+            row.target_hit_at = target_hit_at
+            row.updated_at = _now()
 
     async def close_position(
         self,
@@ -200,6 +225,7 @@ class DecisionRepository:
             stop_loss=draft.stop_loss,
             investment_period=draft.investment_period,
             sector=(draft.sector or None) and draft.sector[:100],
+            sector_code=draft.sector_code,
             confidence=draft.confidence,
             rationale=draft.rationale,
             skip_reason=draft.skip_reason,

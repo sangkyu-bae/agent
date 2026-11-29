@@ -16,7 +16,9 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from src.application.market_analysis.default_prompts import ROLE_PROMPTS
 from src.application.market_analysis.ports import (
+    AgentPromptWriter,
     ReferenceChecker,
     RoleAgentStore,
     SettingReader,
@@ -40,6 +42,14 @@ class RoleAgentInvalidError(ValueError):
     def __init__(self, roles: list[str]) -> None:
         super().__init__(", ".join(roles))
         self.roles = roles
+
+
+class RoleAgentNotFoundError(LookupError):
+    """역할에 매핑된 에이전트가 없다 — bootstrap 을 먼저 실행해야 한다 (404)."""
+
+    def __init__(self, role: str) -> None:
+        super().__init__(role)
+        self.role = role
 
 
 class RoundBusyError(RuntimeError):
@@ -184,3 +194,50 @@ class RunNowUseCase:
             requested_by=requested_by,
         )
         return int(round_id)
+
+
+class ResetRolePromptUseCase:
+    """역할 에이전트 지침을 기본값으로 바꾼다 (ma-judgement-criteria §4.2, Plan SC-6).
+
+    지침만 바꾼다 — 모델·도구·토큰 한도는 그대로. 운영자가 고친 지침을 덮어쓰므로
+    화면이 확인을 받은 뒤에만 부른다(manage 권한은 라우터가 본다).
+    """
+
+    def __init__(
+        self,
+        *,
+        roles: RoleAgentStore,
+        writer: AgentPromptWriter,
+        logger: LoggerInterface,
+    ) -> None:
+        self._roles = roles
+        self._writer = writer
+        self._logger = logger
+
+    async def execute(
+        self, *, role: AgentRole, updated_by: str, request_id: str
+    ) -> tuple[str, int]:
+        agent_id = (await self._roles.get_all(request_id)).get(role)
+        if not agent_id:
+            raise RoleAgentNotFoundError(role.value)
+        prompt = ROLE_PROMPTS[role]
+        try:
+            await self._writer.replace_prompt(
+                agent_id=agent_id, system_prompt=prompt, request_id=request_id
+            )
+        except ValueError as e:
+            self._logger.warning(
+                "market_analysis prompt reset failed",
+                exception=e,
+                request_id=request_id,
+                role=role.value,
+            )
+            raise RoleAgentInvalidError([role.value]) from e
+        self._logger.info(
+            "market_analysis prompt reset",
+            request_id=request_id,
+            role=role.value,
+            agent_id=agent_id,
+            updated_by=updated_by,
+        )
+        return agent_id, len(prompt)

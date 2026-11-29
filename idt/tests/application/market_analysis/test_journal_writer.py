@@ -180,3 +180,11 @@ async def test_candidates_are_capped_at_five_with_defaults():
     await writer(9, "r")
     cands = principles.added[0]["candidates"]
     assert len(cands) == 5 and {c.scope for c in cands} == {"all"}
+
+
+def test_exit_reason_text_covers_the_new_exits():
+    """Check M-2 — 트레일링·추세 약화 청산도 문장으로 넘긴다."""
+    from src.application.market_analysis.journal import _EXIT_TEXT
+
+    assert _EXIT_TEXT["trail"] == "트레일링 스톱"
+    assert _EXIT_TEXT["trend"] == "추세 약화"

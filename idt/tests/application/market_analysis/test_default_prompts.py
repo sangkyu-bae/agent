@@ -39,6 +39,9 @@ def test_prompt_rules(role):
             [
                 "score",
                 "decision",
+                "fundamental_check",
+                "momentum_signal_count",
+                "rejection_codes",
                 "target_price",
                 "stop_loss",
                 "investment_period",
@@ -48,7 +51,8 @@ def test_prompt_rules(role):
         ),
         (
             AgentRole.SELL_JUDGE,
-            ["action", "new_target_price", "new_stop_loss", "confidence", "reason"],
+            # §5.4: 목표가는 바꾸지 않는다 — new_target_price 없음
+            ["action", "new_stop_loss", "confidence", "reason"],
         ),
         (
             AgentRole.JOURNAL,
@@ -81,3 +85,39 @@ def test_tools_are_inside_the_allowlist_and_never_order():
             assert tool not in {"place_order", "cancel_order"}
             if source is not ToolSource.TAVILY:
                 ToolPolicy.check(source, tool)
+
+
+# ── ma-judgement-criteria §5.5 ─────────────────────────────────────────────
+
+
+def test_buy_prompt_lists_exactly_the_rejection_codes():
+    from src.domain.market_analysis.judgement_facts import RejectionCode
+
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    for code in RejectionCode:
+        assert code.value in prompt
+    assert "[판단 기준]" in prompt and "다시 세거나 다시 판정하지 않는다" in prompt
+
+
+def test_prompts_do_not_carry_criteria_numbers():
+    """기준 수치는 서버 블록이 준다 (SC-7).
+
+    지침에 최소 점수·손익비 숫자를 박지 않는다.
+    """
+    for role in (AgentRole.BUY_JUDGE, AgentRole.SELL_JUDGE):
+        prompt = ROLE_PROMPTS[role]
+        for phrase in ("손익비 ≥", "최소 점수", "strong_bear 8", "-8%", "-5%"):
+            assert phrase not in prompt, (role, phrase)
+
+
+def test_sell_prompt_states_target_is_not_an_exit():
+    prompt = ROLE_PROMPTS[AgentRole.SELL_JUDGE]
+    assert "목표가 도달은 매도 사유가 아니다" in prompt
+    assert "new_target_price" not in prompt
+
+
+def test_every_prompt_tells_to_quote_server_facts():
+    for role in AgentRole:
+        if role is AgentRole.JOURNAL:
+            continue
+        assert "[판단 사실]" in ROLE_PROMPTS[role], role

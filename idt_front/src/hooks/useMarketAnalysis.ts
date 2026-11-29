@@ -216,3 +216,9 @@ export const useBootstrapAgents = () => {
     },
   });
 };
+
+/** ma-judgement-criteria §4.2 — 역할 에이전트 지침을 기본값으로 바꾼다 (확인 후에만 부른다) */
+export const useResetRolePrompt = () =>
+  useMutation({
+    mutationFn: (role: string) => marketAnalysisService.resetRolePrompt(role),
+  });

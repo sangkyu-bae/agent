@@ -289,6 +289,10 @@ class FakePositions:
             "buy_decision_id": None,
             "buy_rationale": "매수 근거",
             "status": "open",
+            "sector_code": None,
+            "sector_source": None,
+            "peak_price": None,
+            "target_hit_at": None,
         }
         row.update(kw)
         self.rows[pid] = row
@@ -312,6 +316,10 @@ class FakePositions:
                     "stop_loss",
                     "buy_decision_id",
                     "buy_rationale",
+                    "sector_code",
+                    "sector_source",
+                    "peak_price",
+                    "target_hit_at",
                 )
             }
         )
@@ -331,11 +339,15 @@ class FakePositions:
         stop_loss,
         buy_decision_id,
         request_id,
+        sector_code=None,
+        sector_source=None,
     ):
         return self.seed(
             symbol=symbol,
             name=name,
             sector=sector,
+            sector_code=sector_code,
+            sector_source=sector_source,
             entry_price=entry_price,
             entry_at=entry_at,
             target_price=target_price,
@@ -366,6 +378,13 @@ class FakePositions:
 
     async def adjust_levels(self, *, position_id, target_price, stop_loss, request_id):
         self.rows[position_id].update(target_price=target_price, stop_loss=stop_loss)
+
+    async def update_tracking(
+        self, *, position_id, peak_price, target_hit_at, request_id
+    ):
+        self.rows[position_id].update(
+            peak_price=peak_price, target_hit_at=target_hit_at
+        )
 
     async def closed_trades(self, request_id):
         from src.domain.market_analysis.account import ClosedTrade

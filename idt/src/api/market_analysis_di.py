@@ -29,6 +29,7 @@ from src.api.routes import market_analysis_router
 from src.application.market_analysis.access import GetAccessUseCase
 from src.application.market_analysis.bootstrap_agents import BootstrapAgentsUseCase
 from src.application.market_analysis.commands import (
+    ResetRolePromptUseCase,
     RunNowUseCase,
     SetEnabledUseCase,
     SetRoleAgentsUseCase,
@@ -45,6 +46,7 @@ from src.application.market_analysis.queries import MarketAnalysisQueries
 from src.application.market_analysis.regime import MarketRegimeService
 from src.application.market_analysis.round_runner import RoundRunner
 from src.application.market_analysis.scheduler import RoundScheduler
+from src.application.market_analysis.sectors import SectorResolver
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.infrastructure.blueprint.llm.structured import StructuredCaller
 from src.infrastructure.logging import StructuredLogger
@@ -56,6 +58,7 @@ from src.infrastructure.market_analysis.account_repository import (
 from src.infrastructure.market_analysis.adapters.access import PermissionCodesReader
 from src.infrastructure.market_analysis.adapters.agent_creator import (
     PlatformAgentCreator,
+    PlatformAgentPromptWriter,
 )
 from src.infrastructure.market_analysis.adapters.agent_runner import PlatformAgentRunner
 from src.infrastructure.market_analysis.adapters.market_tools import PlatformMarketTools
@@ -111,6 +114,8 @@ class MarketAnalysisPlatform:
     mcp_client_factory: Callable[[Any, str, str], Any]
     news_search: Callable[..., str]
     utility_llm_provider: Any
+    # ma-judgement-criteria §4.2 — 기본 지침으로 바꾸기 (없으면 기능 꺼짐)
+    update_agent_uc_builder: Callable[[Any], Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +136,7 @@ class MarketAnalysisRuntime:
     set_role_agents: SetRoleAgentsUseCase
     run_now: RunNowUseCase
     index_chart: IndexChartService
+    reset_role_prompt: ResetRolePromptUseCase | None = None
 
 
 _parts: MarketAnalysisParts | None = None
@@ -240,6 +246,7 @@ def build_runtime(
         ),
         roles=roles,
         tracer=tracer,
+        sectors=SectorResolver(tools=tools, logger=logger),
     )
     setting_writer = SessionSettingWriter(sf, logger)
     checker = PlatformReferenceChecker(
@@ -306,6 +313,19 @@ def build_runtime(
             tools=tools,
             logger=logger,
             now_utc=_utcnow,
+        ),
+        reset_role_prompt=(
+            ResetRolePromptUseCase(
+                roles=roles,
+                writer=PlatformAgentPromptWriter(
+                    session_factory=sf,
+                    update_uc_builder=platform.update_agent_uc_builder,
+                    logger=logger,
+                ),
+                logger=logger,
+            )
+            if platform.update_agent_uc_builder is not None
+            else None
         ),
     )
 

@@ -92,6 +92,14 @@ export interface MarketAnalysisDashboardResponse {
   equity: EquityPoint[];
   regime: RegimeSnapshot | null;
   last_round: MarketRound | null;
+  /** ma-judgement-criteria §4.2 — 보유 포지션 섹터 분포 (표준 업종명 밖은 '미확인') */
+  sector_distribution?: SectorDistributionRow[];
+}
+
+export interface SectorDistributionRow {
+  sector: string;
+  count: number;
+  ratio: number;
 }
 
 // ── 올해 시장 (market-index-ytd-chart §4.2) ─────────────────────────────────
@@ -157,6 +165,12 @@ export interface MarketPosition {
   profit_rate: number | null;
   holding_days: number | null;
   buy_decision_id: number | null;
+  /** ma-judgement-criteria §3.3 (V106) — 이전 포지션은 null */
+  sector_code?: string | null;
+  sector_source?: string | null;
+  peak_price?: number | null;
+  /** 목표가 첫 도달 시각 — 마일스톤이지 청산이 아니다 */
+  target_hit_at?: string | null;
   /** 보유 목록에만 — 시세가 없으면 null (0 이 아니다) */
   current_price?: number | null;
   unrealized_rate?: number | null;
@@ -183,6 +197,14 @@ export interface MarketDecision {
     rr?: string | null;
     stop_pct?: string | null;
     exit?: string;
+    // ma-judgement-criteria §3.5 — 서버 재검증 기록 (이전 판단에는 없다)
+    momentum?: { code: number | null; model: number | null; mismatch: boolean; signals: string[] };
+    score?: { model: number; applied: number; capped: boolean };
+    fundamental_check?: Record<string, { result: string; note: string }> | null;
+    rejection_codes?: string[];
+    unknown_codes?: string[];
+    rejection_code_missing?: boolean;
+    trend_gate?: boolean | null;
   } | null;
   principles_used: number[];
   price_at_decision: number | null;
@@ -268,6 +290,13 @@ export interface MarketReportDetail extends MarketReport {
     volume?: number | null;
     as_of?: string;
     signals?: MarketSignal[];
+    // ma-judgement-criteria §3.5 — 서버 판단 사실 (이전 리포트에는 없다)
+    sector?: ReportSector | null;
+    judgement_facts?: JudgementFacts;
+    evidence_status?: Record<string, string>;
+    signals_code?: string[];
+    trend_gate?: boolean | null;
+    overheated?: boolean | null;
   } | null;
   strategy: string | null;
   sections: MarketReportSection[];
@@ -354,6 +383,17 @@ export interface MarketAnalysisSettings {
   kis_server_id: string | null;
   dart_server_id: string | null;
   perplexity_server_id: string | null;
+  // ma-judgement-criteria §3.2
+  max_same_sector: number;
+  max_sector_ratio: number;
+  sector_ratio_min_positions: number;
+  min_momentum_by_regime: Record<string, number>;
+  judgement_params: Record<string, unknown> | null;
+  trail_activation_pct: number;
+  trail_pct_bull: number;
+  trail_pct_other: number;
+  trend_exit_down_days: number;
+  late_exit_time: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -447,6 +487,8 @@ export const EXIT_REASON_LABELS: Record<string, string> = {
   target: '목표가 도달',
   stop: '손절가 도달',
   judge: '매도 판단',
+  trail: '트레일링 스톱',
+  trend: '추세 약화',
 };
 
 export const REPORT_STATUS_LABELS: Record<string, string> = {
@@ -525,7 +567,20 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   PARSE_FAILED: '판단 결과를 읽지 못함',
   QUOTE_UNAVAILABLE: '현재가 조회 실패',
   ENTRY_FAILED: '포지션 생성 실패',
-  ADJUST_REJECTED: '가격 조정 거부(현재가 범위 밖)',
+  ADJUST_REJECTED: '손절가 조정 거부(올리기만, 현재가 미만)',
+  // ma-judgement-criteria §5.3 — 서버 진입 규칙
+  MOMENTUM_BELOW_MIN: '모멘텀 신호가 체제별 최소보다 적음',
+  TREND_GATE: '추세 게이트(60일선 아래 하락 추세)',
+  SECTOR_LIMIT: '같은 섹터 보유 한도',
+  SECTOR_RATIO: '한 섹터 보유 비율 한도',
+  // §5.2 — 매수 판단의 미진입 코드
+  SCORE_LOW: '점수 낮음',
+  FUNDAMENTAL_FAIL: '재무 확인 미달',
+  MOMENTUM_LOW: '모멘텀 신호 부족',
+  OVERHEATED: '과열',
+  NEGATIVE_EVENT: '중대 악재',
+  NO_PRICE_LEVEL: '근거 가격 없음',
+  DATA_INSUFFICIENT: '판단 자료 부족',
 };
 
 export const WATCHLIST_PERIODS = ['today', '7d', '30d'] as const;
@@ -554,4 +609,58 @@ export const EVIDENCE_SOURCE_LABELS: Record<string, string> = {
   dart: 'DART',
   perplexity: 'Perplexity',
   tavily: '뉴스 검색',
+};
+
+// ── ma-judgement-criteria §3.5 · §4.2 ─────────────────────────────────────
+
+export interface ReportSector {
+  name: string | null;
+  code: string | null;
+  source: string;
+  level: string | null;
+  board?: string | null;
+}
+
+/** 서버가 계산한 판단 사실 — 백엔드 JudgementFacts.to_dict (숫자는 문자열) */
+export interface JudgementFacts {
+  close?: string | null;
+  ma?: Record<string, string | null>;
+  ma20_slope_pct?: string | null;
+  gap_ma20_pct?: string | null;
+  volume_ratio?: string | null;
+  rsi14?: string | null;
+  smart_streak?: number | null;
+  smart_net_5d?: number | null;
+  high_n_bars?: number;
+  near_high_pct?: string | null;
+  sector_change_20d?: string | null;
+  board_change_20d?: string | null;
+  provisional?: boolean;
+}
+
+export interface ResetPromptResponse {
+  role: string;
+  agent_id: string;
+  prompt_chars: number;
+}
+
+export const MOMENTUM_SIGNAL_LABELS: Record<string, string> = {
+  VOLUME_SURGE: '거래량 급증',
+  SMART_MONEY: '외국인·기관 연속 순매수',
+  NEAR_HIGH: '고점 근접',
+  SECTOR_UP: '업종 강세',
+  BREAKOUT: '박스 돌파',
+};
+
+export const SECTOR_SOURCE_LABELS: Record<string, string> = {
+  kis: 'KIS 업종',
+  dart: 'DART 업종 보충',
+};
+
+export const EVIDENCE_STATUS_KEY_LABELS: Record<string, string> = {
+  daily: '일봉',
+  indicators: '지표',
+  investor: '수급',
+  sector_index: '업종지수',
+  board_index: '시장지수',
 };

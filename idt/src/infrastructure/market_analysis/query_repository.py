@@ -59,6 +59,10 @@ def _position(p: MaPositionModel) -> dict[str, Any]:
         "symbol": p.symbol,
         "name": p.name,
         "sector": p.sector,
+        "sector_code": p.sector_code,
+        "sector_source": p.sector_source,
+        "peak_price": _num(p.peak_price),
+        "target_hit_at": _iso(p.target_hit_at),
         "status": p.status,
         "slot_weight": _num(p.slot_weight),
         "entry_price": _num(p.entry_price),
@@ -209,6 +213,12 @@ class QueryRepository:
         async with self._sf() as session:
             count, used = (await session.execute(stmt)).one()
         return {"open_positions": int(count or 0), "used_slots": _num(used) or 0.0}
+
+    async def open_sectors(self, request_id: str) -> list[str | None]:
+        """열린 포지션의 섹터명 (ma-judgement-criteria §4.2 대시보드 분포)."""
+        stmt = select(MaPositionModel.sector).where(MaPositionModel.status == "open")
+        async with self._sf() as session:
+            return [row[0] for row in (await session.execute(stmt)).all()]
 
     async def equity_series(self, limit: int, request_id: str) -> list[dict[str, Any]]:
         stmt = (

@@ -40,9 +40,15 @@ class BuyVerdict:
     target_price: Decimal | None
     stop_loss: Decimal | None
     investment_period: str | None
-    sector: str | None
     rationale: str
     skip_reason: str | None
+    # ma-judgement-criteria §5.2 — 섹터는 서버가 정한다(모델 값 없음)
+    fundamental_check: dict[str, dict[str, str]] | None = None
+    momentum_signal_count: int | None = None
+    """모델이 센 신호 수 — 서버 판정과 다르면 서버 값을 쓴다 (§5.3)."""
+    rejection_codes: tuple[str, ...] = ()
+    unknown_codes: tuple[str, ...] = ()
+    """허용 목록 밖이라 버린 미진입 사유 (측정용)."""
 
 
 @dataclass(frozen=True)
@@ -130,11 +136,16 @@ class EntryGatePolicy:
         open_positions: int,
         already_held: bool,
         provisional: bool,
+        momentum_count: int | None = None,
+        trend_gate_hit: bool | None = None,
+        sector_reasons: tuple[str, ...] = (),
     ) -> GateResult:
-        """모든 조건을 검사해 사유를 쌓는다 — 하나라도 있으면 진입하지 않는다."""
+        """모든 조건을 검사해 사유를 쌓는다 — 하나라도 있으면 진입하지 않는다.
+
+        ma-judgement-criteria §5.3: 모멘텀 신호 수·추세 게이트는 서버가 계산한 사실이다.
+        None 이면 판정하지 않는다(재료 없음 · 구 호출부).
+        """
         reasons: list[str] = []
-        rr: Decimal | None = None
-        stop_pct: Decimal | None = None
         if verdict.decision != "enter":
             reasons.append("DECISION_SKIP")
         minimum = setting.min_score_by_regime.get(regime.value, 10)
@@ -142,29 +153,56 @@ class EntryGatePolicy:
             reasons.append(
                 f"SCORE_BELOW_MIN({verdict.score}<{minimum}, {regime.value})"
             )
-        target, stop = verdict.target_price, verdict.stop_loss
-        if target is None or stop is None:
-            reasons.append("PRICE_LEVELS_MISSING")
-        elif not stop < price < target:
-            reasons.append("LEVELS_INVALID")
-        else:
-            stop_pct = _q2((price - stop) / price * _HUNDRED)
-            rr = _q2((target - price) / (price - stop))
-            if stop_pct > setting.max_stop_pct:
-                reasons.append(f"STOP_TOO_WIDE({stop_pct}>{_q2(setting.max_stop_pct)})")
-            if stop_pct < setting.min_stop_pct:
-                reasons.append(
-                    f"STOP_TOO_TIGHT({stop_pct}<{_q2(setting.min_stop_pct)})"
-                )
-            if rr < setting.min_rr:
-                reasons.append(f"RR_BELOW_MIN({rr}<{_q2(setting.min_rr)})")
+        level_reasons, rr, stop_pct = _level_reasons(verdict, price, setting)
+        reasons += level_reasons
         if open_positions >= setting.slot_count:
             reasons.append("NO_SLOT")
         if already_held:
             reasons.append("ALREADY_HELD")
         if provisional and not setting.intraday_entry_allowed:
             reasons.append("INTRADAY_ENTRY_OFF")
+        reasons += _criteria_reasons(regime, setting, momentum_count, trend_gate_hit)
+        reasons += sector_reasons
         return GateResult(not reasons, tuple(reasons), price, rr, stop_pct)
+
+
+def _level_reasons(
+    verdict: BuyVerdict, price: Decimal, setting: MarketAnalysisSetting
+) -> tuple[list[str], Decimal | None, Decimal | None]:
+    """목표가·손절가 위치 · 손절폭 · 손익비 (사유, 손익비, 손절폭)."""
+    target, stop = verdict.target_price, verdict.stop_loss
+    if target is None or stop is None:
+        return ["PRICE_LEVELS_MISSING"], None, None
+    if not stop < price < target:
+        return ["LEVELS_INVALID"], None, None
+    stop_pct = _q2((price - stop) / price * _HUNDRED)
+    rr = _q2((target - price) / (price - stop))
+    reasons: list[str] = []
+    if stop_pct > setting.max_stop_pct:
+        reasons.append(f"STOP_TOO_WIDE({stop_pct}>{_q2(setting.max_stop_pct)})")
+    if stop_pct < setting.min_stop_pct:
+        reasons.append(f"STOP_TOO_TIGHT({stop_pct}<{_q2(setting.min_stop_pct)})")
+    if rr < setting.min_rr:
+        reasons.append(f"RR_BELOW_MIN({rr}<{_q2(setting.min_rr)})")
+    return reasons, rr, stop_pct
+
+
+def _criteria_reasons(
+    regime: Regime,
+    setting: MarketAnalysisSetting,
+    momentum_count: int | None,
+    trend_gate_hit: bool | None,
+) -> list[str]:
+    reasons: list[str] = []
+    if momentum_count is not None:
+        need = setting.min_momentum_by_regime.get(regime.value, 0)
+        if momentum_count < need:
+            reasons.append(
+                f"MOMENTUM_BELOW_MIN({momentum_count}<{need}, {regime.value})"
+            )
+    if trend_gate_hit is True:
+        reasons.append("TREND_GATE")
+    return reasons
 
 
 # ── 청산 ──────────────────────────────────────────────────────────────────
@@ -172,24 +210,92 @@ class EntryGatePolicy:
 
 class ExitReason(StrEnum):
     TARGET = "target"
+    """이전 버전 청산 사유 — 과거 행에만 남는다.
+
+    ma-judgement-criteria §5.4: 목표가는 마일스톤이다.
+    """
     STOP = "stop"
     JUDGE = "judge"
+    TRAIL = "trail"
+    TREND = "trend"
+
+
+_BULL_REGIMES = frozenset({Regime.STRONG_BULL, Regime.BULL})
+
+
+@dataclass(frozen=True)
+class ExitInput:
+    price: Decimal
+    entry_price: Decimal
+    stop_loss: Decimal
+    peak_price: Decimal
+    regime: Regime
+    late_round: bool
+    """회차 시각 >= setting.late_exit_time — 트레일링·추세 약화는 이때만 청산한다."""
+    trend_weak: bool | None
 
 
 class ExitPolicy:
     @staticmethod
-    def check(*, price: Decimal, stop: Decimal, target: Decimal) -> ExitReason | None:
-        if price <= stop:
+    def decide(x: ExitInput, setting: MarketAnalysisSetting) -> ExitReason | None:
+        """손절 → 트레일링 → 추세 약화 (§5.4). 목표가 도달은 청산이 아니다."""
+        if x.price <= x.stop_loss:
             return ExitReason.STOP
-        if price >= target:
-            return ExitReason.TARGET
+        if not x.late_round:
+            return None
+        if ExitPolicy._trailing_hit(x, setting):
+            return ExitReason.TRAIL
+        if x.trend_weak is True:
+            return ExitReason.TREND
         return None
 
     @staticmethod
-    def valid_adjustment(verdict: SellVerdict, *, price: Decimal) -> bool:
-        """adjust 는 새 손절 < 현재가 < 새 목표일 때만 반영한다 (§6)."""
-        stop, target = verdict.new_stop_loss, verdict.new_target_price
-        return stop is not None and target is not None and stop < price < target
+    def _trailing_hit(x: ExitInput, setting: MarketAnalysisSetting) -> bool:
+        activation = x.entry_price * (1 + setting.trail_activation_pct / _HUNDRED)
+        if x.peak_price < activation:
+            return False
+        band = (
+            setting.trail_pct_bull
+            if x.regime in _BULL_REGIMES
+            else setting.trail_pct_other
+        )
+        return x.price <= x.peak_price * (1 - band / _HUNDRED)
+
+    @staticmethod
+    def target_reached(*, price: Decimal, target: Decimal) -> bool:
+        """마일스톤 기록용 (ma_position.target_hit_at)."""
+        return price >= target
+
+    @staticmethod
+    def trend_weakening(
+        closes: list[Decimal],
+        volumes: list[int],
+        *,
+        avg_volume20: Decimal | None,
+        ma20: Decimal | None,
+        down_days: int,
+    ) -> bool | None:
+        """진입일부터의 종가·거래량(오래된 순). 마지막 down_days 일 연속 하락 +
+        그 기간 평균 거래량 >= 20일 평균 + 마지막 종가 < MA20. 재료가 없으면 None."""
+        if len(closes) < down_days + 1 or avg_volume20 is None or ma20 is None:
+            return None
+        tail = closes[-(down_days + 1) :]
+        falling = all(later < earlier for earlier, later in zip(tail, tail[1:]))
+        recent = volumes[-down_days:]
+        heavy = Decimal(sum(recent)) / Decimal(len(recent)) >= avg_volume20
+        return falling and heavy and closes[-1] < ma20
+
+
+class StopRatchet:
+    @staticmethod
+    def apply(old: Decimal, new: Decimal | None, *, price: Decimal) -> Decimal:
+        """손절가는 올리기만 한다 (§5.4).
+
+        새 값이 더 높고 현재가보다 낮을 때만 바꾼다.
+        """
+        if new is None or new <= old or new >= price:
+            return old
+        return new
 
 
 # ── 성과 ──────────────────────────────────────────────────────────────────
@@ -262,6 +368,11 @@ class Position:
     stop_loss: Decimal
     buy_decision_id: int | None = None
     buy_rationale: str | None = None
+    # ma-judgement-criteria §3.3 (V106)
+    sector_code: str | None = None
+    sector_source: str | None = None
+    peak_price: Decimal | None = None
+    target_hit_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -287,6 +398,7 @@ class DecisionDraft:
     stop_loss: Decimal | None = None
     investment_period: str | None = None
     sector: str | None = None
+    sector_code: str | None = None
     confidence: int | None = None
     rationale: str | None = None
     skip_reason: str | None = None

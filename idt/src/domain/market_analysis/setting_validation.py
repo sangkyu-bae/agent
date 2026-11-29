@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
+from src.domain.market_analysis.judgement_facts import JudgementParams
 from src.domain.market_analysis.setting import (
     DEFAULT_RANKING_KINDS,
     DEFAULT_SIGNAL_RULES,
@@ -79,4 +80,36 @@ class SettingValidationPolicy:
             and s.min_stop_pct > s.max_stop_pct
         ):
             errors["min_stop_pct"] = "최소 손절폭이 최대 손절폭보다 큽니다"
+        _judgement_errors(errors, s)
         return errors
+
+
+def _pct(
+    errors: dict[str, str], name: str, value: Decimal, low: str, high: str
+) -> None:
+    if not Decimal(low) <= value <= Decimal(high):
+        errors[name] = f"{low}~{high} 사이여야 합니다"
+
+
+def _judgement_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
+    """ma-judgement-criteria §3.2 — 섹터 한도 · 모멘텀 하한 · 임계값 · 청산."""
+    _range(errors, "max_same_sector", s.max_same_sector, 1, 20)
+    _pct(errors, "max_sector_ratio", s.max_sector_ratio, "0.1", "1.0")
+    _range(errors, "sector_ratio_min_positions", s.sector_ratio_min_positions, 1, 20)
+    momentum = s.min_momentum_by_regime
+    if set(momentum) != {r.value for r in Regime}:
+        errors["min_momentum_by_regime"] = (
+            "체제 5개의 최소 신호 수를 모두 정해야 합니다"
+        )
+    elif any(not 0 <= int(v) <= 5 for v in momentum.values()):
+        errors["min_momentum_by_regime"] = "최소 신호 수는 0~5 사이여야 합니다"
+    try:
+        JudgementParams.from_dict(s.judgement_params)
+    except ValueError as exc:
+        errors["judgement_params"] = str(exc)
+    _pct(errors, "trail_activation_pct", s.trail_activation_pct, "0", "50")
+    _pct(errors, "trail_pct_bull", s.trail_pct_bull, "0.5", "50")
+    _pct(errors, "trail_pct_other", s.trail_pct_other, "0.5", "50")
+    _range(errors, "trend_exit_down_days", s.trend_exit_down_days, 2, 10)
+    if not _HHMM.match(s.late_exit_time):
+        errors["late_exit_time"] = "HH:MM 형식이어야 합니다"

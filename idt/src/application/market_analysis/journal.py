@@ -45,7 +45,14 @@ from src.domain.market_analysis.value_objects import AgentRole
 
 PRICE_PATH_MAX = 8_000
 RAW_ANSWER_MAX = 60_000
-_EXIT_TEXT = {"target": "목표가 도달", "stop": "손절가 도달", "judge": "매도 판단"}
+_EXIT_TEXT = {
+    "target": "목표가 도달",
+    "stop": "손절가 도달",
+    "judge": "매도 판단",
+    # ma-judgement-criteria §5.4 (Check M-2)
+    "trail": "트레일링 스톱",
+    "trend": "추세 약화",
+}
 
 
 class PrincipleCandidateModel(BaseModel):

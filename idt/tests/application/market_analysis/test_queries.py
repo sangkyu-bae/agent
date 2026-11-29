@@ -28,6 +28,7 @@ def _queries(setting=None, trades=TRADES):
     store = AsyncMock()
     store.closed_trades.return_value = trades
     store.open_summary.return_value = {"open_positions": 2, "used_slots": 2.0}
+    store.open_sectors.return_value = ["전기·전자", "반도체"]
     store.equity_series.return_value = [{"date": "2026-11-25", "portfolio": 0.45}]
     store.latest_regime.return_value = {"date": "2026-11-26", "value": "bull"}
     store.last_round.return_value = None
@@ -123,3 +124,12 @@ async def test_open_positions_get_current_price_and_unrealized_rate():
     tools.calls.clear()
     await q.positions(status="closed", page=1, size=20, request_id="r")
     assert tools.calls == []  # 청산 목록은 시세를 부르지 않는다
+
+
+async def test_dashboard_has_sector_distribution():
+    q, _ = _queries()
+    d = await q.dashboard("r")
+    assert d["sector_distribution"] == [
+        {"sector": "전기·전자", "count": 1, "ratio": 0.5},
+        {"sector": "미확인", "count": 1, "ratio": 0.5},
+    ]

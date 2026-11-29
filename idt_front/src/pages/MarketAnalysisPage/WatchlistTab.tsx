@@ -13,6 +13,7 @@ import {
   formatKst,
   formatPrice,
   translateSkipReason,
+  decisionGateNotes,
   withinPeriod,
 } from '@/utils/marketAnalysis';
 import { cn } from '@/utils/cn';
@@ -97,6 +98,11 @@ const WatchlistTab = ({ onOpenReport }: WatchlistTabProps) => {
                     {translateSkipReason(d.skip_reason).map((r) => (
                       <li key={r} className="text-sm">
                         {r}
+                      </li>
+                    ))}
+                    {decisionGateNotes(d).map((n) => (
+                      <li key={n} className="text-xs text-warning">
+                        {n}
                       </li>
                     ))}
                   </ul>

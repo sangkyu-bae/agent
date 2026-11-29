@@ -45,6 +45,25 @@ def test_defaults_are_valid():
         ),
         ({"min_rr": Decimal("0.1")}, "min_rr"),
         ({"min_stop_pct": Decimal("8"), "max_stop_pct": Decimal("7")}, "min_stop_pct"),
+        # ma-judgement-criteria §3.2
+        ({"max_same_sector": 0}, "max_same_sector"),
+        ({"max_same_sector": 21}, "max_same_sector"),
+        ({"max_sector_ratio": Decimal("0.05")}, "max_sector_ratio"),
+        ({"max_sector_ratio": Decimal("1.5")}, "max_sector_ratio"),
+        ({"sector_ratio_min_positions": 0}, "sector_ratio_min_positions"),
+        ({"min_momentum_by_regime": {"bull": 1}}, "min_momentum_by_regime"),
+        (
+            {"min_momentum_by_regime": {**BASE.min_momentum_by_regime, "bear": 6}},
+            "min_momentum_by_regime",
+        ),
+        ({"judgement_params": {"volume_surge": "abc"}}, "judgement_params"),
+        ({"judgement_params": {"moon": 1}}, "judgement_params"),
+        ({"trail_activation_pct": Decimal("-1")}, "trail_activation_pct"),
+        ({"trail_pct_bull": Decimal("0")}, "trail_pct_bull"),
+        ({"trail_pct_other": Decimal("51")}, "trail_pct_other"),
+        ({"trend_exit_down_days": 1}, "trend_exit_down_days"),
+        ({"trend_exit_down_days": 11}, "trend_exit_down_days"),
+        ({"late_exit_time": "2pm"}, "late_exit_time"),
     ],
 )
 def test_invalid_values_are_reported_per_field(changes, field):
@@ -58,3 +77,7 @@ def test_condition_search_alone_is_enough():
 
 def test_moon_phase_message_names_the_rule():
     assert "moon_phase" in _errors(signal_rules=("moon_phase",))["signal_rules"]
+
+
+def test_judgement_params_with_known_keys_are_valid():
+    assert _errors(judgement_params={"volume_surge": "2.5", "smart_days": 4}) == {}

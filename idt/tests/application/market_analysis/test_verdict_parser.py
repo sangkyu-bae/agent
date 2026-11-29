@@ -117,3 +117,52 @@ async def test_parse_sell():
     assert mode == "json" and verdict.action == "adjust"
     assert verdict.new_stop_loss == Decimal("9800")
     assert await parse_sell("모르겠다", None, request_id="r") == (None, "failed")
+
+
+# ── ma-judgement-criteria §5.2 — 매수 JSON v2 ──────────────────────────────
+
+BUY_V2 = (
+    "```json\n"
+    '{"score": 4, "decision": "skip",'
+    ' "fundamental_check": {"F1": {"result": "pass", "note": "영업흑자"},'
+    ' "F2": {"result": "NO_DATA", "note": ""}, "F3": {"result": "fail"},'
+    ' "F9": {"result": "pass"}},'
+    ' "momentum_signal_count": 1,'
+    ' "rejection_codes": ["TREND_GATE", "과열 우려", "momentum_low"],'
+    ' "target_price": null, "stop_loss": null, "investment_period": "단기",'
+    ' "rationale": "추세 약함", "skip_reason": "게이트"}\n```'
+)
+
+
+async def test_v2_fields_are_parsed_and_normalized():
+    verdict, mode = await parse_buy(BUY_V2, FakeExtractor(), request_id="r")
+    assert mode == "json"
+    assert verdict.momentum_signal_count == 1
+    # 허용 목록 코드만 남기고(대소문자 무시) 나머지는 따로 둔다
+    assert verdict.rejection_codes == ("TREND_GATE", "MOMENTUM_LOW")
+    assert verdict.unknown_codes == ("과열 우려",)
+    # F1~F4 만, 결과는 pass|fail|no_data
+    assert verdict.fundamental_check == {
+        "F1": {"result": "pass", "note": "영업흑자"},
+        "F2": {"result": "no_data", "note": ""},
+        "F3": {"result": "fail", "note": ""},
+    }
+
+
+async def test_v1_answers_without_new_fields_still_parse():
+    verdict, mode = await parse_buy(BUY, FakeExtractor(), request_id="r")
+    assert mode == "json"
+    assert verdict.momentum_signal_count is None
+    assert verdict.rejection_codes == () and verdict.fundamental_check is None
+
+
+async def test_model_sector_is_ignored():
+    """섹터는 서버가 정한다 (§5.2) — 모델이 써도 판정에 쓰지 않는다."""
+    verdict, _ = await parse_buy(BUY, FakeExtractor(), request_id="r")
+    assert not hasattr(verdict, "sector")
+
+
+async def test_negative_signal_count_is_dropped():
+    raw = '```json\n{"score": 5, "decision": "skip", "momentum_signal_count": -2}\n```'
+    verdict, _ = await parse_buy(raw, FakeExtractor(), request_id="r")
+    assert verdict.momentum_signal_count is None

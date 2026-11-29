@@ -20,6 +20,7 @@ from src.application.market_analysis.quotes import fetch_quotes
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import PerformancePolicy
 from src.domain.market_analysis.round import RoundSchedulePolicy
+from src.domain.market_analysis.sector import sector_distribution
 
 PAGE_MAX = 100
 EQUITY_POINTS = 250
@@ -66,6 +67,7 @@ class MarketAnalysisQueries:
             holding_days=[int(t["holding_days"]) for t in trades],
         )
         held = await self._store.open_summary(request_id)
+        sectors = await self._store.open_sectors(request_id)
         now = self._now_utc()
         return {
             "as_of": RoundSchedulePolicy.to_kst(now).date().isoformat(),
@@ -77,6 +79,8 @@ class MarketAnalysisQueries:
                 if setting.enabled
                 else None,
             },
+            # ma-judgement-criteria §4.2 — 보유 포지션 섹터 분포 (미확인 묶음 포함)
+            "sector_distribution": sector_distribution(sectors),
             "kpi": {
                 "open_positions": held["open_positions"],
                 "used_slots": held["used_slots"],
