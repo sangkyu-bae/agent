@@ -176,6 +176,10 @@ async def _seed(factory) -> dict[str, int]:
         )
         held = MaPositionModel(
             symbol="035420",
+            sector="IT 서비스",
+            sector_code="0029",
+            sector_source="kis",
+            peak_price=D("205000"),
             status="open",
             slot_weight=D("1"),
             entry_price=D("200000"),
@@ -277,6 +281,8 @@ async def test_dashboard_parts(factory):
         "rules": ["gap", "volume_spike"],
     }
     assert await q.open_summary("r") == {"open_positions": 1, "used_slots": 1.0}
+    # ma-judgement-criteria §4.2 — 대시보드 섹터 분포 재료
+    assert await q.open_sectors("r") == ["IT 서비스"]
     series = await q.equity_series(250, "r")
     assert [p["date"] for p in series] == ["2026-11-25", "2026-11-26"]
     assert series[-1]["portfolio"] == -0.6 and series[-1]["kospi"] == 1.25
@@ -342,3 +348,16 @@ async def test_insights_parts(factory):
     assert [p["condition"] for p in principles] == ["c-high", "c-low", "c-off"]
     (j,) = await q.recent_journals(10, "r")
     assert (j["symbol"], j["profit_rate"], j["tags"]) == ("000660", -6.0, ["gap"])
+
+
+async def test_position_dict_carries_the_v106_fields(factory):
+    await _seed(factory)
+    q = QueryRepository(factory, MagicMock())
+    items, _ = await q.list_positions(status="open", page=1, size=20, request_id="r")
+    (p,) = items
+    assert (p["sector"], p["sector_code"], p["sector_source"]) == (
+        "IT 서비스",
+        "0029",
+        "kis",
+    )
+    assert p["peak_price"] == 205000.0 and p["target_hit_at"] is None

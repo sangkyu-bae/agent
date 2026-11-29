@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -21,6 +22,7 @@ from src.application.market_analysis.bootstrap_agents import (
 from src.application.market_analysis.commands import (
     InvalidSettingError,
     RoleAgentInvalidError,
+    RoleAgentNotFoundError,
     RoundBusyError,
 )
 from src.application.market_analysis.principles import (
@@ -103,6 +105,7 @@ MANAGE_CALLS = [
     ("put", "/role-agents", {"mapping": {"buy_judge": "a1"}}),
     ("post", "/bootstrap-agents", None),
     ("post", "/rounds/run-now", {"kind": "close"}),
+    ("post", "/role-agents/buy_judge/reset-prompt", None),
 ]
 
 
@@ -152,6 +155,7 @@ def _api():
         ),
         run_now=SimpleNamespace(execute=AsyncMock(return_value=41)),
         index_chart=SimpleNamespace(chart=AsyncMock(return_value=INDEX_CHART)),
+        reset_role_prompt=SimpleNamespace(execute=AsyncMock(return_value=("a1", 2033))),
     )
 
 
@@ -333,3 +337,71 @@ def test_index_chart_returns_service_payload():
     assert res.status_code == 200
     assert res.json() == INDEX_CHART
     api.index_chart.chart.assert_awaited_once()
+
+
+# ── ma-judgement-criteria §3.2·§4.2 ────────────────────────────────────────
+
+
+def test_settings_carry_the_judgement_criteria_fields():
+    client, api = _client()
+    body = client.get(f"{BASE}/settings").json()
+    assert body["max_same_sector"] == 3 and body["max_sector_ratio"] == 0.3
+    assert body["min_momentum_by_regime"]["bear"] == 2
+    assert body["judgement_params"] is None
+    assert (body["trail_activation_pct"], body["trail_pct_bull"]) == (5.0, 8.0)
+    assert body["trend_exit_down_days"] == 3 and body["late_exit_time"] == "14:00"
+    sent = {
+        **SETTINGS_BODY,
+        "max_same_sector": 2,
+        "max_sector_ratio": 0.25,
+        "min_momentum_by_regime": {
+            "strong_bull": 0,
+            "bull": 1,
+            "neutral": 1,
+            "bear": 2,
+            "strong_bear": 3,
+        },
+        "judgement_params": {"volume_surge": "2.5"},
+        "trail_pct_other": 4.5,
+        "late_exit_time": "13:30",
+    }
+    saved = client.put(f"{BASE}/settings", json=sent).json()
+    assert saved["max_same_sector"] == 2 and saved["late_exit_time"] == "13:30"
+    passed = api.update_settings.execute.call_args.args[0]
+    assert passed.max_sector_ratio == Decimal("0.25")
+    assert passed.min_momentum_by_regime["strong_bear"] == 3
+    assert passed.judgement_params == {"volume_surge": "2.5"}
+
+
+def test_an_old_settings_body_keeps_the_criteria_defaults():
+    client, api = _client()
+    client.put(f"{BASE}/settings", json=SETTINGS_BODY)
+    passed = api.update_settings.execute.call_args.args[0]
+    defaults = MarketAnalysisSetting.defaults()
+    assert passed.max_same_sector == defaults.max_same_sector
+    assert passed.min_momentum_by_regime == defaults.min_momentum_by_regime
+    assert passed.trail_pct_bull == defaults.trail_pct_bull
+
+
+def test_reset_prompt_shape():
+    client, api = _client()
+    res = client.post(f"{BASE}/role-agents/buy_judge/reset-prompt")
+    assert res.status_code == 200
+    assert res.json() == {"role": "buy_judge", "agent_id": "a1", "prompt_chars": 2033}
+    kw = api.reset_role_prompt.execute.call_args.kwargs
+    assert kw["role"] is AgentRole.BUY_JUDGE and kw["updated_by"] == "7"
+
+
+def test_reset_prompt_errors():
+    client, api = _client()
+    res = client.post(f"{BASE}/role-agents/moon/reset-prompt")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "MA_ROLE_AGENT_INVALID"
+    api.reset_role_prompt.execute.side_effect = RoleAgentNotFoundError("buy_judge")
+    res = client.post(f"{BASE}/role-agents/buy_judge/reset-prompt")
+    assert res.status_code == 404
+    assert res.json()["detail"]["code"] == "MA_ROLE_AGENT_NOT_FOUND"
+    api.reset_role_prompt.execute.side_effect = RoleAgentInvalidError(["buy_judge"])
+    res = client.post(f"{BASE}/role-agents/buy_judge/reset-prompt")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "MA_ROLE_AGENT_INVALID"

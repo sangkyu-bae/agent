@@ -184,3 +184,37 @@ async def test_regime_and_snapshot_upsert_and_first_closes(factory):
     async with factory() as s:
         snaps = (await s.execute(select(MaEquitySnapshotModel))).scalars().all()
         assert len(snaps) == 1 and snaps[0].realized_cum_rate == D("2.2500")
+
+
+async def test_open_positions_carry_the_v106_fields(factory):
+    """ma-judgement-criteria §3.3 — 섹터 코드·출처·최고가·목표가 도달 시각을 읽는다."""
+    positions = PositionRepository(factory, MagicMock())
+    pid = await positions.open_position(
+        symbol="005930",
+        name="삼성전자",
+        sector="전기·전자",
+        entry_price=D("70000"),
+        entry_at=NOW,
+        target_price=D("80000"),
+        stop_loss=D("66000"),
+        buy_decision_id=None,
+        request_id="r",
+    )
+    (p,) = await positions.open_positions("r")
+    assert (p.sector_code, p.sector_source, p.peak_price, p.target_hit_at) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    async with factory() as s, s.begin():
+        row = await s.get(MaPositionModel, pid)
+        row.sector_code, row.sector_source = "0013", "kis"
+        row.peak_price, row.target_hit_at = D("81000"), NOW
+    (p,) = await positions.open_positions("r")
+    assert (p.sector_code, p.sector_source, p.peak_price, p.target_hit_at) == (
+        "0013",
+        "kis",
+        D("81000"),
+        NOW,
+    )

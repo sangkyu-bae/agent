@@ -17,9 +17,30 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from src.application.market_analysis.ports import StructuredExtractor
 from src.domain.market_analysis.account import BuyVerdict, SellVerdict
+from src.domain.market_analysis.judgement_facts import RejectionCode
 
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _PERIODS = ("단기", "중기", "장기")
+_CODES = frozenset(c.value for c in RejectionCode)
+_FUNDAMENTAL_KEYS = ("F1", "F2", "F3", "F4")
+_FUNDAMENTAL_RESULTS = frozenset({"pass", "fail", "no_data"})
+
+
+def _fundamentals(value: Any) -> dict[str, dict[str, str]] | None:
+    """F1~F4 만, 결과는 pass|fail|no_data(대소문자 무시). 형식이 틀린 항목은 버린다."""
+    if not isinstance(value, dict):
+        return None
+    checks: dict[str, dict[str, str]] = {}
+    for key in _FUNDAMENTAL_KEYS:
+        item = value.get(key)
+        result = (
+            str(item.get("result", "")).strip().lower()
+            if isinstance(item, dict)
+            else ""
+        )
+        if result in _FUNDAMENTAL_RESULTS:
+            checks[key] = {"result": result, "note": str(item.get("note") or "")[:300]}
+    return checks or None
 
 
 def _price(value: Any) -> Decimal | None:
@@ -39,14 +60,35 @@ def _price(value: Any) -> Decimal | None:
 
 
 class BuyVerdictModel(BaseModel):
+    """매수 판단 JSON v2 (ma-judgement-criteria §5.2). 모르는 키(sector 등)는 버린다."""
+
     score: int = Field(ge=1, le=10)
     decision: Literal["enter", "skip"]
     target_price: Decimal | None = None
     stop_loss: Decimal | None = None
     investment_period: str | None = None
-    sector: str | None = Field(default=None, max_length=100)
     rationale: str = Field(default="", max_length=4000)
     skip_reason: str | None = Field(default=None, max_length=1000)
+    fundamental_check: dict[str, dict[str, str]] | None = None
+    momentum_signal_count: int | None = None
+    rejection_codes: list[str] = Field(default_factory=list)
+
+    @field_validator("fundamental_check", mode="before")
+    @classmethod
+    def _fundamentals(cls, v: Any) -> dict[str, dict[str, str]] | None:
+        return _fundamentals(v)
+
+    @field_validator("momentum_signal_count", mode="before")
+    @classmethod
+    def _count(cls, v: Any) -> int | None:
+        return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+    @field_validator("rejection_codes", mode="before")
+    @classmethod
+    def _codes(cls, v: Any) -> list[str]:
+        return (
+            [str(c).strip() for c in v if str(c).strip()] if isinstance(v, list) else []
+        )
 
     @field_validator("decision", mode="before")
     @classmethod
@@ -70,10 +112,20 @@ class BuyVerdictModel(BaseModel):
             target_price=self.target_price,
             stop_loss=self.stop_loss,
             investment_period=self.investment_period,
-            sector=self.sector or None,
             rationale=self.rationale,
             skip_reason=self.skip_reason or None,
+            fundamental_check=self.fundamental_check,
+            momentum_signal_count=self.momentum_signal_count,
+            rejection_codes=tuple(c for c in self._normalized() if c in _CODES),
+            unknown_codes=tuple(
+                raw
+                for raw, c in zip(self.rejection_codes, self._normalized(), strict=True)
+                if c not in _CODES
+            ),
         )
+
+    def _normalized(self) -> list[str]:
+        return [c.upper() for c in self.rejection_codes]
 
 
 class SellVerdictModel(BaseModel):

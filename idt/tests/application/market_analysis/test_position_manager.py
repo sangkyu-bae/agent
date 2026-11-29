@@ -38,7 +38,9 @@ def _sell(action="hold", target=None, stop=None, confidence=6):
     )
 
 
-def _manager(prices, answer=_sell(), roles=None, on_closed=None, extractor=None):
+def _manager(
+    prices, answer=_sell(), roles=None, on_closed=None, extractor=None, now=NOW
+):
     tools = FakeTools()
     tools.payloads["get_quotes"] = lambda args: {
         "quotes": [
@@ -58,7 +60,7 @@ def _manager(prices, answer=_sell(), roles=None, on_closed=None, extractor=None)
         extractor=extractor,
         principles=None,
         logger=MagicMock(),
-        now_utc=lambda: NOW,
+        now_utc=lambda: now,
         on_closed=on_closed,
     )
     return manager, positions, decisions, runner, tools
@@ -74,33 +76,41 @@ async def _manage(manager, provisional=False):
     )
 
 
-async def test_sc4_stop_and_target_close_without_agent_and_notify_journal():
+async def test_sc4_stop_closes_without_agent_and_notifies_journal():
     closed_seen = []
 
     async def on_closed(pid, request_id):
         closed_seen.append(pid)
 
     manager, positions, decisions, runner, _ = _manager(
-        {"000001": "9400", "000002": "12500"}, on_closed=on_closed
+        {"000001": "9400"}, on_closed=on_closed
     )
     a = positions.seed(symbol="000001")
-    b = positions.seed(symbol="000002")
     result = await _manage(manager)
 
-    assert sorted(result.closed) == [a, b] and runner.runs == []
-    ra, rb = positions.rows[a], positions.rows[b]
+    assert result.closed == (a,) and runner.runs == []
+    ra = positions.rows[a]
     assert (ra["status"], ra["exit_reason"], ra["exit_price"]) == (
         "closed",
         ExitReason.STOP,
         Decimal("9400"),
     )
     assert ra["profit_rate"] == Decimal("-6.0000") and ra["holding_days"] == 6
-    assert rb["exit_reason"] is ExitReason.TARGET and rb["profit_rate"] == Decimal(
-        "25.0000"
-    )
-    assert {d.decision for d in decisions.rows} == {"sell"}
-    assert all("결정론 청산" in d.rationale for d in decisions.rows)
-    assert sorted(closed_seen) == [a, b]
+    (d,) = decisions.rows
+    assert d.decision == "sell" and "결정론 청산" in d.rationale
+    assert closed_seen == [a]
+
+
+async def test_target_hit_is_a_milestone_not_an_exit():
+    """ma-judgement-criteria §5.4 — 목표가 도달은 기록만 하고 매도 판단으로 간다."""
+    manager, positions, decisions, runner, _ = _manager({"000002": "12500"})
+    b = positions.seed(symbol="000002")
+    result = await _manage(manager)
+    rb = positions.rows[b]
+    assert result.closed == () and rb["status"] == "open"
+    assert rb["target_hit_at"] == NOW and rb["peak_price"] == Decimal("12500")
+    assert len(runner.runs) == 1
+    assert "목표가 도달 (" in runner.runs[0]["reference_context"]
 
 
 async def test_hold_records_decision_and_keeps_position():
@@ -131,22 +141,29 @@ async def test_sell_verdict_closes_with_judge_reason():
     assert decisions.rows[0].decision == "sell"
 
 
-async def test_adjust_applies_only_when_levels_bracket_price():
+async def test_adjust_only_raises_the_stop_below_price():
+    """§5.4 래칫 — 목표가는 바꾸지 않는다."""
     manager, positions, decisions, _, _ = _manager(
         {"000001": "10500"}, answer=_sell("adjust", target="13000", stop="10000")
     )
     pid = positions.seed(symbol="000001")
     result = await _manage(manager)
     assert result.adjusted == (pid,)
-    assert positions.rows[pid]["stop_loss"] == Decimal("10000")
-
-    manager, positions, decisions, _, _ = _manager(
-        {"000001": "10500"}, answer=_sell("adjust", target="13000", stop="10600")
+    row = positions.rows[pid]
+    assert (row["stop_loss"], row["target_price"]) == (
+        Decimal("10000"),
+        Decimal("12000"),
     )
-    pid = positions.seed(symbol="000001")
-    result = await _manage(manager)
-    assert result.adjusted == () and positions.rows[pid]["stop_loss"] == Decimal("9500")
-    assert decisions.rows[0].skip_reason.startswith("ADJUST_REJECTED")
+
+    for bad in ("10600", "9300"):  # 현재가 이상 · 기존보다 낮음
+        manager, positions, decisions, _, _ = _manager(
+            {"000001": "10500"}, answer=_sell("adjust", stop=bad)
+        )
+        pid = positions.seed(symbol="000001")
+        result = await _manage(manager)
+        assert result.adjusted == ()
+        assert positions.rows[pid]["stop_loss"] == Decimal("9500")
+        assert decisions.rows[0].skip_reason.startswith("ADJUST_REJECTED")
 
 
 async def test_parse_failure_holds():
@@ -221,3 +238,105 @@ async def test_m4_one_position_exception_does_not_drop_other_closures():
     result = await _manage(manager)
     assert result.closed == (a,) and closed_seen == [a]
     assert result.errors == (b,) and positions.rows[b]["status"] == "open"
+
+
+# ── ma-judgement-criteria §5.4 — 최고가 · 트레일링 · 추세 약화 ─────────────
+
+EARLY = datetime(2026, 11, 26, 1, 30)  # 서울 10:30 — late_exit_time(14:00) 전
+
+
+def _daily(closes, volumes):
+    return {
+        "bars": [
+            {
+                "ts": f"2026-11-{19 + i:02d}T00:00:00+09:00",
+                "close": str(c),
+                "high": str(c),
+                "volume": v,
+                "provisional": False,
+            }
+            for i, (c, v) in enumerate(zip(closes, volumes, strict=True))
+        ]
+    }
+
+
+async def test_peak_comes_from_bars_since_entry_and_is_stored():
+    manager, positions, _, _, tools = _manager({"000001": "10500"})
+    # 진입일(서울 11-20) 이전 봉의 고가 15000 은 세지 않는다
+    tools.payloads["get_price_history"] = _daily(
+        [15000, 10200, 11100, 10800, 10500], [1000] * 5
+    )
+    pid = positions.seed(symbol="000001")
+    await _manage(manager)
+    assert positions.rows[pid]["peak_price"] == Decimal("11100")
+    call = [c for c in tools.calls if c[1] == "get_price_history"][0][2]
+    assert call == {"symbol": "000001", "interval": "D", "limit": 30}
+
+
+async def test_trailing_stop_closes_after_the_peak_gives_back():
+    # 진입 10000 · 고점 11000(+10%) · 상승 체제 8% → 10120 이하
+    manager, positions, decisions, runner, _ = _manager({"000001": "10100"})
+    pid = positions.seed(symbol="000001", peak_price=Decimal("11000"))
+    result = await _manage(manager)
+    assert result.closed == (pid,) and runner.runs == []
+    assert positions.rows[pid]["exit_reason"] is ExitReason.TRAIL
+    assert "트레일링" in decisions.rows[0].rationale
+
+
+async def test_trailing_waits_for_a_late_round():
+    manager, positions, _, runner, _ = _manager({"000001": "10100"}, now=EARLY)
+    pid = positions.seed(symbol="000001", peak_price=Decimal("11000"))
+    result = await _manage(manager)
+    assert result.closed == () and positions.rows[pid]["status"] == "open"
+    assert len(runner.runs) == 1
+
+
+def _day(i: int) -> str:
+    """2026-10-10 부터 i 번째 날 (진입일 10-01 이후)."""
+    from datetime import date, timedelta
+
+    return f"{date(2026, 10, 10) + timedelta(days=i)}T00:00:00+09:00"
+
+
+async def test_trend_weakening_closes_in_a_late_round():
+    manager, positions, _, runner, tools = _manager({"000001": "9700"})
+    # 25봉: 20일 평균 거래량 기준(직전 20봉) + 연속 하락 3일
+    closes = [9900] * 20 + [10100, 10000, 9900, 9800, 9700]
+    volumes = [800] * 22 + [1500, 1500, 1500]
+    tools.payloads["get_price_history"] = {
+        "bars": [
+            {
+                "ts": _day(i),
+                "close": str(c),
+                "high": str(c),
+                "volume": v,
+                "provisional": False,
+            }
+            for i, (c, v) in enumerate(zip(closes, volumes, strict=True))
+        ]
+    }
+    pid = positions.seed(
+        symbol="000001", entry_at=datetime(2026, 10, 1, 1, 0), stop_loss=Decimal("9000")
+    )
+    result = await _manage(manager)
+    assert result.closed == (pid,) and runner.runs == []
+    assert positions.rows[pid]["exit_reason"] is ExitReason.TREND
+
+
+async def test_sell_context_shows_peak_and_trailing_state():
+    manager, _, _, runner, _ = _manager({"000001": "10300"})
+    manager_positions = manager._positions
+    manager_positions.seed(symbol="000001", peak_price=Decimal("10400"))
+    await _manage(manager)
+    ctx = runner.runs[0]["reference_context"]
+    assert "최고가 10400" in ctx  # 저장된 최고가가 현재가보다 높다 (+4%, 활성 전)
+    assert "트레일링 미활성" in ctx and "목표가 미도달" in ctx
+
+
+async def test_sell_context_shows_an_active_trailing_line():
+    manager, positions, _, runner, _ = _manager({"000001": "10700"})
+    positions.seed(symbol="000001", peak_price=Decimal("11000"))
+    await _manage(manager)
+    ctx = runner.runs[0]["reference_context"]
+    # 상승 체제 8% → 11000 × 0.92 = 10120
+    assert "트레일링 활성 — 최고가 대비 8.00% 하락 시 서버가 청산(기준 10120)" in ctx

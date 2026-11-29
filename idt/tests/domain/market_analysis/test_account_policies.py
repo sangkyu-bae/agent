@@ -10,11 +10,12 @@ import pytest
 from src.domain.market_analysis.account import (
     BuyVerdict,
     EntryGatePolicy,
+    ExitInput,
     ExitPolicy,
     ExitReason,
     PerformancePolicy,
     RegimePolicy,
-    SellVerdict,
+    StopRatchet,
 )
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import Regime
@@ -95,7 +96,6 @@ def _buy(**kw) -> BuyVerdict:
         target_price=D("10800"),
         stop_loss=D("9500"),
         investment_period="단기",
-        sector="반도체",
         rationale="근거",
         skip_reason=None,
     )
@@ -181,33 +181,6 @@ def test_gate_collects_every_reason_and_blocks_held_and_intraday_off():
 # ── 청산 (U4) ──────────────────────────────────────────────────────────────
 
 
-def test_exit_policy():
-    assert (
-        ExitPolicy.check(price=D("9500"), stop=D("9500"), target=D("12000"))
-        is ExitReason.STOP
-    )
-    assert (
-        ExitPolicy.check(price=D("12100"), stop=D("9500"), target=D("12000"))
-        is ExitReason.TARGET
-    )
-    assert ExitPolicy.check(price=D("10000"), stop=D("9500"), target=D("12000")) is None
-
-
-def test_adjust_only_when_new_levels_bracket_price():
-    ok = SellVerdict(
-        action="adjust",
-        new_target_price=D("13000"),
-        new_stop_loss=D("9800"),
-        confidence=6,
-        reason="r",
-    )
-    assert ExitPolicy.valid_adjustment(ok, price=D("10000")) is True
-    bad = dataclasses.replace(ok, new_stop_loss=D("10100"))
-    assert ExitPolicy.valid_adjustment(bad, price=D("10000")) is False
-    missing = dataclasses.replace(ok, new_target_price=None)
-    assert ExitPolicy.valid_adjustment(missing, price=D("10000")) is False
-
-
 def test_profit_rate_and_holding_days():
     assert PerformancePolicy.profit_rate(D("10000"), D("10550")) == D("5.5000")
     assert PerformancePolicy.profit_rate(D("10000"), D("9500")) == D("-5.0000")
@@ -232,3 +205,141 @@ def test_performance_summary():
         D("0"),
         D("0"),
     )
+
+
+# ── ma-judgement-criteria §5.3 — 진입 게이트 추가 사유 ─────────────────────
+
+
+def _gate_v2(**kw):
+    base = dict(
+        price=D("10000"),
+        regime=Regime.BULL,
+        setting=SETTING,
+        open_positions=0,
+        already_held=False,
+        provisional=False,
+    )
+    base.update(kw)
+    return EntryGatePolicy.check(_buy(target_price=D("12000")), **base)
+
+
+def test_v2_defaults_keep_the_old_behaviour():
+    assert _gate_v2().passed
+
+
+def test_momentum_below_the_regime_minimum_is_blocked():
+    r = _gate_v2(momentum_count=1, regime=Regime.BEAR)
+    assert not r.passed and "MOMENTUM_BELOW_MIN(1<2, bear)" in r.reasons
+    assert _gate_v2(momentum_count=1, regime=Regime.BULL).passed
+
+
+def test_trend_gate_hit_is_blocked_but_unknown_is_not():
+    assert "TREND_GATE" in _gate_v2(trend_gate_hit=True).reasons
+    assert _gate_v2(trend_gate_hit=None).passed
+    assert _gate_v2(trend_gate_hit=False).passed
+
+
+def test_sector_reasons_are_added_as_given():
+    r = _gate_v2(sector_reasons=("SECTOR_LIMIT(전기·전자 3>=3)",))
+    assert not r.passed and r.reasons == ("SECTOR_LIMIT(전기·전자 3>=3)",)
+
+
+# ── ma-judgement-criteria §5.4 — 청산 v2 (목표가는 마일스톤) ───────────────
+
+
+def _exit(**kw):
+    base = dict(
+        price=D("10000"),
+        entry_price=D("10000"),
+        stop_loss=D("9500"),
+        peak_price=D("10000"),
+        regime=Regime.BULL,
+        late_round=True,
+        trend_weak=False,
+    )
+    base.update(kw)
+    return ExitPolicy.decide(ExitInput(**base), SETTING)
+
+
+def test_stop_is_checked_in_every_round():
+    assert _exit(price=D("9500"), late_round=False) is ExitReason.STOP
+
+
+def test_reaching_the_target_is_not_an_exit():
+    assert _exit(price=D("13000"), peak_price=D("13000")) is None
+    assert ExitPolicy.target_reached(price=D("12000"), target=D("12000")) is True
+    assert ExitPolicy.target_reached(price=D("11999"), target=D("12000")) is False
+
+
+def test_trailing_is_inactive_until_the_peak_clears_the_activation_gain():
+    # 고점 +4% 만 — 활성 전이라 고점 대비 -5% 여도 청산 아님
+    assert _exit(peak_price=D("10400"), price=D("9800")) is None
+
+
+def test_trailing_uses_the_wider_band_in_bull_regimes():
+    # 고점 11000(+10%) · 상승 체제 8% → 10120 이하에서 청산
+    assert _exit(peak_price=D("11000"), price=D("10121")) is None
+    assert _exit(peak_price=D("11000"), price=D("10120")) is ExitReason.TRAIL
+
+
+def test_trailing_uses_the_tighter_band_otherwise():
+    # 그 외 체제 5% → 10450 이하
+    assert (
+        _exit(peak_price=D("11000"), price=D("10450"), regime=Regime.NEUTRAL)
+        is ExitReason.TRAIL
+    )
+    assert _exit(peak_price=D("11000"), price=D("10451"), regime=Regime.BEAR) is None
+
+
+def test_trailing_and_trend_wait_for_a_late_round():
+    assert _exit(peak_price=D("11000"), price=D("10000"), late_round=False) is None
+    assert _exit(trend_weak=True, late_round=False) is None
+    assert _exit(trend_weak=True) is ExitReason.TREND
+
+
+def test_stop_wins_over_trailing():
+    assert _exit(peak_price=D("11000"), price=D("9400")) is ExitReason.STOP
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "price", "expected"),
+    [
+        (D("9500"), D("9800"), D("10000"), D("9800")),  # 올림
+        (D("9500"), D("9300"), D("10000"), D("9500")),  # 내림 거부
+        (D("9500"), D("10000"), D("10000"), D("9500")),  # 현재가 이상 거부
+        (D("9500"), None, D("10000"), D("9500")),
+    ],
+)
+def test_stop_ratchet_only_moves_up_and_stays_below_price(old, new, price, expected):
+    assert StopRatchet.apply(old, new, price=price) == expected
+
+
+def _trend(closes, volumes, avg=D("1000"), ma20=D("10000"), days=3):
+    return ExitPolicy.trend_weakening(
+        [D(str(c)) for c in closes],
+        [int(v) for v in volumes],
+        avg_volume20=avg,
+        ma20=ma20,
+        down_days=days,
+    )
+
+
+def test_trend_weakening_needs_consecutive_falls_with_volume_below_ma20():
+    # 진입일 10000 → 3일 연속 하락, 거래량 평균 ≥ 20일 평균, 종가 < MA20
+    assert _trend([10000, 9900, 9800, 9700], [900, 1200, 1100, 1000]) is True
+
+
+def test_trend_weakening_false_cases():
+    assert (
+        _trend([10000, 9900, 9950, 9700], [0, 1500, 1500, 1500]) is False
+    )  # 연속 아님
+    assert _trend([10000, 9900, 9800, 9700], [0, 500, 500, 500]) is False  # 거래량 부족
+    assert (
+        _trend([10000, 9900, 9800, 9700], [0, 1500, 1500, 1500], ma20=D("9600"))
+        is False
+    )  # 20일선 위
+
+
+def test_trend_weakening_without_enough_bars_since_entry_is_unknown():
+    assert _trend([10000, 9900], [0, 1500]) is None
+    assert _trend([10000, 9900, 9800, 9700], [0, 1500, 1500, 1500], ma20=None) is None

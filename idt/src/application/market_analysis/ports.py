@@ -267,7 +267,20 @@ class PositionStore(Protocol):
         stop_loss: Decimal,
         buy_decision_id: int | None,
         request_id: str,
+        sector_code: str | None = None,
+        sector_source: str | None = None,
     ) -> int: ...
+
+    async def update_tracking(
+        self,
+        *,
+        position_id: int,
+        peak_price: Decimal,
+        target_hit_at: datetime | None,
+        request_id: str,
+    ) -> None:
+        """진입 후 최고가 · 목표가 첫 도달 시각 (ma-judgement-criteria §5.4)."""
+        ...
 
     async def close_position(
         self,
@@ -394,6 +407,14 @@ class PrincipleStore(Protocol):
         ...
 
 
+class AgentPromptWriter(Protocol):
+    """빌더 에이전트 지침 교체 (ma-judgement-criteria §4.2). 실패는 예외(ValueError)."""
+
+    async def replace_prompt(
+        self, *, agent_id: str, system_prompt: str, request_id: str
+    ) -> None: ...
+
+
 class SettingWriter(Protocol):
     """ma_setting 단일 행 쓰기 (module-8). 검증은 호출자가 끝낸 값만 들어온다."""
 
@@ -423,6 +444,8 @@ class QueryStore(Protocol):
         ...
 
     async def open_summary(self, request_id: str) -> dict[str, Any]: ...
+
+    async def open_sectors(self, request_id: str) -> list[str | None]: ...
 
     async def equity_series(
         self, limit: int, request_id: str

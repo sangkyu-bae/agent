@@ -1,12 +1,15 @@
 """보유 관리 — 회차 ② (후보 수집보다 먼저).
 
-Design Ref: stock-analysis-agents §2.2 ②, §6 ExitPolicy, §7 sell_judge, Plan SC-4.
+Design Ref: stock-analysis-agents §2.2 ②, §7 sell_judge, Plan SC-4 ·
+ma-judgement-criteria §5.4 (목표가는 마일스톤, 청산은 손절·트레일링·추세 약화).
 1. 보유 종목 시세를 get_quotes 로 한 번에(30개씩) 읽는다
-2. 현재가 ≤ 손절 → STOP, ≥ 목표 → TARGET — 에이전트 없이 결정론으로 청산한다
-3. 그 밖에는 매도 판단 에이전트(hold · sell · adjust).
-   adjust 는 새 손절 < 현재가 < 새 목표일 때만 반영하고, 아니면 사유만 남긴다
+2. 종목마다 일봉 30봉으로 진입 후 최고가를 갱신하고, 목표가 첫 도달 시각을 기록한다
+3. ExitPolicy.decide — 손절(모든 회차) → 트레일링 → 추세 약화(late_exit_time 이후 회차)
+   에이전트 없이 결정론으로 청산한다. 목표가 도달은 청산이 아니다
+4. 그 밖에는 매도 판단 에이전트(hold · sell · adjust).
+   adjust 는 손절가 래칫(올리기만, 현재가 미만)만 반영한다. 목표가는 바꾸지 않는다
    파싱 실패·실행 실패는 hold (보유를 바꾸지 않는다)
-4. 청산되면 on_closed(position_id) — module-7 저널이 끼는 자리. 실패해도 결과는 그대로
+5. 청산되면 on_closed(position_id) — module-7 저널이 끼는 자리. 실패해도 결과는 그대로
 시세가 없는 종목은 이번 회차에 손대지 않는다(0원으로 보지 않는다).
 """
 
@@ -18,7 +21,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from dataclasses import replace as _replace
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from src.application.market_analysis.evidence import INDICATORS
 from src.application.market_analysis.judgement import (
@@ -39,19 +43,28 @@ from src.application.market_analysis.verdict_parser import parse_sell
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import (
     DecisionDraft,
+    ExitInput,
     ExitPolicy,
     ExitReason,
     PerformancePolicy,
     Position,
     SellVerdict,
+    StopRatchet,
 )
+from src.domain.market_analysis.round import RoundSchedulePolicy
 from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.setting import MarketAnalysisSetting
-from src.domain.market_analysis.value_objects import AgentRole
+from src.domain.market_analysis.value_objects import AgentRole, Regime
 
 INDICATORS_MAX = 6_000
+HELD_BARS = 30  # 추세 약화(연속 하락 + 20일 평균 거래량 + MA20)에 충분한 봉
+MA_BARS = 20
 OnClosed = Callable[[int, str], Awaitable[None]]
-_EXIT_TEXT = {ExitReason.TARGET: "목표가 도달", ExitReason.STOP: "손절가 도달"}
+_EXIT_TEXT = {
+    ExitReason.STOP: "손절가 도달",
+    ExitReason.TRAIL: "트레일링 스톱 — 최고가 대비 허용 하락폭 초과",
+    ExitReason.TREND: "추세 약화 — 연속 하락·거래량 증가·20일선 이탈",
+}
 
 
 @dataclass(frozen=True)
@@ -63,6 +76,59 @@ class ManageResult:
     unpriced: tuple[str, ...] = ()
     tokens: int = 0
     cost_usd: Decimal = Decimal("0")
+
+
+@dataclass(frozen=True)
+class _Held:
+    """진입일 이후 일봉 (오래된 순) + 그 전 봉까지 포함한 전체."""
+
+    closes: list[Decimal]
+    volumes: list[int]
+    highs_since_entry: list[Decimal]
+    closes_since_entry: list[Decimal]
+    volumes_since_entry: list[int]
+
+
+def _dec(value: Any) -> Decimal | None:
+    try:
+        return None if value is None else Decimal(str(value))
+    except InvalidOperation:
+        return None
+
+
+def _held_bars(payload: Any, entry_at: datetime) -> _Held | None:
+    rows = payload.get("bars") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return None
+    entry_day = RoundSchedulePolicy.to_kst(entry_at).date().isoformat()
+    closes, volumes, highs, since_c, since_v = [], [], [], [], []
+    for row in rows:
+        close = _dec(row.get("close")) if isinstance(row, dict) else None
+        if close is None:
+            continue
+        volume = row.get("volume") if isinstance(row.get("volume"), int) else 0
+        closes.append(close)
+        volumes.append(volume)
+        if str(row.get("ts", ""))[:10] >= entry_day:
+            highs.append(_dec(row.get("high")) or close)
+            since_c.append(close)
+            since_v.append(volume)
+    return _Held(closes, volumes, highs, since_c, since_v)
+
+
+def _trend_weak(bars: _Held | None, down_days: int) -> bool | None:
+    if bars is None or len(bars.closes) < MA_BARS + down_days:
+        return None
+    ma20 = sum(bars.closes[-MA_BARS:], Decimal(0)) / MA_BARS
+    base = bars.volumes[-(MA_BARS + down_days) : -down_days]
+    avg = Decimal(sum(base)) / Decimal(len(base))
+    return ExitPolicy.trend_weakening(
+        bars.closes_since_entry,
+        bars.volumes_since_entry,
+        avg_volume20=avg,
+        ma20=ma20,
+        down_days=down_days,
+    )
 
 
 class PositionManager:
@@ -112,6 +178,7 @@ class PositionManager:
             logger=self._logger,
             request_id=request_id,
         )
+        hhmm = RoundSchedulePolicy.to_kst(self._now_utc()).strftime("%H:%M")
         ctx = _Ctx(
             setting,
             regime,
@@ -120,6 +187,7 @@ class PositionManager:
             render_principles(principles),
             tuple(p.id for p in principles),
             run_slots,
+            late_round=hhmm >= setting.late_exit_time,
         )
 
         unpriced = tuple(p.symbol for p in held if p.symbol not in prices)
@@ -158,10 +226,32 @@ class PositionManager:
             )
             return "error", position.id, None, Decimal("0")
 
+    async def _track(
+        self, position: Position, price: Decimal, ctx: _Ctx, request_id: str
+    ) -> tuple[Position, _Held | None]:
+        """최고가 · 목표가 도달 시각을 갱신해 저장하고, 갱신된 포지션을 돌려준다."""
+        bars = await self._held_bars(position, ctx.setting, request_id)
+        highs = bars.highs_since_entry if bars is not None else []
+        peak = max([position.peak_price or position.entry_price, price, *highs])
+        hit_at = position.target_hit_at
+        if hit_at is None and ExitPolicy.target_reached(
+            price=price, target=position.target_price
+        ):
+            hit_at = self._now_utc()
+        if peak != position.peak_price or hit_at != position.target_hit_at:
+            await self._positions.update_tracking(
+                position_id=position.id,
+                peak_price=peak,
+                target_hit_at=hit_at,
+                request_id=request_id,
+            )
+        return _replace(position, peak_price=peak, target_hit_at=hit_at), bars
+
     async def _one(
         self, position: Position, price: Decimal, ctx: _Ctx, request_id: str
     ) -> tuple[str, int, int | None, Decimal]:
         """(결과 kind, position_id, 판단 토큰 또는 None, 비용)."""
+        position, bars = await self._track(position, price, ctx, request_id)
         base = DecisionDraft(
             kind="sell",
             symbol=position.symbol,
@@ -173,32 +263,64 @@ class PositionManager:
             regime=ctx.regime,
             provisional=ctx.provisional,
         )
-        exit_reason = ExitPolicy.check(
-            price=price, stop=position.stop_loss, target=position.target_price
+        exit_reason = ExitPolicy.decide(
+            ExitInput(
+                price=price,
+                entry_price=position.entry_price,
+                stop_loss=position.stop_loss,
+                peak_price=position.peak_price or position.entry_price,
+                regime=_regime(ctx.regime),
+                late_round=ctx.late_round,
+                trend_weak=_trend_weak(bars, ctx.setting.trend_exit_down_days),
+            ),
+            ctx.setting,
         )
         if exit_reason is not None:
-            # Plan SC-4: 목표가·손절가 도달 → 결정론 청산 + 거래 내역
-            await self._close(position, price, exit_reason, request_id)
-            await self._decisions.add(
-                _replace(
-                    base,
-                    decision="sell",
-                    rationale=f"{_EXIT_TEXT[exit_reason]} (결정론 청산)",
-                    gate={"exit": exit_reason.value, "price": str(price)},
-                ),
-                request_id,
-            )
+            await self._record_exit(position, price, exit_reason, base, request_id)
             return "closed", position.id, None, Decimal("0")
         if not ctx.agent_id:
             await self._decisions.add(
                 _replace(base, skip_reason="ROLE_UNMAPPED"), request_id
             )
             return "held", position.id, None, Decimal("0")
+        return await self._judge(position, price, base, ctx, request_id)
 
+    async def _record_exit(
+        self,
+        position: Position,
+        price: Decimal,
+        reason: ExitReason,
+        base: DecisionDraft,
+        request_id: str,
+    ) -> None:
+        """Plan SC-4: 결정론 청산 + 거래 내역."""
+        await self._close(position, price, reason, request_id)
+        await self._decisions.add(
+            _replace(
+                base,
+                decision="sell",
+                rationale=f"{_EXIT_TEXT[reason]} (결정론 청산)",
+                gate={
+                    "exit": reason.value,
+                    "price": str(price),
+                    "peak": str(position.peak_price),
+                },
+            ),
+            request_id,
+        )
+
+    async def _judge(
+        self,
+        position: Position,
+        price: Decimal,
+        base: DecisionDraft,
+        ctx: _Ctx,
+        request_id: str,
+    ) -> tuple[str, int, int | None, Decimal]:
         indicators = await self._indicators(position.symbol, ctx.setting, request_id)
         async with ctx.run_slots:
             outcome = await self._runner.run(
-                agent_id=ctx.agent_id,
+                agent_id=ctx.agent_id or "",
                 query=(
                     f"{position.name or position.symbol}({position.symbol}) 보유 종목 "
                     "매도 판단 — 지침의 JSON 코드블록 하나로만 답하라."
@@ -243,7 +365,6 @@ class PositionManager:
             decision=verdict.action,
             confidence=verdict.confidence,
             rationale=verdict.reason[:4000] or None,
-            target_price=verdict.new_target_price,
             stop_loss=verdict.new_stop_loss,
         )
         if verdict.action == "sell":
@@ -251,28 +372,43 @@ class PositionManager:
             await self._decisions.add(draft, request_id)
             return "closed"
         if verdict.action == "adjust":
-            if not ExitPolicy.valid_adjustment(verdict, price=price):
-                await self._decisions.add(
-                    _replace(
-                        draft,
-                        skip_reason=(
-                            f"ADJUST_REJECTED(stop {verdict.new_stop_loss} < "
-                            f"price {price} < target {verdict.new_target_price} 아님)"
-                        ),
-                    ),
-                    request_id,
-                )
-                return "held"
-            await self._positions.adjust_levels(
-                position_id=position.id,
-                target_price=verdict.new_target_price or position.target_price,
-                stop_loss=verdict.new_stop_loss or position.stop_loss,
-                request_id=request_id,
-            )
-            await self._decisions.add(draft, request_id)
-            return "adjusted"
+            return await self._ratchet(position, price, verdict, draft, request_id)
         await self._decisions.add(draft, request_id)
         return "held"
+
+    async def _ratchet(
+        self,
+        position: Position,
+        price: Decimal,
+        verdict: SellVerdict,
+        draft: DecisionDraft,
+        request_id: str,
+    ) -> str:
+        """§5.4 손절가 래칫 — 올리기만, 현재가 미만. 목표가는 바꾸지 않는다."""
+        new_stop = StopRatchet.apply(
+            position.stop_loss, verdict.new_stop_loss, price=price
+        )
+        if new_stop == position.stop_loss:
+            await self._decisions.add(
+                _replace(
+                    draft,
+                    skip_reason=(
+                        f"ADJUST_REJECTED(new_stop {verdict.new_stop_loss} — "
+                        f"기존 {position.stop_loss} 보다 높고 현재가 {price} 보다 "
+                        "낮아야 함)"
+                    ),
+                ),
+                request_id,
+            )
+            return "held"
+        await self._positions.adjust_levels(
+            position_id=position.id,
+            target_price=position.target_price,
+            stop_loss=new_stop,
+            request_id=request_id,
+        )
+        await self._decisions.add(draft, request_id)
+        return "adjusted"
 
     async def _close(
         self, position: Position, price: Decimal, reason: ExitReason, request_id: str
@@ -314,6 +450,21 @@ class PositionManager:
             self._tools, setting, symbols, logger=self._logger, request_id=request_id
         )
 
+    async def _held_bars(
+        self, position: Position, setting: MarketAnalysisSetting, request_id: str
+    ) -> _Held | None:
+        outcome = await self._tools.call(
+            source=ToolSource.KIS,
+            server_id=setting.kis_server_id or "",
+            tool="get_price_history",
+            args={"symbol": position.symbol, "interval": "D", "limit": HELD_BARS},
+            run_as_user_id=setting.run_as_user_id or "",
+            request_id=request_id,
+        )
+        if outcome.is_error:
+            return None
+        return _held_bars(outcome.payload, position.entry_at)
+
     async def _indicators(
         self, symbol: str, setting: MarketAnalysisSetting, request_id: str
     ) -> str:
@@ -344,6 +495,7 @@ class PositionManager:
                     f"손절가 {position.stop_loss} · "
                     f"보유 {PerformancePolicy.holding_days(position.entry_at, now)}일"
                 ),
+                _tracking_text(position, ctx),
                 (
                     f"[현재가]\n{price} (진입 대비 "
                     f"{PerformancePolicy.profit_rate(position.entry_price, price)}%)"
@@ -357,6 +509,43 @@ class PositionManager:
         )
 
 
+def _regime(value: str | None) -> Regime:
+    try:
+        return Regime(value) if value else Regime.NEUTRAL
+    except ValueError:
+        return Regime.NEUTRAL
+
+
+def _tracking_text(position: Position, ctx: _Ctx) -> str:
+    """최고가 · 목표가 도달 · 트레일링 상태 — 서버가 관리한다는 사실을 함께 적는다."""
+    setting = ctx.setting
+    peak = position.peak_price or position.entry_price
+    activation = position.entry_price * (1 + setting.trail_activation_pct / 100)
+    if peak >= activation:
+        band = (
+            setting.trail_pct_bull
+            if _regime(ctx.regime) in (Regime.STRONG_BULL, Regime.BULL)
+            else setting.trail_pct_other
+        )
+        line = (
+            f"트레일링 활성 — 최고가 대비 {band}% 하락 시 서버가 청산"
+            f"(기준 {(peak * (1 - band / 100)).quantize(Decimal('1'))})"
+        )
+    else:
+        line = (
+            f"트레일링 미활성 — 최고가가 진입가 +{setting.trail_activation_pct}% "
+            f"({activation.quantize(Decimal('1'))}) 이상이면 활성"
+        )
+    hit_at = position.target_hit_at
+    hit = (
+        f"목표가 도달 ({RoundSchedulePolicy.to_kst(hit_at):%Y-%m-%d %H:%M})"
+        " — 매도 사유 아님"
+        if hit_at is not None
+        else "목표가 미도달"
+    )
+    return f"[서버 관리 상태]\n최고가 {peak} · {hit}\n{line}"
+
+
 @dataclass(frozen=True)
 class _Ctx:
     setting: MarketAnalysisSetting
@@ -366,3 +555,4 @@ class _Ctx:
     principles_text: str
     principle_ids: tuple[int, ...]
     run_slots: asyncio.Semaphore
+    late_round: bool = True

@@ -48,7 +48,30 @@ def _to_setting(row: MaSettingModel) -> MarketAnalysisSetting:
         kis_server_id=row.kis_server_id,
         dart_server_id=row.dart_server_id,
         perplexity_server_id=row.perplexity_server_id,
+        **_judgement_fields(row),
     )
+
+
+def _judgement_fields(row: MaSettingModel) -> dict:
+    """ma-judgement-criteria §3.2 — V106 컬럼. JSON NULL 은 도메인 기본값."""
+    defaults = MarketAnalysisSetting.defaults()
+    momentum = row.min_momentum_by_regime
+    return {
+        "max_same_sector": row.max_same_sector,
+        "max_sector_ratio": Decimal(str(row.max_sector_ratio)),
+        "sector_ratio_min_positions": row.sector_ratio_min_positions,
+        "min_momentum_by_regime": (
+            {k: int(v) for k, v in momentum.items()}
+            if momentum
+            else dict(defaults.min_momentum_by_regime)
+        ),
+        "judgement_params": row.judgement_params or None,
+        "trail_activation_pct": Decimal(str(row.trail_activation_pct)),
+        "trail_pct_bull": Decimal(str(row.trail_pct_bull)),
+        "trail_pct_other": Decimal(str(row.trail_pct_other)),
+        "trend_exit_down_days": row.trend_exit_down_days,
+        "late_exit_time": row.late_exit_time,
+    }
 
 
 class SettingRepository:
@@ -100,6 +123,16 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "kis_server_id": s.kis_server_id,
         "dart_server_id": s.dart_server_id,
         "perplexity_server_id": s.perplexity_server_id,
+        "max_same_sector": s.max_same_sector,
+        "max_sector_ratio": s.max_sector_ratio,
+        "sector_ratio_min_positions": s.sector_ratio_min_positions,
+        "min_momentum_by_regime": dict(s.min_momentum_by_regime),
+        "judgement_params": s.judgement_params,
+        "trail_activation_pct": s.trail_activation_pct,
+        "trail_pct_bull": s.trail_pct_bull,
+        "trail_pct_other": s.trail_pct_other,
+        "trend_exit_down_days": s.trend_exit_down_days,
+        "late_exit_time": s.late_exit_time,
     }
 
 

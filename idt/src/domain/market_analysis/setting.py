@@ -28,6 +28,11 @@ def _default_min_scores() -> dict[str, int]:
     return {"strong_bull": 5, "bull": 6, "neutral": 6, "bear": 7, "strong_bear": 8}
 
 
+def _default_min_momentum() -> dict[str, int]:
+    """ma-judgement-criteria §3.2 — 하락 체제일수록 모멘텀 신호를 더 요구한다."""
+    return {"strong_bull": 1, "bull": 1, "neutral": 1, "bear": 2, "strong_bear": 2}
+
+
 @dataclass(frozen=True)
 class MarketAnalysisSetting:
     # Plan FR-01: 자동 분석 스위치 — 꺼진 채로 시작한다
@@ -56,6 +61,22 @@ class MarketAnalysisSetting:
     kis_server_id: str | None = None
     dart_server_id: str | None = None
     perplexity_server_id: str | None = None
+    # ma-judgement-criteria §3.2 — 섹터 한도 (종목 수 + 비율)
+    max_same_sector: int = 3
+    max_sector_ratio: Decimal = Decimal("0.30")
+    sector_ratio_min_positions: int = 4
+    # 체제별 최소 모멘텀 신호 수, 신호·게이트 임계값(None 이면 JudgementParams 기본값)
+    min_momentum_by_regime: dict[str, int] = field(
+        default_factory=_default_min_momentum
+    )
+    judgement_params: dict[str, Any] | None = None
+    # 청산 — 목표가는 마일스톤 (§5.4)
+    # 트레일링·추세 약화는 late_exit_time 이후 회차에서만
+    trail_activation_pct: Decimal = Decimal("5.00")
+    trail_pct_bull: Decimal = Decimal("8.00")
+    trail_pct_other: Decimal = Decimal("5.00")
+    trend_exit_down_days: int = 3
+    late_exit_time: str = "14:00"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:

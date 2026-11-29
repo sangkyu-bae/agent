@@ -60,3 +60,23 @@ def test_setting_is_immutable():
     s = MarketAnalysisSetting.defaults()
     with pytest.raises(dataclasses.FrozenInstanceError):
         s.enabled = True  # type: ignore[misc]
+
+
+def test_judgement_criteria_defaults():
+    """ma-judgement-criteria design §3.2 — 섹터 한도 · 모멘텀 하한 · 청산 기본값."""
+    s = MarketAnalysisSetting.defaults()
+    assert s.max_same_sector == 3
+    assert s.max_sector_ratio == Decimal("0.30")
+    assert s.sector_ratio_min_positions == 4
+    assert s.min_momentum_by_regime == {
+        "strong_bull": 1,
+        "bull": 1,
+        "neutral": 1,
+        "bear": 2,
+        "strong_bear": 2,
+    }
+    assert s.judgement_params is None
+    assert s.trail_activation_pct == Decimal("5.00")
+    assert (s.trail_pct_bull, s.trail_pct_other) == (Decimal("8.00"), Decimal("5.00"))
+    assert s.trend_exit_down_days == 3
+    assert s.late_exit_time == "14:00"

@@ -17,6 +17,7 @@ from src.domain.market_analysis.report import (
     ReportStatus,
     SectionStatus,
 )
+from src.domain.market_analysis.sector import SectorInfo
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import AgentRole
 
@@ -200,3 +201,86 @@ async def test_summary_context_is_bounded_even_for_huge_strategy():
         "reference_context"
     ]
     assert len(summary_ctx) <= 40_000
+
+
+# ── ma-judgement-criteria §2.2·§3.5 — 판단 사실이 머리 사실에 실린다 ───────
+
+
+def _with_kis_facts(tools):
+    closes = [100 + i for i in range(130)]
+    tools.payloads["get_price_history"] = {
+        "bars": [
+            {"close": str(c), "high": str(c), "volume": 1000, "provisional": False}
+            for c in closes
+        ]
+    }
+    tools.payloads["compute_indicators"] = {"values": {"rsi": {"rsi": 55.0}}}
+    tools.payloads["get_investor_flow"] = {"days": []}
+    tools.payloads["get_index_history"] = lambda args: {
+        "bars": [{"close": str(1000 + i), "provisional": False} for i in range(25)]
+    }
+    return tools
+
+
+async def test_header_carries_sector_and_judgement_facts():
+    p, tools, runner, reports = _pipeline(tools=_with_kis_facts(FakeTools()))
+    target = dataclasses.replace(
+        TARGET, sector=SectorInfo("전기·전자", "0013", "kis", "mid", "kospi")
+    )
+    result = await p.run(
+        target, SETTING, run_slots=asyncio.Semaphore(4), request_id="r"
+    )
+
+    header = reports.created[0]["header"]
+    data = header.to_dict()
+    assert data["sector"]["name"] == "전기·전자"
+    assert data["judgement_facts"]["close"] == "229"
+    assert data["evidence_status"]["sector_index"] == "OK"
+    assert "NEAR_HIGH" in data["signals_code"]
+    assert data["trend_gate"] is False
+    assert "섹터: 전기·전자" in header.render()
+    assert result.facts is not None and result.facts.close == Decimal("229")
+    # 업종·시장 지수 근거는 시장·섹터 섹션으로만 간다
+    by_agent = {r["agent_id"]: r for r in runner.runs}
+    market = by_agent["section_market"]["reference_context"]
+    assert "[근거 sector_index" in market and "[근거 board_index" in market
+    assert "[근거 sector_index" not in by_agent["section_flow"]["reference_context"]
+    index_calls = [c[2] for c in tools.calls if c[1] == "get_index_history"]
+    assert {c["index"] for c in index_calls} == {"0013", "KOSPI"}
+
+
+async def test_unknown_sector_still_builds_the_report():
+    p, _, _, reports = _pipeline()
+    await _run(p)
+    data = reports.created[0]["header"].to_dict()
+    assert data["sector"] is None
+    assert data["evidence_status"]["sector_index"] == "NOT_REQUESTED"
+    assert "섹터: 데이터 없음" in reports.created[0]["header"].render()
+
+
+# ── ma-judgement-criteria m7 실측 결함 ② — 재무·기업 섹션을 매수 판단에 넘긴다 ─
+
+
+async def test_result_carries_financial_and_company_sections_for_the_judge():
+    p, _, _, _ = _pipeline()
+    result = await _run(p)
+    assert result.fundamentals is not None
+    assert "section_financial 본문" in result.fundamentals
+    assert "section_company 본문" in result.fundamentals
+    assert "section_news 본문" not in result.fundamentals
+
+
+async def test_sector_status_is_part_of_the_evidence_status():
+    """Check I-1 — 섹터 조회 실패는 SOURCE_UNAVAILABLE, 모르면 NOT_IN_INPUT."""
+    cases = [
+        (SectorInfo("전기·전자", "0013", "kis", "mid", "kospi"), "OK"),
+        (SectorInfo.unknown(reason="SOURCE_UNAVAILABLE"), "SOURCE_UNAVAILABLE"),
+        (SectorInfo.unknown("kosdaq", reason="MASTER_NO_SECTOR"), "NOT_IN_INPUT"),
+        (None, "NOT_REQUESTED"),
+    ]
+    for sector, expected in cases:
+        p, _, _, reports = _pipeline()
+        target = dataclasses.replace(TARGET, sector=sector)
+        await p.run(target, SETTING, run_slots=asyncio.Semaphore(4), request_id="r")
+        data = reports.created[0]["header"].to_dict()
+        assert data["evidence_status"]["sector"] == expected, sector

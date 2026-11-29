@@ -92,3 +92,63 @@ async def test_reads_stored_row(factory):
     assert s.min_rr == Decimal("1.50")
     assert s.principle_auto_activate is True
     assert (s.run_as_user_id, s.kis_server_id, s.dart_server_id) == ("7", "kis-1", None)
+
+
+async def test_judgement_criteria_fields_round_trip(factory):
+    """ma-judgement-criteria §3.2·§3.3 — V106 컬럼이 저장·조회된다."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        max_same_sector=2,
+        max_sector_ratio=Decimal("0.25"),
+        sector_ratio_min_positions=5,
+        min_momentum_by_regime={
+            "strong_bull": 0,
+            "bull": 1,
+            "neutral": 1,
+            "bear": 2,
+            "strong_bear": 3,
+        },
+        judgement_params={"volume_surge": "2.5"},
+        trail_activation_pct=Decimal("6.00"),
+        trail_pct_bull=Decimal("9.00"),
+        trail_pct_other=Decimal("4.00"),
+        trend_exit_down_days=4,
+        late_exit_time="13:30",
+    )
+    await SessionSettingWriter(factory, MagicMock()).save(
+        setting, updated_by="7", request_id="r"
+    )
+    async with factory() as session:
+        assert await SettingRepository(session, MagicMock()).get("r") == setting
+
+
+async def test_rows_written_before_v106_get_the_new_defaults(factory):
+    """V106 의 NOT NULL DEFAULT 와 JSON NULL → 도메인 기본값."""
+    async with factory() as session:
+        session.add(
+            MaSettingModel(
+                id=1,
+                enabled=False,
+                round_times=["10:00"],
+                signal_rules=["volume_spike"],
+                ranking_kinds=["volume"],
+                condition_seqs=[],
+                min_score_by_regime=dict(
+                    MarketAnalysisSetting.defaults().min_score_by_regime
+                ),
+                min_rr=Decimal("2.00"),
+                max_stop_pct=Decimal("7.00"),
+                min_stop_pct=Decimal("2.00"),
+                updated_at=datetime(2026, 11, 29),
+            )
+        )
+        await session.commit()
+        got = await SettingRepository(session, MagicMock()).get("r")
+    defaults = MarketAnalysisSetting.defaults()
+    assert got.min_momentum_by_regime == defaults.min_momentum_by_regime
+    assert got.max_same_sector == 3 and got.late_exit_time == "14:00"
+    assert got.judgement_params is None

@@ -1,7 +1,8 @@
-"""ORM 모델 ↔ V100·V102 DDL 일치 — 테이블·컬럼·COMMENT
+"""ORM 모델 ↔ V100·V102·V106 DDL 일치 — 테이블·컬럼·COMMENT
 가 같아야 한다 (idt/CLAUDE.md DDL 규칙).
 
-stock-analysis-agents design §3.3, market-index-ytd-chart design §3.3.
+stock-analysis-agents design §3.3, market-index-ytd-chart design §3.3,
+ma-judgement-criteria design §3.3(V106 ALTER ADD/MODIFY 를 CREATE 결과에 덧입힌다).
 두 곳을 따로 고치다 어긋나는 것을 막는다.
 """
 
@@ -16,6 +17,7 @@ _DDLS = (
     _MIGRATION / "V100__create_market_analysis_tables.sql",
     _MIGRATION / "V102__create_ma_index_daily.sql",
 )
+_ALTERS = (_MIGRATION / "V106__ma_judgement_criteria.sql",)
 
 EXPECTED_TABLES = {
     "ma_index_daily",
@@ -58,7 +60,19 @@ def _ddl_tables() -> dict[str, dict]:
             }:
                 columns[m.group(1)] = m.group(2)
         tables[name] = {"comment": table_comment, "columns": columns}
+    _apply_alters(tables)
     return tables
+
+
+def _apply_alters(tables: dict[str, dict]) -> None:
+    for ddl in _ALTERS:
+        sql = ddl.read_text(encoding="utf-8")
+        for block in re.finditer(r"ALTER TABLE (\w+)\s+(.*?);", sql, re.S):
+            columns = tables[block.group(1)]["columns"]
+            for m in re.finditer(
+                r"(?:ADD|MODIFY) COLUMN (\w+) [^\n]*?COMMENT '([^']*)'", block.group(2)
+            ):
+                columns[m.group(1)] = m.group(2)
 
 
 def test_ddl_declares_expected_tables():

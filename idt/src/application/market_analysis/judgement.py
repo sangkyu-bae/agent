@@ -15,11 +15,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import dataclass
 from dataclasses import replace as _replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from src.application.market_analysis.criteria_block import render_criteria
+from src.application.market_analysis.facts import judgement_params
 from src.application.market_analysis.ports import (
     AgentRunner,
     DecisionStore,
@@ -39,11 +42,19 @@ from src.domain.market_analysis.account import (
     EntryGatePolicy,
     Position,
 )
+from src.domain.market_analysis.judgement_facts import (
+    JudgementFacts,
+    JudgementParams,
+    momentum_signals,
+    trend_gate,
+)
 from src.domain.market_analysis.report import AnalysisTarget
 from src.domain.market_analysis.runtime import ToolSource
+from src.domain.market_analysis.sector import SectorConcentrationPolicy, SectorInfo
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import AgentRole, Regime
 
+TREND_GATE_MAX_SCORE = 4  # 추세 게이트에 걸리면 점수 상한 (§5.1 기준표)
 STRATEGY_MAX = 12_000
 SUMMARY_MAX = 4_000
 RATIONALE_MAX = 4_000
@@ -93,14 +104,71 @@ def render_account(positions: list[Position], setting: MarketAnalysisSetting) ->
     return "\n".join(lines)
 
 
-def render_rules(setting: MarketAnalysisSetting, regime: Regime) -> str:
-    minimum = setting.min_score_by_regime.get(regime.value, 10)
-    return (
-        "[진입 규칙 — 서버가 다시 계산한다]\n"
-        f"현재 체제 최소 점수 {minimum} · 손익비 ≥ {setting.min_rr} · "
-        f"손절폭 {setting.min_stop_pct}~{setting.max_stop_pct}% · "
-        "손절가 < 현재가 < 목표가"
-    )
+@dataclass(frozen=True)
+class _Reconciled:
+    """모델 판단을 서버 사실로 다시 맞춘 결과 (ma-judgement-criteria §5.3)."""
+
+    verdict: BuyVerdict
+    momentum_count: int | None
+    trend_gate_hit: bool | None
+    evidence: dict[str, Any]
+
+
+def reconcile(
+    verdict: BuyVerdict, facts: JudgementFacts | None, params: JudgementParams
+) -> _Reconciled:
+    """서버 신호 수로 덮어쓰고, 추세 게이트에 걸리면 점수를 4점으로 묶는다."""
+    hits = None if facts is None else momentum_signals(facts, params)
+    gate_hit = None if facts is None else trend_gate(facts, params)
+    applied = min(verdict.score, TREND_GATE_MAX_SCORE) if gate_hit else verdict.score
+    count = None if hits is None else len(hits)
+    model = verdict.momentum_signal_count
+    evidence = {
+        "fundamental_check": verdict.fundamental_check,
+        "momentum": {
+            "code": count,
+            "model": model,
+            "mismatch": count is not None and model is not None and model != count,
+            "signals": [] if hits is None else [h.value for h in hits],
+        },
+        "trend_gate": gate_hit,
+        "score": {
+            "model": verdict.score,
+            "applied": applied,
+            "capped": applied != verdict.score,
+        },
+        "rejection_codes": list(verdict.rejection_codes),
+        "unknown_codes": list(verdict.unknown_codes),
+        "rejection_code_missing": verdict.decision == "skip"
+        and not verdict.rejection_codes,
+    }
+    return _Reconciled(_replace(verdict, score=applied), count, gate_hit, evidence)
+
+
+def sector_check(
+    sector: SectorInfo | None, held: list[Position], setting: MarketAnalysisSetting
+) -> tuple[tuple[str, ...], dict[str, Any]]:
+    """(진입 규칙 사유, gate JSON 기록).
+
+    섹터를 모르면 막지 않고 SECTOR_UNKNOWN 만 남긴다.
+    """
+    known = sector if sector is not None else SectorInfo.unknown()
+    names = [p.sector for p in held]
+    reasons = SectorConcentrationPolicy.check(known, names, setting)
+    record = {
+        "name": known.name,
+        "held_same": sum(1 for n in names if known.name and n == known.name),
+        "reasons": list(reasons) if known.name else ["SECTOR_UNKNOWN"],
+    }
+    return reasons, record
+
+
+def verdict_reason(verdict: BuyVerdict) -> str | None:
+    """미진입 코드를 앞에 둔 사유 문자열 (SC-5)."""
+    codes = ",".join(verdict.rejection_codes)
+    if codes and verdict.skip_reason:
+        return f"{codes}: {verdict.skip_reason}"
+    return codes or verdict.skip_reason
 
 
 class BuyJudgement:
@@ -199,25 +267,31 @@ class BuyJudgement:
                 request_id=request_id,
             )
             return cost
-        await self._gate_and_enter(target, verdict, base, setting, regime, request_id)
+        checked = reconcile(
+            verdict, getattr(result, "facts", None), judgement_params(setting)
+        )
+        await self._gate_and_enter(target, checked, base, setting, regime, request_id)
         return cost
 
     async def _gate_and_enter(
         self,
         target: AnalysisTarget,
-        verdict: BuyVerdict,
+        checked: _Reconciled,
         base: DecisionDraft,
         setting: MarketAnalysisSetting,
         regime: Regime,
         request_id: str,
     ) -> None:
+        verdict = checked.verdict
+        sector = target.sector
         draft = _replace(
             base,
             score=verdict.score,
             target_price=verdict.target_price,
             stop_loss=verdict.stop_loss,
             investment_period=verdict.investment_period,
-            sector=verdict.sector,
+            sector=sector.name if sector else None,
+            sector_code=sector.code if sector and sector.name else None,
             rationale=verdict.rationale[:RATIONALE_MAX] or None,
         )
         async with self._entry_lock:
@@ -231,13 +305,20 @@ class BuyJudgement:
             )
             price = None if quote.is_error else quote_price(quote.payload)
             if price is None:
+                held = await self._positions.open_positions(request_id)
+                _, sector_record = sector_check(sector, held, setting)
+                # Check M-3: 시세가 없어도 재검증 기록(F1~F4·신호 수·점수 상한)은 남긴다
+                draft = _replace(
+                    draft, gate={**checked.evidence, "sector": sector_record}
+                )
                 await self._record(
                     draft,
-                    skip_reason=_join(verdict.skip_reason, "QUOTE_UNAVAILABLE"),
+                    skip_reason=_join(verdict_reason(verdict), "QUOTE_UNAVAILABLE"),
                     request_id=request_id,
                 )
                 return
             held = await self._positions.open_positions(request_id)
+            sector_reasons, sector_record = sector_check(sector, held, setting)
             gate = EntryGatePolicy.check(
                 verdict,
                 price=price,
@@ -246,13 +327,20 @@ class BuyJudgement:
                 open_positions=len(held),
                 already_held=any(p.symbol == target.symbol for p in held),
                 provisional=target.provisional,
+                momentum_count=checked.momentum_count,
+                trend_gate_hit=checked.trend_gate_hit,
+                sector_reasons=sector_reasons,
             )
-            draft = _replace(draft, gate=gate.to_dict(), price_at_decision=price)
+            draft = _replace(
+                draft,
+                gate={**gate.to_dict(), **checked.evidence, "sector": sector_record},
+                price_at_decision=price,
+            )
             if not gate.passed:
                 await self._record(
                     draft,
                     skip_reason=_join(
-                        verdict.skip_reason, "GATE: " + ", ".join(gate.reasons)
+                        verdict_reason(verdict), "GATE: " + ", ".join(gate.reasons)
                     ),
                     request_id=request_id,
                 )
@@ -265,7 +353,9 @@ class BuyJudgement:
                 position_id = await self._positions.open_position(
                     symbol=target.symbol,
                     name=target.name,
-                    sector=verdict.sector,
+                    sector=draft.sector,
+                    sector_code=draft.sector_code,
+                    sector_source=sector.source if sector and sector.name else None,
                     entry_price=price,
                     entry_at=self._now_utc(),
                     target_price=verdict.target_price or price,
@@ -301,13 +391,22 @@ class BuyJudgement:
         principles: list[ActivePrinciple],
     ) -> str:
         header = result.header.render() if result.header is not None else ""
+        criteria = render_criteria(
+            setting,
+            regime,
+            getattr(result, "facts", None),
+            target.sector,
+            held=[p.sector for p in held],
+            params=judgement_params(setting),
+        )
         parts = [
+            criteria,
             f"[리포트 요약]\n{result.summary[:SUMMARY_MAX]}",
             f"[투자 시나리오]\n{result.strategy[:STRATEGY_MAX]}",
+            _fundamentals_block(getattr(result, "fundamentals", None)),
             header,
             target.market_context,
             render_account(held, setting),
-            render_rules(setting, regime),
             render_principles(principles),
         ]
         return "\n\n".join(p for p in parts if p)
@@ -318,6 +417,11 @@ class BuyJudgement:
         await self._decisions.add(
             _replace(draft, decision="skip", skip_reason=skip_reason[:1000]), request_id
         )
+
+
+def _fundamentals_block(text: str | None) -> str:
+    """재무 확인(F1~F4) 재료 — 재무·기업 섹션 본문. 없으면 데이터 없음."""
+    return f"[재무·기업 섹션 — 재무 확인 재료]\n{text or '데이터 없음'}"
 
 
 def _join(first: str | None, second: str) -> str:

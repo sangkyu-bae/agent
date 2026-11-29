@@ -14,7 +14,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from src.application.agent_builder.schemas import CreateAgentRequest
+from src.application.agent_builder.schemas import (
+    CreateAgentRequest,
+    UpdateAgentRequest,
+)
 from src.domain.llm.reasoning_effort_policy import ReasoningEffortNotSupportedError
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
@@ -102,3 +105,31 @@ class PlatformAgentCreator:
             )
             return None, str(e)[:300]
         return str(response.agent_id), None
+
+
+class PlatformAgentPromptWriter:
+    """application.ports.AgentPromptWriter — 플랫폼 UpdateAgentUseCase 로 지침만 교체.
+
+    ma-judgement-criteria §4.2. system_prompt 외 필드는 None(변경 안 함)으로 둔다.
+    소유자 검사(viewer_user_id)는 넘기지 않는다 — manage 권한은 라우터가 본다.
+    실패(에이전트 없음 등)는 ValueError 로 그대로 올린다.
+    """
+
+    def __init__(
+        self,
+        *,
+        session_factory: Callable[[], Any],
+        update_uc_builder: Callable[[Any], Any],
+        logger: LoggerInterface,
+    ) -> None:
+        self._sf = session_factory
+        self._builder = update_uc_builder
+        self._logger = logger
+
+    async def replace_prompt(
+        self, *, agent_id: str, system_prompt: str, request_id: str
+    ) -> None:
+        request = UpdateAgentRequest(system_prompt=system_prompt)
+        async with self._sf() as session:
+            async with session.begin():
+                await self._builder(session).execute(agent_id, request, request_id)
