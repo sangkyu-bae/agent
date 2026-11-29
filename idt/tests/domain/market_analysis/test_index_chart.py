@@ -54,6 +54,33 @@ def test_tail_range_ignores_last_day_before_year_start():
     assert tail_range(date(2025, 12, 30), Y0, TODAY) == (Y0, TODAY)
 
 
+SAT, SUN, MON = date(2026, 11, 28), date(2026, 11, 29), date(2026, 11, 30)
+
+
+def test_tail_range_none_on_weekend_when_friday_stored():
+    # 주말에는 새 봉이 없다 — 금요일까지 저장돼 있으면 KIS 를 부르지 않는다
+    assert tail_range(TODAY, Y0, SAT) is None
+    assert tail_range(TODAY, Y0, SUN) is None
+
+
+def test_tail_range_clips_trailing_weekend():
+    # 목요일까지 저장, 오늘 일요일 → 금요일 하루만
+    assert tail_range(date(2026, 11, 26), Y0, SUN) == (TODAY, TODAY)
+
+
+def test_tail_range_monday_after_friday():
+    assert tail_range(TODAY, Y0, MON) == (SAT, MON)
+
+
+def test_tail_range_empty_table_on_weekend_ends_on_friday():
+    assert tail_range(None, Y0, SUN) == (Y0, TODAY)
+
+
+def test_tail_range_none_when_year_starts_on_weekend_tail():
+    # 연초가 토요일이고 오늘이 일요일이면 받을 평일이 없다
+    assert tail_range(None, date(2028, 1, 1), date(2028, 1, 2)) is None
+
+
 # ── split_ranges ────────────────────────────────────────────────────────
 
 

@@ -224,6 +224,7 @@ async def test_after_ttl_fetches_only_today():
     kis.calls.clear()
     clock.now += timedelta(minutes=6)
     await svc.chart("r")
+    await svc.settle()
     assert _calls_by_index(kis) == {
         "KOSPI": [("2026-11-27", "2026-11-27")],
         "KOSDAQ": [("2026-11-27", "2026-11-27")],
@@ -247,6 +248,8 @@ async def test_kis_failure_with_stored_data_is_stale():
     await svc.chart("r")
     clock.now += timedelta(days=3)  # 다음 주 월요일 → 꼬리 구간 필요
     kis.fail_all = True
+    await svc.chart("r")  # 저장분으로 바로 응답, 갱신은 뒤에서
+    await svc.settle()
     res = await svc.chart("r")
     assert res["source_status"] == "stale"
     assert res["source_error"] == "SERVER_UNAVAILABLE"
@@ -301,6 +304,7 @@ async def test_second_chunk_failure_keeps_first_chunk_and_resumes():
     kis.calls.clear()
     clock.now += timedelta(minutes=6)
     await svc.chart("r")
+    await svc.settle()
     assert _calls_by_index(kis)["KOSPI"] == [("2026-07-03", "2026-11-27")]
 
 
@@ -372,3 +376,130 @@ async def test_setting_read_failure_is_status_not_exception():
     assert kis.calls == []
     assert res["source_error"] == "STORE_FAILED"
     assert res["series"]["KOSPI"]["points"][0]["rate"] == 0.0
+
+
+# ── 지연 개선: 저장분 먼저 응답 · 지수 동시 조회 · 주말 생략 ──────────────
+
+
+class GatedKis(FakeKis):
+    """gate 가 열릴 때까지 KIS 응답을 붙잡는다 — 응답이 갱신을 기다리는지 본다."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__(clock)
+        self.gate = asyncio.Event()
+        self.gate.set()
+        self.in_flight = 0
+        self.max_in_flight = 0
+
+    async def call(self, **kw):
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await self.gate.wait()
+            return await super().call(**kw)
+        finally:
+            self.in_flight -= 1
+
+
+def _gated_service(now=INTRADAY_UTC):
+    clock = Clock(now)
+    kis, store = GatedKis(clock), FakeStore()
+    svc = IndexChartService(
+        settings=FakeSettings(CONFIGURED),
+        store=store,
+        tools=kis,
+        logger=MagicMock(),
+        now_utc=clock,
+    )
+    return svc, kis, store, clock
+
+
+async def test_expired_cache_with_stored_data_responds_without_waiting_for_kis():
+    svc, kis, _, clock = _gated_service()
+    first = await svc.chart("r")  # 빈 테이블 → 적재를 기다린다
+    clock.now += timedelta(minutes=6)
+    kis.calls.clear()
+    kis.gate.clear()
+    try:
+        # KIS 가 막혀 있어도 저장분 + 직전 장중 봉으로 바로 응답한다
+        res = await asyncio.wait_for(svc.chart("r"), timeout=1)
+    finally:
+        kis.gate.set()
+    assert res["series"] == first["series"]
+    assert res["source_status"] == "ok"
+    await svc.settle()
+    assert _calls_by_index(kis) == {
+        "KOSPI": [("2026-11-27", "2026-11-27")],
+        "KOSDAQ": [("2026-11-27", "2026-11-27")],
+    }
+
+
+async def test_background_refresh_is_single_flight():
+    svc, kis, _, clock = _gated_service()
+    await svc.chart("r")
+    clock.now += timedelta(minutes=6)
+    kis.calls.clear()
+    kis.gate.clear()
+    try:
+        await asyncio.wait_for(
+            asyncio.gather(svc.chart("r1"), svc.chart("r2"), svc.chart("r3")),
+            timeout=1,
+        )
+    finally:
+        kis.gate.set()
+    await svc.settle()
+    assert len(kis.calls) == 2  # 지수당 1회
+
+
+async def test_empty_table_still_waits_for_backfill():
+    svc, kis, _, _ = _gated_service()
+    kis.gate.clear()
+    task = asyncio.create_task(svc.chart("r"))
+    try:
+        await asyncio.sleep(0.05)
+        assert not task.done()
+    finally:
+        kis.gate.set()
+    res = await task
+    assert len(res["series"]["KOSPI"]["points"]) == len(DAYS)
+
+
+async def test_indexes_are_fetched_concurrently():
+    svc, kis, _, _ = _gated_service()
+    kis.gate.clear()
+    task = asyncio.create_task(svc.chart("r"))
+    try:
+        await asyncio.sleep(0.05)
+        assert kis.max_in_flight == 2  # KOSPI·KOSDAQ 이 동시에 기다린다
+    finally:
+        kis.gate.set()
+        await task
+
+
+async def test_background_refresh_failure_is_logged_not_raised():
+    svc, kis, store, clock, logger = _service()
+    await svc.chart("r")
+    clock.now += timedelta(minutes=6)
+
+    async def boom(*a, **k):
+        raise RuntimeError("unexpected")
+
+    svc._refresh = boom  # type: ignore[method-assign]
+    res = await svc.chart("r")
+    await svc.settle()
+    assert res["source_status"] == "ok"
+    assert any("background" in str(c.args[0]) for c in logger.warning.call_args_list)
+    # 다음 조회는 다시 갱신을 시도할 수 있다
+    await svc.chart("r")
+    await svc.settle()
+
+
+async def test_weekend_after_friday_close_does_not_call_kis():
+    svc, kis, _, clock, _ = _service(now=AFTER_CLOSE_UTC)
+    await svc.chart("r")
+    kis.calls.clear()
+    clock.now = datetime(2026, 11, 29, 3, 0)  # 일요일 KST 12:00
+    res = await svc.chart("r")
+    await svc.settle()
+    assert kis.calls == []
+    assert res["series"]["KOSPI"]["points"][-1]["date"] == "2026-11-27"
