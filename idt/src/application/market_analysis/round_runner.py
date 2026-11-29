@@ -35,9 +35,15 @@ from src.application.market_analysis.ports import (
     MarketTools,
     RoleAgentStore,
     RoundStore,
+    RoundTracer,
 )
 from src.application.market_analysis.positions import ManageResult, PositionManager
 from src.application.market_analysis.regime import MarketRegimeService, MarketSnapshot
+from src.application.market_analysis.tracing import (
+    NoopTracer,
+    round_span_name,
+    stock_span_name,
+)
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.report import AnalysisTarget, ReportStatus
 from src.domain.market_analysis.round import (
@@ -78,8 +84,10 @@ class RoundRunner:
         positions: PositionManager | None = None,
         performance: PerformanceRecorder | None = None,
         roles: RoleAgentStore | None = None,
+        tracer: RoundTracer | None = None,
     ) -> None:
         self._tools = tools
+        self._tracer: RoundTracer = tracer or NoopTracer()
         self._pipeline = pipeline
         self._rounds = rounds
         self._held = held
@@ -96,6 +104,26 @@ class RoundRunner:
     async def run(
         self,
         *,
+        round_id: int,
+        trade_date: date,
+        kind: RoundKind,
+        setting: MarketAnalysisSetting,
+        request_id: str,
+    ) -> None:
+        hhmm = RoundSchedulePolicy.to_kst(self._now_utc()).strftime("%H:%M")
+        async with self._tracer.span(
+            round_span_name(round_id, kind, hhmm),
+            inputs={
+                "round_id": round_id,
+                "trade_date": trade_date.isoformat(),
+                "kind": kind.value,
+            },
+            metadata={"round_id": round_id, "request_id": request_id},
+        ):
+            await self._run_guarded(round_id, trade_date, kind, setting, request_id)
+
+    async def _run_guarded(
+        self,
         round_id: int,
         trade_date: date,
         kind: RoundKind,
@@ -160,19 +188,31 @@ class RoundRunner:
         run_slots = asyncio.Semaphore(max(1, setting.max_concurrent_runs))
 
         # ② 보유 관리 — 후보보다 먼저 (청산된 종목은 오늘 다시 후보가 될 수 있다)
-        managed = await self._manage(setting, snapshot, kind, run_slots, request_id)
+        if self._positions is not None:
+            async with self._tracer.span("보유 관리"):
+                managed = await self._manage(
+                    setting, snapshot, kind, run_slots, request_id
+                )
+        else:
+            managed = ManageResult()
 
         # ③④⑤ 후보 · 스캔 · 상한
-        candidates = await collect_candidates(
-            self._tools, setting, request_id=request_id
-        )
-        try:
-            signaled = await scan_candidates(
-                self._tools, setting, candidates, request_id=request_id
+        scan_error: str | None = None
+        signaled: list[SignaledCandidate] = []
+        async with self._tracer.span("후보·신호 스캔") as span:
+            candidates = await collect_candidates(
+                self._tools, setting, request_id=request_id
             )
-        except ScanUnavailableError as e:
+            try:
+                signaled = await scan_candidates(
+                    self._tools, setting, candidates, request_id=request_id
+                )
+            except ScanUnavailableError as e:
+                scan_error = e.code
+            span.set_output({"candidates": len(candidates), "signaled": len(signaled)})
+        if scan_error is not None:
             # '신호 0건'과 '스캔 못 함'을 구분한다 (실화면 확인 결함)
-            await self._fail(round_id, f"SCAN_FAILED({e.code})", request_id)
+            await self._fail(round_id, f"SCAN_FAILED({scan_error})", request_id)
             return
         decision = RoundCapPolicy.decide(
             signaled,
@@ -296,6 +336,37 @@ class RoundRunner:
             )
 
     async def _analyze(
+        self,
+        candidate: SignaledCandidate,
+        item_id: int,
+        round_id: int,
+        trade_date: date,
+        kind: RoundKind,
+        setting: MarketAnalysisSetting,
+        snapshot: MarketSnapshot,
+        run_slots: asyncio.Semaphore,
+        request_id: str,
+    ) -> tuple[bool, int, Decimal]:
+        async with self._tracer.span(
+            stock_span_name(candidate.name, candidate.symbol),
+            inputs={"symbol": candidate.symbol, "signals": candidate.signals},
+            metadata={"round_id": round_id, "symbol": candidate.symbol},
+        ) as span:
+            ok, tokens, cost = await self._analyze_stock(
+                candidate,
+                item_id,
+                round_id,
+                trade_date,
+                kind,
+                setting,
+                snapshot,
+                run_slots,
+                request_id,
+            )
+            span.set_output({"ok": ok, "tokens": tokens, "cost_usd": str(cost)})
+            return ok, tokens, cost
+
+    async def _analyze_stock(
         self,
         candidate: SignaledCandidate,
         item_id: int,

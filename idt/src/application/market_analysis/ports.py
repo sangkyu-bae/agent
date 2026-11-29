@@ -10,6 +10,7 @@ Design Ref: stock-analysis-agents §4 — 플랫폼과 닿는 곳은 이 Protoco
 
 from __future__ import annotations
 
+from contextlib import AbstractAsyncContextManager
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Protocol, TypeVar
@@ -49,6 +50,23 @@ from src.domain.market_analysis.value_objects import (
 )
 
 T = TypeVar("T", bound=BaseModel)
+
+
+class TraceSpan(Protocol):
+    def set_output(self, outputs: dict[str, Any]) -> None: ...
+
+
+class RoundTracer(Protocol):
+    """회차를 추적 트리 하나로 묶는다 (LangSmith). 실패해도 본 흐름을 막지 않는다."""
+
+    def span(
+        self,
+        name: str,
+        *,
+        run_type: str = "chain",
+        inputs: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> AbstractAsyncContextManager[TraceSpan]: ...
 
 
 class PermissionCodesReader(Protocol):

@@ -62,6 +62,9 @@ from src.infrastructure.market_analysis.adapters.market_tools import PlatformMar
 from src.infrastructure.market_analysis.adapters.references import (
     PlatformReferenceChecker,
 )
+from src.infrastructure.market_analysis.adapters.round_tracer import (
+    LangSmithRoundTracer,
+)
 from src.infrastructure.market_analysis.adapters.structured import (
     PlatformStructuredExtractor,
 )
@@ -165,11 +168,14 @@ def build_runtime(
 ) -> MarketAnalysisRuntime:
     """어댑터 → 파이프라인 → 회차 → 스케줄러 → 틱. 네트워크는 타지 않는다."""
     sf = platform.session_factory
+    # 회차 하나를 LangSmith 트리 하나로 (market-analysis 프로젝트)
+    tracer = LangSmithRoundTracer()
     tools = PlatformMarketTools(
         server_finder=platform.mcp_server_finder,
         client_factory=platform.mcp_client_factory,
         news_search=platform.news_search,
         logger=logger,
+        tracer=tracer,
     )
     runner = PlatformAgentRunner(
         session_factory=sf,
@@ -233,6 +239,7 @@ def build_runtime(
             positions=positions, regimes=regimes, logger=logger
         ),
         roles=roles,
+        tracer=tracer,
     )
     setting_writer = SessionSettingWriter(sf, logger)
     checker = PlatformReferenceChecker(

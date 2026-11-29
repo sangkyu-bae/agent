@@ -33,6 +33,8 @@ ClientFactory = Callable[[Any, str, str], Any]
 # 한꺼번에 SSE 세션을 열어 연결 단계 실패가 났다. 실측상 서버는 요청을 거의 하나씩
 # 처리해 동시 세션을 늘려도 빨라지지 않는다.
 DEFAULT_MAX_CONCURRENT_PER_SERVER = 3
+# 추적 트리 도구 노드에 남기는 결과 길이 (가격 이력·공시 목록은 길다)
+TRACE_TEXT_MAX = 4000
 
 
 class PlatformMarketTools:
@@ -44,6 +46,7 @@ class PlatformMarketTools:
         news_search: Callable[..., str],
         logger: LoggerInterface,
         max_concurrent_per_server: int = DEFAULT_MAX_CONCURRENT_PER_SERVER,
+        tracer: Any = None,
     ) -> None:
         self._find = server_finder
         self._client_factory = client_factory
@@ -51,6 +54,7 @@ class PlatformMarketTools:
         self._logger = logger
         self._slot_limit = max(1, max_concurrent_per_server)
         self._slots: dict[str, asyncio.Semaphore] = {}
+        self._tracer = tracer
 
     def _slot(self, server_id: str) -> asyncio.Semaphore:
         slot = self._slots.get(server_id)
@@ -59,6 +63,58 @@ class PlatformMarketTools:
         return slot
 
     async def call(
+        self,
+        *,
+        source: ToolSource,
+        server_id: str,
+        tool: str,
+        args: dict[str, Any],
+        run_as_user_id: str,
+        request_id: str,
+    ) -> ToolOutcome:
+        return await self._traced(
+            f"{source.value}:{tool}",
+            args,
+            self._call(
+                source=source,
+                server_id=server_id,
+                tool=tool,
+                args=args,
+                run_as_user_id=run_as_user_id,
+                request_id=request_id,
+            ),
+        )
+
+    async def news(
+        self, *, query: str, days: int, max_results: int, request_id: str
+    ) -> ToolOutcome:
+        args = {"query": query, "days": days, "max_results": max_results}
+        return await self._traced(
+            "tavily:search",
+            args,
+            self._news(
+                query=query, days=days, max_results=max_results, request_id=request_id
+            ),
+        )
+
+    async def _traced(
+        self, name: str, args: dict[str, Any], work: Awaitable[ToolOutcome]
+    ) -> ToolOutcome:
+        """추적 트리에 도구 노드로 남긴다 (트리가 열려 있을 때만 실제로 기록된다)."""
+        if self._tracer is None:
+            return await work
+        async with self._tracer.span(name, run_type="tool", inputs=args) as span:
+            outcome = await work
+            span.set_output(
+                {
+                    "is_error": outcome.is_error,
+                    "error_code": outcome.error_code,
+                    "text": (outcome.text or "")[:TRACE_TEXT_MAX],
+                }
+            )
+            return outcome
+
+    async def _call(
         self,
         *,
         source: ToolSource,
@@ -135,7 +191,7 @@ class PlatformMarketTools:
             cost_usd=_reported_cost(payload),
         )
 
-    async def news(
+    async def _news(
         self, *, query: str, days: int, max_results: int, request_id: str
     ) -> ToolOutcome:
         args = {"query": query, "days": days, "max_results": max_results}
