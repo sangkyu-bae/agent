@@ -50,6 +50,8 @@ class DocumentGenerationTypeRequest(BaseModel):
     sections: list[DocumentSectionRequest] = Field(default_factory=list)
     output_format: str = "docx"                 # D4 기본값
     mcp_html_to_doc_tool_id: str = ""           # 빈 값 = settings 폴백 (D5)
+    # document-theme Design §4.1: 연결할 문서 테마 (None = 테마 없음, 기존 동작)
+    theme_id: str | None = None
 
 
 class ImageGenerationConfigRequest(BaseModel):
@@ -249,6 +251,11 @@ class DocumentGenerationTypeInfo(BaseModel):
     sections: list[DocumentSectionRequest] = Field(default_factory=list)
     output_format: str = "docx"
     mcp_html_to_doc_tool_id: str = ""
+    # document-theme Design §4.1: 연결 테마. theme_available=False면 화면이 경고한다
+    # (삭제됐거나 조회자에게 열람 권한이 없음 — 실행 시 기본 모양으로 폴백).
+    theme_id: str | None = None
+    theme_name: str | None = None
+    theme_available: bool = True
 
 
 class SavedTemplateSlot(BaseModel):

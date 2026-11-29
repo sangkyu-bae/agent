@@ -34,8 +34,11 @@ class GetAgentUseCase:
         document_generation_type_repo=None,
         opener_repo: AgentOpenerRepositoryInterface | None = None,
         tool_access_resolver: "ToolAccessResolver | None" = None,
+        theme_access_checker=None,
     ) -> None:
         self._repository = repository
+        # document-theme §4.1: 연결 테마 이름·사용 가능 여부 (미주입 시 theme_available=True 기본)
+        self._theme_access_checker = theme_access_checker
         # tool-access-control FR-13: 붙은 도구의 조회자 기준 허용 여부 (미주입 시 None)
         self._tool_access_resolver = tool_access_resolver
         self._dept_repository = dept_repository
@@ -125,7 +128,7 @@ class GetAgentUseCase:
                 )
 
             generation_type_info = await self._load_generation_type_info(
-                agent, request_id
+                agent, request_id, viewer_user_id or agent.user_id
             )
             tool_access = await self._load_tool_access(
                 agent, viewer_user_id, request_id
@@ -187,7 +190,7 @@ class GetAgentUseCase:
         return tool_access_info(access, agent.workers)
 
     async def _load_generation_type_info(
-        self, agent, request_id: str
+        self, agent, request_id: str, viewer_user_id: str
     ) -> DocumentGenerationTypeInfo | None:
         """doc-generator FR-12: generator 워커의 활성 유형 → 프리필 스냅샷."""
         if self._document_generation_type_repo is None:
@@ -210,7 +213,16 @@ class GetAgentUseCase:
         if gen_type is None:
             return None
         tool_config = worker.tool_config or {}
+        theme_name, theme_available = None, True
+        if gen_type.theme_id and self._theme_access_checker is not None:
+            link = await self._theme_access_checker.describe(
+                gen_type.theme_id, viewer_user_id, request_id
+            )
+            theme_name, theme_available = link.name, link.available
         return DocumentGenerationTypeInfo(
+            theme_id=gen_type.theme_id,
+            theme_name=theme_name,
+            theme_available=theme_available,
             name=gen_type.name,
             description=gen_type.description,
             sections=[

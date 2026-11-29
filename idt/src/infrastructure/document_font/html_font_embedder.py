@@ -16,6 +16,8 @@ from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
 _DEFAULT_WEIGHTS = (400, 700)
 _FALLBACK_STACK = "'Noto Sans KR', 'Malgun Gothic', sans-serif"
+# 띄어쓰기(U+0020)·줄바꿈 없는 공백(U+00A0) — 본문 추출에서 빠지지만 글리프는 항상 필요
+_ALWAYS_SUBSET_CHARS = frozenset({" ", " "})
 
 _HEAD_CLOSE_RE = re.compile(r"</\s*head\s*>", re.IGNORECASE)
 _HTML_OPEN_RE = re.compile(r"<\s*html\b[^>]*>", re.IGNORECASE)
@@ -44,13 +46,15 @@ class HtmlFontEmbedder:
         self._weights = weights
         self._max_embed_bytes = max_embed_kb * 1024
 
-    def wrap(self, html: str, request_id: str) -> FontEmbedResult:
+    def wrap(self, html: str, request_id: str, extra_text: str = "") -> FontEmbedResult:
+        """extra_text: <style> 안에만 있어 HTML 본문 추출에서 빠지는 문자
+        (document-theme D14 — @page 머리글·바닥글 문구)."""
         skip_reason = self._skip_reason(html)
         if skip_reason:
             return FontEmbedResult(html=html, reason=skip_reason)
 
         try:
-            fonts = self._build_within_budget(html, request_id)
+            fonts = self._build_within_budget(html, request_id, extra_text)
         except Exception as exc:  # 자산 누락·서브셋 실패 모두 폴백 (FR-09)
             self._logger.warning(
                 "document font embed skipped",
@@ -77,7 +81,7 @@ class HtmlFontEmbedder:
 
     # ── 조립 ─────────────────────────────────────────────────────────────
     def _build_within_budget(
-        self, html: str, request_id: str
+        self, html: str, request_id: str, extra_text: str = ""
     ) -> tuple[EmbeddedFont, ...]:
         """예산을 넘으면 weight 를 줄여 재서브셋한다 (적응형 폴백).
 
@@ -85,7 +89,13 @@ class HtmlFontEmbedder:
         문서면 Regular+Bold 가 약 215KB — 기본 예산 200KB 를 넘는다. 이때
         굵은글씨 품질보다 변환 성공을 우선해 Regular 만 남긴다.
         """
-        chars = self._extract_chars(html)
+        # 공백은 '그려지는 문자'가 아니라 추출에서 빠지지만 글리프는 필요하다.
+        # 빠지면 WeasyPrint가 띄어쓰기 자리에 .notdef(검은 네모)를 그린다 (document-theme 실렌더로 발견).
+        chars = (
+            self._extract_chars(html)
+            | frozenset(ch for ch in extra_text if not ch.isspace() and ch.isprintable())
+            | _ALWAYS_SUBSET_CHARS
+        )
         fonts = self._subset_all(chars, self._weights)
         if not self._over_budget(fonts) or len(self._weights) == 1:
             return fonts

@@ -363,6 +363,15 @@ from src.api.routes.skill_builder_router import (
     get_delete_skill_use_case,
     get_fork_skill_use_case,
 )
+from src.api.routes.document_theme_router import (
+    router as document_theme_router,
+    get_create_document_theme_use_case,
+    get_get_document_theme_use_case,
+    get_list_document_themes_use_case,
+    get_update_document_theme_use_case,
+    get_delete_document_theme_use_case,
+    get_preview_document_theme_use_case,
+)
 from src.api.routes.middleware_agent_router import (
     router as middleware_agent_router,
     get_create_use_case as get_mw_create_use_case,
@@ -3268,6 +3277,15 @@ def create_agent_builder_factories():
         default_html_to_doc_tool_id=settings.document_generator_html_to_doc_tool_id,
         fallback_html_to_doc_tool_id=settings.document_extractor_html_to_doc_tool_id,
         llm_input_max_chars=settings.document_generator_llm_input_max_chars,
+        # document-theme §2.2: 연결 테마를 PDF(CSS)·Word(기준 docx)로 입힌다
+        theme_applier=_make_theme_applier(app_logger),
+    )
+    # document-theme D12: 생성 노드의 실행 시 테마 조회 (요청 세션 밖 → 호출마다 세션)
+    from src.infrastructure.document_theme.document_theme_repository import (
+        SessionScopedDocumentThemeReader,
+    )
+    _dg_runtime_theme_reader = SessionScopedDocumentThemeReader(
+        session_factory=get_session_factory(), logger=app_logger,
     )
 
     # excel-generator-node §2.1: 엑셀 생성 노드 의존 (문서생성기와 저장소 공유).
@@ -3367,6 +3385,8 @@ def create_agent_builder_factories():
         # ★ doc-generator §4-4: 생성 노드 의존
         document_generation_type_repository=_dg_runtime_type_repo,
         document_generator=_dg_generator,
+        # ★ document-theme D12: 문서 유형에 연결된 테마 조회
+        document_theme_reader=_dg_runtime_theme_reader,
         # ★ golden-sample-blueprint: 발표자료 생성 노드 의존
         presentation_generator=_bp_presentation_generator,
         blueprint_repository=_bp_runtime_repo,
@@ -3435,6 +3455,19 @@ def create_agent_builder_factories():
     def _make_document_generation_type_repo(session: AsyncSession):
         return DocumentGenerationTypeRepository(session=session, logger=app_logger)
 
+    # document-theme D12: 문서 유형 ↔ 테마 연결 권한 검사 (동일 세션 편승)
+    def _make_theme_access_checker(session: AsyncSession):
+        from src.application.document_theme.access_checker import ThemeAccessChecker
+        from src.infrastructure.document_theme.document_theme_repository import (
+            DocumentThemeRepository,
+        )
+
+        return ThemeAccessChecker(
+            repository=DocumentThemeRepository(session=session, logger=app_logger),
+            dept_repo=DepartmentRepository(session=session, logger=app_logger),
+            logger=app_logger,
+        )
+
     def _make_kb_repo(session: AsyncSession):
         from src.infrastructure.knowledge_base.repository import (
             KnowledgeBaseRepository,
@@ -3474,6 +3507,8 @@ def create_agent_builder_factories():
                 session
             ),
             max_generation_sections=settings.document_generator_max_sections,
+            # document-theme D12: 문서 유형 테마 연결 권한 검사
+            theme_access_checker=_make_theme_access_checker(session),
             # nl-agent-composer FR-08: mcp_* tool_id 메타 해석
             mcp_server_repo=MCPServerRepository(
                 session=session, logger=app_logger, cipher=_mcp_cipher()
@@ -3513,6 +3548,8 @@ def create_agent_builder_factories():
                 session
             ),
             max_generation_sections=settings.document_generator_max_sections,
+            # document-theme D12: 새로 연결하는 테마만 권한 검사
+            theme_access_checker=_make_theme_access_checker(session),
             # kb-rag-filter D7: kb_id 워커 scope 검증
             kb_repo=_make_kb_repo(session),
             # agent-builder-edit-mapping FR-5: 모델 변경 검증
@@ -3612,6 +3649,8 @@ def create_agent_builder_factories():
             document_generation_type_repo=_make_document_generation_type_repo(
                 session
             ),
+            # document-theme §4.1: 연결 테마 이름·사용 가능 여부
+            theme_access_checker=_make_theme_access_checker(session),
             # agent-opener D4.4: edit 폼 프라임
             opener_repo=_make_agent_opener_repo(session),
             # tool-access-control FR-13: 붙은 도구의 허용 여부 표시
@@ -6048,6 +6087,118 @@ def create_skill_builder_factories():
     )
 
 
+def _make_theme_applier(logger):
+    """document-theme §2.2: 테마 → 변환 입력 준비기 (상태 없음 — 공유 가능)."""
+    from src.infrastructure.document_theme.docx_theme_builder import DocxThemeBuilder
+    from src.infrastructure.document_theme.theme_applier import ThemeApplier
+
+    return ThemeApplier(docx_builder=DocxThemeBuilder(), logger=logger)
+
+
+def create_document_theme_factories():
+    """document-theme Design §4·§9: 문서 테마 UseCase per-request 팩토리.
+
+    반환 순서: create, get, list, update, delete, preview.
+    """
+    from src.application.document_theme.create_document_theme_use_case import (
+        CreateDocumentThemeUseCase,
+    )
+    from src.application.document_theme.delete_document_theme_use_case import (
+        DeleteDocumentThemeUseCase,
+    )
+    from src.application.document_theme.get_document_theme_use_case import (
+        GetDocumentThemeUseCase,
+    )
+    from src.application.document_theme.list_document_themes_use_case import (
+        ListDocumentThemesUseCase,
+    )
+    from src.application.document_theme.update_document_theme_use_case import (
+        UpdateDocumentThemeUseCase,
+    )
+    from src.infrastructure.document_theme.document_theme_repository import (
+        DocumentThemeRepository,
+    )
+
+    app_logger = get_app_logger()
+    logo_max_kb = settings.document_theme_logo_max_kb
+
+    def _repo(session: AsyncSession):
+        return DocumentThemeRepository(session=session, logger=app_logger)
+
+    def _dept(session: AsyncSession):
+        return DepartmentRepository(session=session, logger=app_logger)
+
+    # 변경 API는 응답 전에 커밋한다(scope="function"). 기본 scope("request")는 응답을 보낸
+    # 뒤 커밋해서, 프론트가 201 직후 다른 연결로 목록을 다시 읽으면 새 항목이 빠진다
+    # (document-theme 화면 확인에서 실측 4/10). 커밋 실패도 응답으로 드러난다.
+    def create_factory(
+        session: AsyncSession = Depends(get_session, scope="function"),
+    ):
+        return CreateDocumentThemeUseCase(
+            repository=_repo(session), logger=app_logger, logo_max_kb=logo_max_kb,
+            # G-4: 부서 공개는 소유자 소속 부서만
+            dept_repo=_dept(session),
+        )
+
+    def get_factory(session: AsyncSession = Depends(get_session)):
+        return GetDocumentThemeUseCase(
+            repository=_repo(session), dept_repo=_dept(session), logger=app_logger
+        )
+
+    def list_factory(session: AsyncSession = Depends(get_session)):
+        return ListDocumentThemesUseCase(
+            repository=_repo(session), dept_repo=_dept(session), logger=app_logger
+        )
+
+    def update_factory(
+        session: AsyncSession = Depends(get_session, scope="function"),
+    ):
+        return UpdateDocumentThemeUseCase(
+            repository=_repo(session), dept_repo=_dept(session),
+            logger=app_logger, logo_max_kb=logo_max_kb,
+        )
+
+    def delete_factory(
+        session: AsyncSession = Depends(get_session, scope="function"),
+    ):
+        return DeleteDocumentThemeUseCase(
+            repository=_repo(session), dept_repo=_dept(session), logger=app_logger
+        )
+
+    # 미리보기: 변환 어댑터는 추출기 팩토리와 같은 구성(요청 세션 MCP 저장소 + 공유 임베더)
+    from src.application.document_theme.preview_document_theme_use_case import (
+        PreviewDocumentThemeUseCase,
+    )
+
+    font_embedder = create_html_font_embedder(settings, app_logger)
+    theme_applier = _make_theme_applier(app_logger)
+
+    def preview_factory(session: AsyncSession = Depends(get_session)):
+        adapter = DocumentConversionAdapter(
+            mcp_tool_loader=MCPToolLoader(
+                logger=app_logger, pii_inspector=get_pii_inspector(),
+            ),
+            mcp_repository=MCPServerRepository(
+                session=session, logger=app_logger, cipher=_mcp_cipher()
+            ),
+            logger=app_logger,
+            font_embedder=font_embedder,
+        )
+        return PreviewDocumentThemeUseCase(
+            theme_applier=theme_applier,
+            conversion_adapter=adapter,
+            logger=app_logger,
+            default_html_to_doc_tool_id=settings.document_generator_html_to_doc_tool_id,
+            fallback_html_to_doc_tool_id=settings.document_extractor_html_to_doc_tool_id,
+            logo_max_kb=logo_max_kb,
+        )
+
+    return (
+        create_factory, get_factory, list_factory, update_factory, delete_factory,
+        preview_factory,
+    )
+
+
 def create_agent_document_template_factory():
     """extractor-template-preview §4.1: 저장 양식 조회 UseCase per-request 팩토리."""
     from src.application.agent_builder.get_agent_document_template_use_case import (
@@ -6911,6 +7062,18 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_delete_skill_use_case] = _skill_delete_f
     app.dependency_overrides[get_fork_skill_use_case] = _skill_fork_f
 
+    # Document Theme DI (document-theme Design §4·§9)
+    (
+        _theme_create_f, _theme_get_f, _theme_list_f,
+        _theme_update_f, _theme_delete_f, _theme_preview_f,
+    ) = create_document_theme_factories()
+    app.dependency_overrides[get_preview_document_theme_use_case] = _theme_preview_f
+    app.dependency_overrides[get_create_document_theme_use_case] = _theme_create_f
+    app.dependency_overrides[get_get_document_theme_use_case] = _theme_get_f
+    app.dependency_overrides[get_list_document_themes_use_case] = _theme_list_f
+    app.dependency_overrides[get_update_document_theme_use_case] = _theme_update_f
+    app.dependency_overrides[get_delete_document_theme_use_case] = _theme_delete_f
+
     # Agent-Skill Attach DI (skill-agent-integration Phase A)
     (
         _agent_skill_attach_f, _agent_skill_detach_f, _agent_skill_list_f,
@@ -7198,6 +7361,7 @@ def create_app() -> FastAPI:
     app.include_router(memory_router)
     app.include_router(eval_router)
     app.include_router(skill_builder_router)
+    app.include_router(document_theme_router)
     app.include_router(middleware_agent_router)
     app.include_router(collection_router)
     app.include_router(doc_browse_router)

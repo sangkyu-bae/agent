@@ -15,6 +15,7 @@ from src.application.agent_builder.document_generation_type_binding import (
     DOCUMENT_GENERATOR_TOOL_ID,
     build_document_generation_type_plan,
     ensure_generation_type_wiring,
+    ensure_theme_usable,
     persist_document_generation_type,
 )
 from src.application.agent_builder.document_template_binding import (
@@ -146,8 +147,11 @@ class UpdateAgentUseCase:
         opener_repo: AgentOpenerRepositoryInterface | None = None,
         tool_access_resolver: "ToolAccessResolver | None" = None,
         extension_hooks: ExtensionHooks | None = None,
+        theme_access_checker=None,
     ) -> None:
         self._repository = repository
+        # document-theme D12: 새로 연결하는 테마만 권한 검사 (미주입 시 신규 테마 요청은 에러)
+        self._theme_access_checker = theme_access_checker
         # graph-rag-foundation §7: 노출되지 않은 use_graph 는 저장 시 조용히 False.
         self._extension_hooks = extension_hooks
         # Design Ref: tool-access-control §2.2 (FR-06·07) — 신규 도구만 검증.
@@ -293,7 +297,8 @@ class UpdateAgentUseCase:
             # 기존 active soft-delete → 신규 저장 → worker tool_config 갱신.
             if request.document_generation_type is not None:
                 await self._replace_document_generation_type(
-                    agent, request, request_id
+                    agent, request, request_id,
+                    viewer_user_id=viewer_user_id or agent.user_id,
                 )
 
             # 발표자료 설정 교체 (golden-sample-blueprint D7): None = 변경 안 함.
@@ -553,6 +558,7 @@ class UpdateAgentUseCase:
         agent,
         request: UpdateAgentRequest,
         request_id: str,
+        viewer_user_id: str,
     ) -> None:
         """문서 유형 교체: 기존 active soft-delete + 신규 저장 (앱 레벨 정합)."""
         ensure_generation_type_wiring(self._document_generation_type_repo)
@@ -565,6 +571,10 @@ class UpdateAgentUseCase:
             await self._document_generation_type_repo.find_active_by_agent_worker(
                 agent.id, plan.worker_id, request_id
             )
+        )
+        await ensure_theme_usable(
+            plan, self._theme_access_checker, viewer_user_id, request_id,
+            current_theme_id=existing.theme_id if existing is not None else None,
         )
         if existing is not None:
             await self._document_generation_type_repo.soft_delete(

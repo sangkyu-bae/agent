@@ -40,6 +40,11 @@ class DocumentGenerationTypeModel(Base):
         String(8), nullable=False, default="docx",
         comment="출력 포맷 (pdf|docx, 기본 docx — D4)",
     )
+    # document-theme Design §3.3 (V104): document_theme.id 소프트 참조, NULL = 테마 없음
+    theme_id: Mapped[str | None] = mapped_column(
+        String(36), nullable=True, index=True,
+        comment="document_theme.id (소프트 참조)",
+    )
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="active",
         comment="상태 (active|deleted, soft-delete)",
