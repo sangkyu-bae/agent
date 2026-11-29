@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import dataclasses
 from datetime import date, datetime
 from decimal import Decimal
@@ -409,3 +411,87 @@ async def test_scan_rejected_everywhere_fails_round():
     r = await _run(runner, rounds)
     assert (r["status"], r["error"]) == ("failed", "SCAN_FAILED(INVALID_ARGUMENT)")
     assert pipeline.targets == []
+
+
+# ── 추적 트리 (LangSmith) ────────────────────────────────────────────────────
+# 회차 하나가 에이전트별 프로젝트에 흩어져 따라가기 어려웠다 (2026-11-27).
+# 회차 → 단계·종목 → (에이전트 실행) 순으로 span 을 연다.
+
+
+class RecordingTracer:
+    def __init__(self):
+        self.opened: list[tuple[str | None, str]] = []  # (부모, 이름)
+        self.outputs: dict[str, dict] = {}
+        self._stack: contextvars.ContextVar = contextvars.ContextVar(
+            "stack", default=()
+        )
+
+    def span(self, name, *, run_type="chain", inputs=None, metadata=None):
+        tracer = self
+
+        class _Span:
+            def set_output(self, outputs):
+                tracer.outputs[name] = outputs
+
+        @contextlib.asynccontextmanager
+        async def cm():
+            stack = tracer._stack.get()
+            tracer.opened.append((stack[-1] if stack else None, name))
+            token = tracer._stack.set((*stack, name))
+            try:
+                yield _Span()
+            finally:
+                tracer._stack.reset(token)
+
+        return cm()
+
+
+def _traced_runner(tools, tracer, pipeline=None):
+    rounds = FakeRounds()
+    runner = RoundRunner(
+        tools=tools,
+        pipeline=pipeline or FakePipeline(),
+        rounds=rounds,
+        held=FakeHeld(),
+        logger=MagicMock(),
+        now_utc=lambda: NOW_UTC,
+        tracer=tracer,
+    )
+    return runner, rounds
+
+
+async def test_round_opens_one_tree_with_stage_and_stock_spans():
+    tracer = RecordingTracer()
+    runner, rounds = _traced_runner(_tools(), tracer)
+    await _run(runner, rounds)
+    root = "시장 분석 회차 #1 · 장중 10:05"
+    assert tracer.opened[0] == (None, root)
+    children = [n for parent, n in tracer.opened if parent == root]
+    # 보유 관리 span 은 보유 관리기가 있을 때만 (여기선 없음)
+    assert children[0] == "후보·신호 스캔"
+    assert set(children[1:]) == {"종목000030(000030)", "종목000020(000020)"}
+    assert tracer.outputs["후보·신호 스캔"] == {"candidates": 3, "signaled": 3}
+
+
+async def test_stock_span_wraps_the_pipeline_run():
+    tracer = RecordingTracer()
+    seen: list[tuple] = []
+
+    class SpyPipeline(FakePipeline):
+        async def run(self, target, setting, *, run_slots, request_id, today=None):
+            seen.append(tracer._stack.get())
+            return await super().run(
+                target, setting, run_slots=run_slots, request_id=request_id
+            )
+
+    runner, rounds = _traced_runner(_tools(), tracer, pipeline=SpyPipeline())
+    await _run(runner, rounds)
+    root = "시장 분석 회차 #1 · 장중 10:05"
+    assert {s[:1] for s in seen} == {(root,)}
+    assert {s[1] for s in seen} == {"종목000030(000030)", "종목000020(000020)"}
+
+
+async def test_without_tracer_nothing_changes():
+    runner, rounds, _ = _runner(_tools())
+    r = await _run(runner, rounds)
+    assert r["status"] == "done"

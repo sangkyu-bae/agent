@@ -261,3 +261,71 @@ async def test_news_failure_is_an_outcome():
     tools, _ = _tools(FakeClient(), news=None)
     out = await tools.news(query="q", days=7, max_results=5, request_id="r")
     assert out.is_error and out.error_code == "NEWS_UNAVAILABLE"
+
+
+# ── 추적 트리: MCP·뉴스 호출을 도구 노드로 남긴다 ─────────────────────────────
+
+
+class _Tracer:
+    def __init__(self):
+        self.spans: list[dict] = []
+
+    def span(self, name, *, run_type="chain", inputs=None, metadata=None):
+        import contextlib
+
+        record = {"name": name, "run_type": run_type, "inputs": inputs}
+        self.spans.append(record)
+
+        class _S:
+            def set_output(self, outputs):
+                record["outputs"] = outputs
+
+        @contextlib.asynccontextmanager
+        async def cm():
+            yield _S()
+
+        return cm()
+
+
+def _traced(client, news=None):
+    tracer = _Tracer()
+
+    async def find(server_id, request_id):
+        return SimpleNamespace(id=server_id, is_active=True)
+
+    tools = PlatformMarketTools(
+        server_finder=find,
+        client_factory=lambda *a: client,
+        news_search=news or (lambda **k: "[]"),
+        logger=MagicMock(),
+        tracer=tracer,
+    )
+    return tools, tracer
+
+
+async def test_tool_call_is_a_tool_span_with_args_and_result():
+    tools, tracer = _traced(FakeClient(json.dumps({"price": "70000"})))
+    await _call(tools)
+    [span] = tracer.spans
+    assert span["name"] == "kis:get_quote" and span["run_type"] == "tool"
+    assert span["inputs"] == {"symbol": "005930"}
+    assert span["outputs"]["is_error"] is False
+    assert "70000" in span["outputs"]["text"]
+
+
+async def test_failed_tool_call_span_carries_the_error_code():
+    tools, tracer = _traced(FakeClient(fail=TimeoutError()))
+    await _call(tools)
+    assert tracer.spans[0]["outputs"]["error_code"] == "TOOL_TIMEOUT"
+
+
+async def test_long_tool_output_is_clipped_in_the_span():
+    tools, tracer = _traced(FakeClient("x" * 50_000))
+    await _call(tools)
+    assert len(tracer.spans[0]["outputs"]["text"]) < 5_000
+
+
+async def test_news_is_a_tool_span():
+    tools, tracer = _traced(FakeClient())
+    await tools.news(query="삼성전자 주가", days=7, max_results=5, request_id="r")
+    assert tracer.spans[0]["name"] == "tavily:search"

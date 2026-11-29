@@ -1,7 +1,8 @@
 import os
 import logging
-from contextlib import contextmanager, nullcontext
-from typing import Iterator, Optional
+from contextlib import asynccontextmanager, contextmanager, nullcontext
+from contextvars import ContextVar
+from typing import Any, AsyncIterator, Iterator, Optional
 
 from langchain_core.tracers.context import tracing_v2_enabled
 
@@ -104,12 +105,23 @@ def _make_project_tracer(project_name: str, tags: Optional[list[str]] = None):
         return None
 
 
+# trace_tree 안에서는 에이전트 실행도 부모와 같은 프로젝트로 보낸다.
+# 자식이 다른 프로젝트로 가면 LangSmith 에서 트리가 끊긴다.
+_TREE_PROJECT: ContextVar[Optional[str]] = ContextVar(
+    "langsmith_tree_project", default=None
+)
+
+
 def make_agent_run_tracer(
     agent_name: Optional[str],
     tags: Optional[list[str]] = None,
 ):
-    """에이전트별 프로젝트로 보내는 per-run tracer (Design §2)."""
-    return _make_project_tracer(normalize_agent_project_name(agent_name), tags)
+    """에이전트별 프로젝트로 보내는 per-run tracer (Design §2).
+
+    `trace_tree` 안이면 그 트리의 프로젝트로 보낸다 — 부모 아래 자식으로 붙는다.
+    """
+    project = _TREE_PROJECT.get() or normalize_agent_project_name(agent_name)
+    return _make_project_tracer(project, tags)
 
 
 def make_composer_tracer(tags: Optional[list[str]] = None):
@@ -247,3 +259,66 @@ def pipeline_tracing(
 def _as_str(value: Optional[object]) -> Optional[str]:
     """StrEnum/None 을 태그용 문자열로. None 은 그대로 None."""
     return None if value is None else str(value)
+
+
+# ── 트리 추적 (market-analysis 회차처럼 여러 에이전트 실행을 한 트리로) ────────
+
+
+class TraceSpan:
+    """trace_tree 가 넘겨주는 핸들. 추적이 꺼져 있으면 아무것도 하지 않는다."""
+
+    def __init__(self, run: Any = None) -> None:
+        self._run = run
+
+    def set_output(self, outputs: dict[str, Any]) -> None:
+        if self._run is None:
+            return
+        try:
+            self._run.add_outputs(outputs)
+        except Exception as e:  # pragma: no cover - 방어적 best-effort
+            logger.warning("trace output failed: %s", e)
+
+
+@asynccontextmanager
+async def trace_tree(
+    name: str,
+    *,
+    project: str,
+    run_type: str = "chain",
+    inputs: Optional[dict[str, Any]] = None,
+    metadata: Optional[dict[str, Any]] = None,
+    tags: Optional[list[str]] = None,
+) -> AsyncIterator[TraceSpan]:
+    """부모 run 을 열고, 그 안의 LangChain 실행·중첩 trace_tree 를 자식으로 묶는다.
+
+    - 안에서 만든 `make_agent_run_tracer` 는 `project` 로 보낸다 (트리 유지)
+    - contextvar 기반이라 안에서 만든 asyncio task(gather)에도 이어진다.
+      `yield` 를 가로지르는 async generator 에는 쓰지 않는다 (scoped_tracing 과 동일)
+    - API 키가 없으면 아무것도 하지 않는다. 추적 실패가 본 흐름을 막지 않는다
+    """
+    if not _tracing_enabled():
+        yield TraceSpan()
+        return
+    try:
+        import langsmith as ls
+
+        enabled = ls.tracing_context(enabled=True)
+        run_cm = ls.trace(
+            name,
+            run_type,  # type: ignore[arg-type]
+            inputs=inputs or {},
+            project_name=project,
+            metadata=metadata,
+            tags=tags,
+        )
+    except Exception as e:  # pragma: no cover - 방어적 best-effort
+        logger.warning("trace_tree setup failed (project=%s): %s", project, e)
+        yield TraceSpan()
+        return
+    token = _TREE_PROJECT.set(project)
+    try:
+        with enabled:
+            async with run_cm as run:
+                yield TraceSpan(run)
+    finally:
+        _TREE_PROJECT.reset(token)
