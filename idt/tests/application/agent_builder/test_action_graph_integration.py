@@ -54,7 +54,7 @@ class _Structured:
     def __init__(self, fn):
         self._fn = fn
 
-    async def ainvoke(self, _messages):
+    async def ainvoke(self, _messages, config=None):
         return self._fn()
 
 
@@ -80,7 +80,7 @@ class FakeRunLLM:
         nxt = self.decisions.pop(0)
         return SupervisorDecision(next=nxt, reasoning="t", task="회신 작성")
 
-    async def ainvoke(self, messages):
+    async def ainvoke(self, messages, config=None):
         self.ainvoke_calls.append(messages)
         return AIMessage(content=DRAFT)
 

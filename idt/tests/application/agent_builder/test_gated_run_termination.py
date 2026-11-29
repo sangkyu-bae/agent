@@ -92,7 +92,7 @@ class _CapturingLLM:
         outer = self
 
         class _S:
-            async def ainvoke(self, messages):
+            async def ainvoke(self, messages, config=None):
                 outer.prompts.append(messages)
                 return SupervisorDecision(next="FINISH", reasoning="r", answer="ok")
 

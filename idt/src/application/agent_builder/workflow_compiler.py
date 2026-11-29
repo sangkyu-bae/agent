@@ -2515,7 +2515,7 @@ class WorkflowCompiler:
         return await structured.ainvoke([
             {"role": "system", "content": system},
             {"role": "user", "content": human},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
 
     def _create_excel_generator_node(
         self, llm, worker_def: WorkerDefinition, *, auth_ctx, request_id: str,

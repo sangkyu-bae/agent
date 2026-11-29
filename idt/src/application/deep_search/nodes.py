@@ -27,6 +27,7 @@ from src.application.deep_search.rendering import (
     render_raw_body,
     render_summary,
 )
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.deep_search.policies import CoveragePolicy, DeepSearchBudgetPolicy
 from src.domain.deep_search.schemas import (
     Evidence,
@@ -70,7 +71,7 @@ async def _invoke_plan(deps: NodeDeps, state: dict) -> tuple[SearchPlanOut | Non
         out = await deps.llm.with_structured_output(SearchPlanOut).ainvoke([
             _system(deps, PLAN_SYSTEM_PROMPT),
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
     except Exception as e:
         deps.logger.warning("deep_search plan failed, using original question", error=str(e))
         return None, 0
@@ -233,7 +234,7 @@ async def _invoke_extract(
         out = await deps.llm.with_structured_output(EvidenceExtractOut).ainvoke([
             _system(deps, EXTRACT_SYSTEM_PROMPT),
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
     except Exception as e:
         deps.logger.warning("deep_search extract failed for one query", error=str(e))
         return None, 0
@@ -305,7 +306,7 @@ async def _invoke_evaluate(
         out = await deps.llm.with_structured_output(CoverageVerdictOut).ainvoke([
             _system(deps, EVALUATE_SYSTEM_PROMPT),
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
     except Exception as e:
         deps.logger.warning("deep_search evaluate failed, stopping fail-open", error=str(e))
         return None, 0

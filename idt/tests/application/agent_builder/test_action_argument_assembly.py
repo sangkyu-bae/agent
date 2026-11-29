@@ -23,7 +23,7 @@ class _SequenceStructured:
     def __init__(self, parent):
         self._parent = parent
 
-    async def ainvoke(self, messages):
+    async def ainvoke(self, messages, config=None):
         self._parent.prompts.append(messages)
         return self._parent.outputs.pop(0)
 

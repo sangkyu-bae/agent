@@ -22,6 +22,7 @@ from src.domain.document_generator.schemas import (
 from src.domain.document_generator.tool_config import DocumentGeneratorToolConfig
 from src.domain.document_theme.interfaces import ThemeApplierInterface
 from src.domain.document_theme.schemas import DocumentTheme
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.infrastructure.langsmith.langsmith import (
@@ -249,7 +250,8 @@ class DocumentGenerator:
         tags = [DOCUMENT_GENERATOR_PROJECT_NAME, "generate"]
         config: dict = {
             "run_name": f"generate:{gen_type.name}",
-            "tags": tags,
+            # 문서 HTML 은 사람용 채팅 문장이 아니다 — 채팅 토큰 스트림에서 뺀다.
+            "tags": [*tags, INTERNAL_LLM_TAG],
             "metadata": {
                 "request_id": request_id,
                 "type_id": gen_type.id,

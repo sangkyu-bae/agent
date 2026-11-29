@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from src.application.agent_builder.supervisor_state import SupervisorState
 from src.application.agent_run.step_tracking import STEP_OUTPUT_SUMMARY_KEY
 from src.application.agent_builder.message_content import message_text
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.agent_builder.rag_tool_config import clamp_llm_name
 from src.domain.agent_builder.policies import SearchPipelinePolicy
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
@@ -222,7 +223,7 @@ async def _rewrite_query(
         out = await llm.with_structured_output(RewrittenQuery).ainvoke([
             {"role": "system", "content": user_context + REWRITE_SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
         rewritten = (out.query or "").strip()
         if rewritten:
             return rewritten, len(out.query) + len(out.reasoning)
@@ -251,7 +252,7 @@ async def _validate_result(
         verdict = await llm.with_structured_output(SearchResultVerdict).ainvoke([
             {"role": "system", "content": user_context + VALIDATE_SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
         return verdict, len(verdict.reason) + len(verdict.improved_query)
     except Exception as e:
         logger.warning(
@@ -270,7 +271,7 @@ async def _compress_result(
         out = await llm.ainvoke([
             {"role": "system", "content": user_context + COMPRESS_SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
-        ])
+        ], config={"tags": [INTERNAL_LLM_TAG]})
         compressed = message_text(out).strip()
         if compressed:
             return compressed, len(compressed)

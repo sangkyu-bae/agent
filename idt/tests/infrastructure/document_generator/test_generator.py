@@ -83,6 +83,23 @@ def _generator(**kwargs):
 
 class TestGenerateHappyPath:
     @pytest.mark.asyncio
+    async def test_html_draft_call_is_hidden_from_chat_stream(self):
+        """문서 HTML 작성은 사람용 문장이 아니다 — 채팅 토큰으로 흘리지 않는다."""
+        from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
+
+        generator, _, _ = _generator()
+        llm = _llm(_GOOD_HTML)
+
+        await generator.generate(
+            llm, _gen_type(), _tool_config(),
+            evidence_block="근거 자료", conversation_block="대화",
+            owner_user_id="7", request_id="req",
+        )
+
+        config = llm.ainvoke.call_args.kwargs["config"]
+        assert INTERNAL_LLM_TAG in config["tags"]
+
+    @pytest.mark.asyncio
     async def test_generates_converts_and_stores(self):
         generator, adapter, store = _generator()
         llm = _llm(_GOOD_HTML)
