@@ -54,7 +54,7 @@ from src.domain.agent_builder.policies import (
     UpdateAgentPolicy,
     VisibilityPolicy,
 )
-from src.domain.agent_builder.schemas import WorkerDefinition
+from src.domain.agent_builder.schemas import UNSET, WorkerDefinition
 from src.domain.agent_builder.tool_registry import TOOL_REGISTRY
 from src.domain.auth.entities import UserRole
 from src.domain.prompt_composer.policies import PromptAssemblyPolicy
@@ -68,6 +68,7 @@ from src.domain.document_generator.policies import DEFAULT_MAX_SECTIONS
 from src.domain.knowledge_base.interfaces import KnowledgeBaseRepositoryInterface
 from src.domain.knowledge_base.policy import KnowledgeBasePolicy
 from src.domain.llm_model.interfaces import LlmModelRepositoryInterface
+from src.domain.llm.reasoning_effort_policy import ensure_effort_supported
 from src.domain.llm_model.policies import LlmModelPolicy
 from src.domain.agent_opener.interfaces import AgentOpenerRepositoryInterface
 from src.domain.agent_opener.policies import OpenerPolicy
@@ -244,7 +245,9 @@ class UpdateAgentUseCase:
                 llm_model_id=request.llm_model_id,
                 middleware_types=middleware_types,
                 token_limit=request.token_limit,
+                reasoning_effort=_effort_update(request),
             )
+            await self._ensure_reasoning_effort(agent, request, request_id)
 
             # 도구 구성 교체 (agent-update-tool-editing D §2.2):
             # 재구성 → 종속정리 → scope clamp → 정책검증 순서. 서브에이전트
@@ -324,6 +327,7 @@ class UpdateAgentUseCase:
                 visibility=updated.visibility,
                 visibility_clamped=clamp.clamped,
                 max_visibility=clamp.max_visibility,
+                reasoning_effort=updated.reasoning_effort,
             )
         except Exception as e:
             self._logger.error(
@@ -514,6 +518,28 @@ class UpdateAgentUseCase:
             if t not in deduped:
                 deduped.append(t)
         return deduped
+
+    async def _ensure_reasoning_effort(
+        self, agent, request: UpdateAgentRequest, request_id: str
+    ) -> None:
+        """agent-reasoning-effort §4.2: 바뀐 최종 상태(모델+effort)로 판정한다.
+
+        모델만 바꿔도 기존 저장값이 새 모델에서 무효면 422 로 알린다.
+        """
+        touched = (
+            "reasoning_effort" in request.model_fields_set
+            or request.llm_model_id is not None
+        )
+        if not touched or agent.reasoning_effort is None:
+            return
+        if self._llm_model_repo is None:
+            raise ValueError(
+                "reasoning_effort 수정에는 llm_model_repo 주입이 필요합니다"
+            )
+        model = await self._llm_model_repo.find_by_id(agent.llm_model_id, request_id)
+        if model is None:
+            raise ValueError(f"LLM 모델을 찾을 수 없습니다: {agent.llm_model_id}")
+        ensure_effort_supported(agent.reasoning_effort, model)
 
     async def _validate_llm_model(
         self, llm_model_id: str, request_id: str
@@ -724,3 +750,10 @@ class UpdateAgentUseCase:
             return int(user_id)
         except (TypeError, ValueError):
             return None
+
+
+def _effort_update(request: UpdateAgentRequest):
+    """생략이면 UNSET(무변경), 명시적 null 이면 None(해제) — Design §4.1."""
+    if "reasoning_effort" not in request.model_fields_set:
+        return UNSET
+    return request.reasoning_effort

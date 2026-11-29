@@ -23,6 +23,12 @@ class AgentRunModel(Base):
     user_id: Mapped[str] = mapped_column(String(255), nullable=False)
     agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
     llm_model_id: Mapped[str | None] = mapped_column(String(36))
+    # agent-reasoning-effort V105: 이 실행에 실제 적용한 추론 강도
+    reasoning_effort: Mapped[str | None] = mapped_column(
+        String(16),
+        nullable=True,
+        comment="이 실행에 실제 적용한 추론 강도. NULL=미전달(모델 기본값)",
+    )
     user_message_id: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     langgraph_thread_id: Mapped[str] = mapped_column(String(150), nullable=False)

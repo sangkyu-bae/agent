@@ -537,3 +537,82 @@ class TestUpdateAgentTokenLimit:
         request = UpdateAgentRequest(name="새 이름")
         await use_case.execute(agent.id, request, "req-1")
         assert agent.token_limit == 77000
+
+
+class TestUpdateReasoningEffort:
+    """agent-reasoning-effort §4.2 — 생략=무변경, null=해제, 모델 기준 검증 (T11)."""
+
+    @staticmethod
+    def _model(name: str, provider: str = "anthropic"):
+        found = MagicMock()
+        found.id = "model-1"
+        found.provider = provider
+        found.model_name = name
+        found.base_url = None
+        return found
+
+    @pytest.mark.asyncio
+    async def test_omitted_keeps_value(self):
+        use_case, _, agent = _make_use_case(with_llm_repo=True)
+        agent.reasoning_effort = "low"
+        await use_case.execute(agent.id, UpdateAgentRequest(name="x"), "req-1")
+        assert agent.reasoning_effort == "low"
+
+    @pytest.mark.asyncio
+    async def test_explicit_null_clears(self):
+        use_case, _, agent = _make_use_case(with_llm_repo=True)
+        agent.reasoning_effort = "low"
+        request = UpdateAgentRequest(reasoning_effort=None)
+        await use_case.execute(agent.id, request, "req-1")
+        assert agent.reasoning_effort is None
+
+    @pytest.mark.asyncio
+    async def test_supported_value_set(self):
+        use_case, repository, agent = _make_use_case(
+            llm_models={"model-1": self._model("claude-sonnet-5-5")}
+        )
+        request = UpdateAgentRequest(reasoning_effort="xhigh")
+        result = await use_case.execute(agent.id, request, "req-1")
+        assert agent.reasoning_effort == "xhigh"
+        assert result.reasoning_effort == "xhigh"
+        repository.update.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_unsupported_value_raises(self):
+        from src.domain.llm.reasoning_effort_policy import (
+            ReasoningEffortNotSupportedError,
+        )
+
+        use_case, repository, agent = _make_use_case(
+            llm_models={"model-1": self._model("claude-sonnet-4-6")}
+        )
+        request = UpdateAgentRequest(reasoning_effort="xhigh")
+        with pytest.raises(ReasoningEffortNotSupportedError):
+            await use_case.execute(agent.id, request, "req-1")
+        repository.update.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_model_change_invalidating_stored_value_raises(self):
+        from src.domain.llm.reasoning_effort_policy import (
+            ReasoningEffortNotSupportedError,
+        )
+
+        gpt4o = self._model("gpt-4o", provider="openai")
+        gpt4o.id = "model-2"
+        use_case, repository, agent = _make_use_case(llm_models={"model-2": gpt4o})
+        agent.reasoning_effort = "low"
+        request = UpdateAgentRequest(llm_model_id="model-2")
+        with pytest.raises(ReasoningEffortNotSupportedError):
+            await use_case.execute(agent.id, request, "req-1")
+        repository.update.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_model_change_with_null_effort_ok(self):
+        gpt4o = self._model("gpt-4o", provider="openai")
+        gpt4o.id = "model-2"
+        use_case, _, agent = _make_use_case(llm_models={"model-2": gpt4o})
+        agent.reasoning_effort = "low"
+        request = UpdateAgentRequest(llm_model_id="model-2", reasoning_effort=None)
+        await use_case.execute(agent.id, request, "req-1")
+        assert agent.llm_model_id == "model-2"
+        assert agent.reasoning_effort is None

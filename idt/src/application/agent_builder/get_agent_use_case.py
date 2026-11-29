@@ -146,6 +146,7 @@ class GetAgentUseCase:
                 department_id=agent.department_id,
                 department_name=department_name,
                 temperature=agent.temperature,
+                reasoning_effort=agent.reasoning_effort,
                 max_iterations=agent.max_iterations,
                 token_limit=agent.token_limit,
                 middleware_types=middleware_types,

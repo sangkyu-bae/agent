@@ -474,3 +474,38 @@ class TestImageAttachmentPrecheck:
         assert kwargs["agent_id"] == "a"
         assert kwargs["attachments"][0]["type"] == "image"
         assert kwargs["viewer_user_id"] == "1"
+
+
+class TestReasoningEffortSubscribe(TestAttachments):
+    """agent-reasoning-effort §4.1 (T13): subscribe.reasoning_effort → override."""
+
+    def _send(self, payload: dict) -> dict:
+        captured: dict = {}
+        app = _make_app(use_case=self._capturing_uc(captured))
+        client = TestClient(app)
+        with client.websocket_connect("/ws/agent/rid?token=t") as ws:
+            ws.send_json({"type": "subscribe", "agent_id": "a", "query": "q", **payload})
+            ws.receive_json()  # run_started
+            ws.receive_json()  # run_completed
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        return captured
+
+    def test_effort_forwarded_as_override(self) -> None:
+        captured = self._send({"reasoning_effort": "low"})
+        assert captured["request"].reasoning_effort_override == "low"
+
+    def test_absent_effort_means_no_override(self) -> None:
+        captured = self._send({})
+        assert captured["request"].reasoning_effort_override is None
+
+    def test_unknown_effort_rejected(self) -> None:
+        app = _make_app(use_case=self._capturing_uc({}))
+        client = TestClient(app)
+        with client.websocket_connect("/ws/agent/rid?token=t") as ws:
+            ws.send_json({
+                "type": "subscribe", "agent_id": "a", "query": "q",
+                "reasoning_effort": "turbo",
+            })
+            err = ws.receive_json()
+        assert err["type"] == "error"

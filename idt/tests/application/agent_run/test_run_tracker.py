@@ -353,3 +353,45 @@ class TestRecordLlmCall:
             saved_call = RepoCls.return_value.save.await_args.args[0]
             assert saved_call.status == "FAILED"
             assert saved_call.error_text == "rate limit"
+
+
+class TestStartRunReasoningEffort:
+    """agent-reasoning-effort §2.2: 실제 적용 effort 를 ai_run 에 싣는다."""
+
+    @pytest.mark.asyncio
+    async def test_effort_saved_on_run(self) -> None:
+        tracker, _, _ = _make_tracker()
+        saved = {}
+
+        async def _capture(self, run):
+            saved["run"] = run
+
+        with patch(
+            "src.application.agent_run.tracker.SqlAlchemyAgentRunRepository.save_run",
+            _capture,
+        ):
+            await tracker.start_run(
+                run_id=RunId(RUN_ID), conversation_id="c", user_id="u",
+                agent_id="a", agent_llm_model_id="m", user_message_id=None,
+                langgraph_thread_id="c", reasoning_effort="medium",
+            )
+        assert saved["run"].reasoning_effort == "medium"
+
+    @pytest.mark.asyncio
+    async def test_effort_defaults_to_none(self) -> None:
+        tracker, _, _ = _make_tracker()
+        saved = {}
+
+        async def _capture(self, run):
+            saved["run"] = run
+
+        with patch(
+            "src.application.agent_run.tracker.SqlAlchemyAgentRunRepository.save_run",
+            _capture,
+        ):
+            await tracker.start_run(
+                run_id=RunId(RUN_ID), conversation_id="c", user_id="u",
+                agent_id="a", agent_llm_model_id="m", user_message_id=None,
+                langgraph_thread_id="c",
+            )
+        assert saved["run"].reasoning_effort is None

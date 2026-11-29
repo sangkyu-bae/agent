@@ -7,6 +7,7 @@ from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
 from src.domain.llm.interfaces import LLMFactoryInterface
+from src.domain.llm.reasoning_effort_policy import supported_reasoning_efforts
 from src.domain.llm.sampling_policy import (
     anthropic_accepts_temperature,
     anthropic_supports_forced_tool_choice,
@@ -36,18 +37,20 @@ class LLMFactory(LLMFactoryInterface):
         self,
         llm_model: LlmModel,
         temperature: float = 0.0,
+        reasoning_effort: str | None = None,
     ) -> BaseChatModel:
         provider = llm_model.provider
+        effort = _supported_effort(llm_model, reasoning_effort)
         if provider == "openai":
-            return self._create_openai(llm_model, temperature)
+            return self._create_openai(llm_model, temperature, effort)
         if provider == "anthropic":
-            return self._create_anthropic(llm_model, temperature)
+            return self._create_anthropic(llm_model, temperature, effort)
         if provider == "ollama":
             return self._create_ollama(llm_model, temperature)
         raise ValueError(f"지원하지 않는 provider: {provider}")
 
     def _create_openai(
-        self, llm_model: LlmModel, temperature: float
+        self, llm_model: LlmModel, temperature: float, effort: str | None = None
     ) -> ChatOpenAI:
         # LLM-MODEL-REG-002: self-host(base_url) 시 인증 없는 vLLM도 허용 → 더미키.
         api_key = self._resolve_api_key(
@@ -60,6 +63,11 @@ class LLMFactory(LLMFactoryInterface):
             temperature=temperature,
             stream_usage=True,
         )
+        # Design Ref: agent-reasoning-effort §10.3 — gpt-5 계열(chat 제외)은
+        # effort 가 none 이 아니면 temperature 를 받지 않는데, langchain-openai 의
+        # validate_temperature 가 이미 빼 준다(1.x 확인). 여기서는 effort 만 싣는다.
+        if effort is not None:
+            kwargs["reasoning_effort"] = effort
         max_out = self._max_output_tokens(llm_model)
         if max_out is not None:  # 저장값이 있을 때만 (기본은 무변경)
             kwargs["max_tokens"] = max_out
@@ -68,7 +76,7 @@ class LLMFactory(LLMFactoryInterface):
         return ChatOpenAI(**kwargs)
 
     def _create_anthropic(
-        self, llm_model: LlmModel, temperature: float
+        self, llm_model: LlmModel, temperature: float, effort: str | None = None
     ) -> ChatAnthropic:
         api_key = self._resolve_api_key(llm_model)
         kwargs = dict(model=llm_model.model_name, api_key=api_key)
@@ -76,6 +84,11 @@ class LLMFactory(LLMFactoryInterface):
         if anthropic_accepts_temperature(llm_model.model_name):
             kwargs["temperature"] = temperature
         kwargs["max_tokens"] = self._max_output_tokens(llm_model)
+        # Design Ref: agent-reasoning-effort §2.1 — reasoning_effort 필드가 아니라
+        # output_config 로 보낸다. 필드는 xhigh 지원 모델에서 thinking 을 자동으로
+        # 켜 응답 형태를 바꾼다. output_config 는 구조화 출력 format 과 합쳐진다.
+        if effort is not None:
+            kwargs["output_config"] = {"effort": effort}
         # claude-agent-e2e-fixes §5.1: 강제 tool_choice 거부 모델은
         # 구조화 출력을 json_schema 로 받는 하위 클래스
         if anthropic_supports_forced_tool_choice(llm_model.model_name):
@@ -107,3 +120,14 @@ class LLMFactory(LLMFactoryInterface):
                 f"provider={llm_model.provider}, model={llm_model.model_name}"
             )
         return api_key
+
+
+def _supported_effort(llm_model: LlmModel, effort: str | None) -> str | None:
+    """모델이 받는 값만 남긴다 — 호출자가 걸렀어도 한 번 더 막는다(Design §7)."""
+    if effort is None:
+        return None
+    supported = supported_reasoning_efforts(
+        llm_model.provider, llm_model.model_name, llm_model.base_url,
+    )
+    return effort if effort in supported else None
+

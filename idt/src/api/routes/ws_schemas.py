@@ -9,6 +9,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from src.application.agent_builder.schemas import ReasoningEffortValue
+
 
 class AttachmentRefPayload(BaseModel):
     """subscribe 메시지의 첨부 참조 (ws-agent-excel-attachment Design §4.3).
@@ -30,6 +32,10 @@ class SubscribeAgentRunPayload(BaseModel):
     session_id: Optional[str] = None
     # ws-agent-excel-attachment: 엑셀 등 첨부 참조 (optional, 없으면 기존과 동일)
     attachments: Optional[list[AttachmentRefPayload]] = None
+    # agent-reasoning-effort §4.1: 이번 실행만 덮어쓰는 추론 강도
+    # (없으면 에이전트 저장값).
+    # 모델이 받지 않는 값은 실행 시점에 무시된다(Design §2.2).
+    reasoning_effort: ReasoningEffortValue | None = None
 
 
 class SubscribeChatPayload(BaseModel):
