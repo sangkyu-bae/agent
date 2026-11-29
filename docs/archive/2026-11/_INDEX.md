@@ -19,6 +19,7 @@
 | firewall-agent | completed | 96% (Check 92% → Act-1) | 2026-11-25 | [firewall-agent/](firewall-agent/) |
 | stock-analysis-agents | completed | 94.6% (Check 94.6% → Act-2, SC 8/8) | 2026-11-26 | [stock-analysis-agents/](stock-analysis-agents/) |
 | market-index-ytd-chart | completed | 약 97.7% (Check 95.3% → Act-1, SC 6/6, PR #144) | 2026-11-27 | [market-index-ytd-chart/](market-index-ytd-chart/) |
+| agent-reasoning-effort | completed | 97.4% (Check 95.6% → Act-1, SC 4/5·SC-5 이월, PR #150) | 2026-11-29 | [agent-reasoning-effort/](agent-reasoning-effort/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-11/`, `idt_front/docs/archive/2026-11/` 에 있다.
 
@@ -113,3 +114,9 @@
 | market-index-ytd-chart | ~~차트 카드가 대시보드 조회 성공 뒤 그려져 요청이 늦고, 대시보드 실패 시 카드도 안 보임 (G-M4)~~ → fix/market-index-card-order 로 해결 | 해결 | — |
 | market-index-ytd-chart | 범례 순서 KOSPI→KOSDAQ 화면 확인, 1440 정확 폭, 커버리지 측정 | 확인 | 다음 시장 분석 화면 작업 때 |
 | market-index-ytd-chart | KIS 지수 값이 하루 ±12~18% 움직인 날이 있음(KIS 원본 그대로 저장). 데이터 원천(모의/실전) 확인 | 데이터 점검 | 운영 반영 전 |
+| **agent-reasoning-effort** | **배포: V105 필수** — `agent_definition`·`ai_run` 두 컬럼 모두 ORM 매핑이라 미적용 시 에이전트 조회·실행 전 경로 SQL 에러. 번호는 V103·V104(document-theme) 다음 — 먼저 머지됐으니 Flyway outOfOrder 확인 | 배포 의존 | **배포 전 필수** |
+| agent-reasoning-effort | SC-5 시장 분석 회차 비용 실측 (기준 #69 gpt-5.1 3종목 $0.58) — 주말엔 수동 회차도 휴장 판정으로 skip. 평일 09:10 이후 메인 `idt` 에서 실행, 보고서 §1.4 갱신 | 실측 | 평일 장중 |
+| agent-reasoning-effort | M-3 PATCH 상시 전송 → 무효 저장값이면 이름만 고쳐도 422, M-9 422 `supported` 화면 미사용 | 화면 소형 | 해당 파일 수정 시 |
+| agent-reasoning-effort | M-4 DB 에 Literal 밖 문자열이면 에이전트 로드 실패, M-7 gpt-5.1 변형(`-chat-latest`·`-codex`) 단계 미확인 | 방어·확인 | 해당 모델 등록 시 |
+| agent-reasoning-effort | M-8 백그라운드 전송엔 채팅 effort 미전달, 일반 채팅 effort, 에이전트 목록 API 에 effort(채팅 메뉴 저장값 표시) | 스코프 후보 | 별도 Plan |
+| agent-reasoning-effort | 휴장 판정 `is_holiday` 가 평일 확인 없이 날짜만 비교 / 회차 #71 토큰 0 기록(비용 집계 의심) | 기존 동작 | 시장 분석 작업 시 |
