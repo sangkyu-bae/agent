@@ -136,6 +136,13 @@ def test_buy_price_levels_come_from_the_block_the_judge_actually_gets():
     assert "지난 날짜의 확정 고가·저가·종가는 쓴다" in prompt
 
 
+def test_buy_fills_price_levels_even_when_skipping():
+    """회차 #214 이랜시스: 지지·저항을 찾고도 '진입하지 않으니 null' 로 비웠다.
+    가격이 있어야 서버가 손익비·손절폭을 계산해 보류 사유에 남긴다."""
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    assert "skip 이어도 근거 가격이 있으면 손절가·목표가를 채운다" in prompt
+
+
 def test_sell_reason_asks_for_structured_reasoning():
     prompt = ROLE_PROMPTS[AgentRole.SELL_JUDGE]
     for label in ("매수 근거:", "현재 위치:", "판단:"):
