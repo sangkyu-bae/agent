@@ -270,6 +270,16 @@ async def test_result_carries_financial_and_company_sections_for_the_judge():
     assert "section_news 본문" not in result.fundamentals
 
 
+async def test_result_carries_technical_section_for_price_levels():
+    """2026-11-30 평일 회차: 매수 판단이 지지·저항 재료를 못 받아 가격을 비우고
+    PRICE_LEVELS_MISSING 으로 막혔다 — 기술적 분석 섹션을 넘긴다."""
+    p, _, _, _ = _pipeline()
+    result = await _run(p)
+    assert result.technical is not None
+    assert "section_technical 본문" in result.technical
+    assert "section_flow 본문" not in result.technical
+
+
 async def test_sector_status_is_part_of_the_evidence_status():
     """Check I-1 — 섹터 조회 실패는 SOURCE_UNAVAILABLE, 모르면 NOT_IN_INPUT."""
     cases = [

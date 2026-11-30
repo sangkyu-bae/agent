@@ -412,6 +412,27 @@ async def test_judge_sees_financial_and_company_sections():
     assert ctx.startswith("[판단 기준")
 
 
+async def test_judge_sees_technical_section_for_price_levels():
+    """2026-11-30 평일 회차: 지침은 '기술적 분석 섹션에서 지지·저항을 고른다'인데
+    자료에 섹션이 없어 4/6 판단이 가격을 비웠다."""
+    judge, runner, *_ = _judge(answer=ENTER_V2)
+    technical = "## 기술적 분석\n지지 94,900원(11-27 저가) · 저항 97,000원"
+    result = dataclasses.replace(_v2_result(), technical=technical)
+    await judge(_v2_target(), result, SETTING, "r")
+    ctx = runner.runs[0]["reference_context"]
+    assert "[기술적 분석 섹션 — 가격 수준 재료]" in ctx
+    assert "지지 94,900원(11-27 저가)" in ctx
+    assert ctx.startswith("[판단 기준")
+
+
+async def test_missing_technical_section_is_stated_as_no_data():
+    judge, runner, *_ = _judge(answer=ENTER_V2)
+    result = dataclasses.replace(_v2_result(), technical=None)
+    await judge(_v2_target(), result, SETTING, "r")
+    ctx = runner.runs[0]["reference_context"]
+    assert "[기술적 분석 섹션 — 가격 수준 재료]\n데이터 없음" in ctx
+
+
 async def test_quote_failure_still_records_the_reconciled_evidence():
     """Check M-3 — 시세가 없어도 F1~F4·신호 수·점수 상한 기록은 남긴다."""
     judge, _, positions, decisions, tools = _judge(answer=ENTER_V2)

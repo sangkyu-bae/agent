@@ -75,6 +75,8 @@ class PipelineResult:
     """서버 판단 사실 — 매수 판단 재검증(module-4)이 쓴다."""
     fundamentals: str | None = None
     """재무·기업 섹션 본문 — 매수 판단의 재무 확인(F1~F4) 재료."""
+    technical: str | None = None
+    """기술적 분석 섹션 본문 — 매수 판단의 손절가·목표가(지지·저항) 재료."""
 
 
 def _when(target: AnalysisTarget) -> str:
@@ -89,6 +91,17 @@ def _fundamentals(sections: list[SectionResult]) -> str | None:
         if s.role in FUNDAMENTAL_ROLES and s.status is SectionStatus.DONE
     ]
     return "\n\n".join(parts) or None
+
+
+def _technical(sections: list[SectionResult]) -> str | None:
+    """기술적 분석 섹션 — 지지·저항 가격(근거 봉 날짜)이 여기 있다.
+
+    2026-11-30 평일 회차: 매수 판단이 이 섹션을 못 받아 가격을 비웠다.
+    """
+    for s in sections:
+        if s.role is AgentRole.SECTION_TECHNICAL and s.status is SectionStatus.DONE:
+            return s.content[:FUNDAMENTAL_SECTION_MAX]
+    return None
 
 
 def _section_text(section: SectionResult) -> str:
@@ -289,6 +302,7 @@ class StockAnalysisPipeline:
                 ),
                 facts=facts,
                 fundamentals=_fundamentals(sections),
+                technical=_technical(sections),
             )
         except Exception:
             await self._close_failed(report_id, request_id)
