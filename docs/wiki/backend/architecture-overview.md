@@ -1,6 +1,6 @@
 ---
 title: 백엔드 아키텍처 조감도 — 요청→응답 전체 경로
-status: approved
+status: draft
 source_type: conversation
 source_refs:
   - idt/src/api/main.py (컴포지션 루트, 라우터 52 등록, lifespan)
@@ -26,13 +26,19 @@ source_refs:
   - idt/src/infrastructure/market_analysis/ticker.py (v7 — 모듈 자체 틱 루프 DD6)
   - idt/src/application/agent_alert/receive_alert_use_case.py · agent_automation/busy_checker.py (v7 — 알림 수신 경로·바쁨 판정, PR #133)
   - docs/archive/2026-11/firewall-admin-console · firewall-agent · stock-analysis-agents 보고서 (v7)
+  - idt/src/application/agent_builder/workflow_compiler.py (compile 조기 분기 _compile_direct) · schemas.py (_INTERNAL_ONLY_FIELDS) — v8, 커밋 43bfb9d (PR #167)
+  - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.design.md (§2.1) — v8
 confidence: 0.9
-version: 7
+version: 8
 created: 2026-07-23
-updated: 2026-11-27
-reviewer: 배상규
-verified_at: bcf64b0
+updated: 2026-11-30
+reviewer: 배상규 (v7 승인 — v8 재승인 대기)
+verified_at: 722658a
 ---
+
+> v8 (2026-11-30): §2(b)에 **직답 그래프 예외**(내부 opt-in `direct_answer` → supervisor 없는 노드 1개 그래프),
+> §2(g) market_analysis가 연 내부 전용 입력을 2개로 정정. 에이전트 갱신이므로 approved → draft 강등. 다른 절은 재검증하지 않았다.
+>
 
 > v7 (2026-11-27): §2(e)에 **알림 수신(Alertmanager) 경로와 스케줄 건너뜀**, §2(g) **기본 off 독립 모듈 2종**(firewall_admin·market_analysis) 추가, 적용법 6에 예외 1건. v6과 함께 재승인 대기. 다른 절은 재검증하지 않았다.
 >
@@ -103,6 +109,9 @@ agent_builder_router → RunAgentUseCase
 ```
 - 그래프는 **정적 자산이 아니다**. agent_definition 테이블의 정의가 곧 그래프 구조이며,
   워커 추가·수정은 코드 배포 없이 DB 변경으로 반영된다.
+- (v8) **직답 그래프 예외**: 내부 호출자가 `RunAgentRequest.direct_answer=True`(HTTP로는 못 켬, 현재 시장 분석 어댑터만)를 주면
+  depth 0은 `START → direct_answer → END` 노드 1개 그래프다 — 워커·MCP·supervisor·quality_gate 없음. prompt guard·PII 마스킹
+  step·ai_run 기록은 UseCase 소관이라 그대로 탄다([[supervisor-graph-contracts]] §6).
 - (v4) **간선 예외 2종**: 승인 게이트 워커·서브에이전트 워커 직후는 `route_after_gated_worker`
   조건부 간선 — `approval_pending` 이면 supervisor·quality_gate 재진입 없이 END, 답변은 결정적
   템플릿으로 교체([[approval-gate-run-contract]]). 그 외 워커 간선은 위 그림 그대로.
@@ -191,7 +200,7 @@ MARKET_ANALYSIS_ENABLED=false  → 조립 안 함, 플랫폼 의존성도 안 �
 - 둘 다 **코어가 모듈을 import하지 않는다**(AST 계약 테스트). Graph RAG(f)가 코어 슬롯에 끼는 방식이라면,
   (g)는 코어를 **호출하는 쪽**이다: firewall_admin은 fwctl·Grafana를 직접 부르고 승인 API는 무변경,
   market_analysis는 포트 Protocol 뒤에서 `RunAgentUseCase`·MCP 도구를 쓴다.
-- market_analysis는 코어에 내부 전용 입력 `reference_context` 1개를 열었고 HTTP 본문에서는 버린다 — 상세 [[market-analysis/overview]].
+- market_analysis는 코어에 내부 전용 입력 2개(`reference_context`, v8: `direct_answer`)를 열었고 HTTP 본문에서는 버린다 — 상세 [[market-analysis/overview]] §4.
 - firewall_admin은 마이그레이션 0(이력은 fwctl 감사 로그), market_analysis는 `ma_*` 13테이블(V100·V101).
 
 ### 3. 성장 루프 배선 (평가 → 메모리/위키 환류)

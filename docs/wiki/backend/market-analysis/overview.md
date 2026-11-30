@@ -1,6 +1,6 @@
 ---
 title: 시장 분석 모듈(market_analysis) 개요 — 회차 순서·격리 경계·결정론 게이트·비용 상한
-status: approved
+status: draft
 source_type: conversation
 source_refs:
   - docs/archive/2026-11/stock-analysis-agents/stock-analysis-agents.report.md (§1.5 결정, §4.1 이월, §5.2 해결, §6 교훈)
@@ -13,13 +13,23 @@ source_refs:
   - idt/src/application/agent_builder/schemas.py (reference_context 내부 전용, HTTP 본문에서 버림)
   - idt/tests/contracts/test_market_analysis_isolation.py (I1~I6)
   - idt/db/migration/V100__create_market_analysis_tables.sql · V101__seed_market_analysis_permissions.sql
+  - 커밋 7e40a26 · 43bfb9d (PR #167, 머지 60dccfb — 역할 직답·섹션 도구 비움) — v2
+  - idt/src/infrastructure/market_analysis/adapters/agent_runner.py (direct_answer=True 유일 호출자) — v2
+  - idt/src/application/market_analysis/default_prompts.py (ROLE_TOOLS 섹션 6역할 빈 튜플) — v2
+  - idt/src/application/market_analysis/evidence.py (render_evidence) · infrastructure/market_analysis/models.py (ma_evidence) — v2 실런 레시피
+  - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.analysis.md (§2.7 E1~E3, §2.9 회차 270 vs 214) — v2
+  - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.report.md (§4.1 이월, §6 교훈) — v2
 confidence: 0.8
-version: 1
+version: 2
 created: 2026-11-27
-updated: 2026-11-27
-verified_at: bcf64b0
-reviewer: 배상규
+updated: 2026-11-30
+verified_at: 722658a
+reviewer: 배상규 (v1 승인 — v2 재승인 대기)
 ---
+
+> v2 (2026-11-30, PR #167 reference-direct-answer): §1에 **역할 에이전트는 직답 경로로 실행**, §4에 두 번째 내부 전용 필드
+> `direct_answer`, §5에 회차 270 비용 실측, §8 **유료 prefetch 없이 인프로세스 실런하는 법** 추가.
+> 에이전트 갱신이므로 approved → draft 강등(재승인 필요). 다른 절은 재검증하지 않았다.
 
 # 시장 분석 모듈(market_analysis) 개요
 
@@ -51,6 +61,15 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
 - 각 단계의 글·점수는 Agent Builder 에이전트 11개가 만든다(`POST /bootstrap-agents`로 기본 생성).
   운영자는 빌더에서 지침만 바꾸면 다음 분석에 반영된다(SC-7 실측). **단계 순서를 바꾸려면 코드를 고쳐야 한다.**
 - 판단 역할(buy_judge·sell_judge) 매핑이 없으면 회차가 시작 전에 failed다.
+- (v2) **회차의 역할 실행은 전부 직답 경로다** — `PlatformAgentRunner`가 모든 역할 실행에 `direct_answer=True`를 켠다.
+  그래프는 `prompt_guard → direct_answer → pii_masking` 1종(회차 270에서 27/27). supervisor·워커·MCP 도구를 만들지 않으므로
+  **회차 안에서 에이전트는 도구를 부르지 않는다** — 근거는 전부 prefetch 근거 블록(`reference_context`)이다.
+  - 이유(실측 2026-11-30): supervisor 경로에서 역할 런의 90~100%가 워커 0회 FINISH였고 답은 범용 final_answer 폴백이 썼다.
+    그날 오전엔 아무도 답을 쓰지 않아 요청문이 답으로 저장됐다(섹션 24%). "자료를 다 받은 작성자"에게 라우팅 그래프는 맞지 않았다.
+  - 같은 에이전트를 채팅·빌더에서 부르면 기존 supervisor 그래프로 돌고 도구를 쓴다(플래그는 HTTP로 켤 수 없다).
+- (v2) `ROLE_TOOLS`의 섹션 6역할(기술·수급·재무·기업·뉴스·시장)은 **빈 튜플** — 넣었던 도구가 prefetch(`SECTION_EVIDENCE`)와
+  같은 데이터를 다시 가져왔다. 매수·매도의 `get_quote`는 빌더 직접 시험용으로 남긴다. **이미 매핑된 에이전트는 bootstrap이
+  멱등이라 도구를 그대로 갖는다**(직답에선 무영향, 빌더 시험 때만 보임).
 
 ### 2. 진입·청산은 결정론 — LLM 숫자는 입력일 뿐
 
@@ -82,6 +101,13 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
   ([[prompt-injection-guard]]). 넘기는 곳은 시장 분석 어댑터뿐이다.
 - 일반화: 코어 UseCase에 내부 전용 입력을 열 때는 **내부 DTO 필드 + HTTP DTO에서 제거 + 계약 테스트**
   (`tests/contracts/test_reference_context_callers`, `tests/api/test_run_agent_reference_context_http`) 3종을 같이 둔다.
+- (v2) 같은 방식으로 두 번째 내부 전용 필드 **`direct_answer: bool = False`** 를 열었다. `schemas.py`의
+  `_INTERNAL_ONLY_FIELDS = ("reference_context", "direct_answer")`를 HTTP DTO가 본문에서 버리고 OpenAPI에서도 숨긴다
+  (`SkipJsonSchema`). 호출자는 `agent_runner.py` 1곳(`tests/contracts/test_direct_answer_callers`), HTTP 무시는
+  `tests/api/test_run_agent_direct_answer_http` + 실런 E3(본문에 `direct_answer: true` → supervisor 경로).
+  **새 내부 전용 필드는 `_INTERNAL_ONLY_FIELDS`에 이름을 더하고 계약 테스트 1쌍을 복제한다.**
+  - 한계(G10): 계약 테스트는 `direct_answer=` 키워드만 찾는다 — `model_copy(update=)`·`**kwargs` 우회는 못 잡는다
+    (reference_context 계약과 같은 수준).
 
 ### 5. 비용·대상 상한 — 실측으로 고친 3건 (PR #139·#140)
 
@@ -93,6 +119,11 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
 
 - 회차 상한: 회차당·하루·동시 종목·동시 실행 4개. 넘친 종목은 버리지 않고 `over_cap`으로 남긴다.
   실측 비용은 종목당 약 6만 토큰·약 $0.21(gpt-5.1) — 기본값(회차 20·하루 50)이면 하루 최대 약 $10.5.
+- (v2) 직답 전환 후 회차 270(수동·3종목) 실측: 회차 $1.61(종목당 약 $0.54) — 직전 회차 214의 $1.12보다 **+43%**.
+  답변 생성(27회)은 $0.75로 −34%였지만, 직답에서 처음 실제로 돈 근거 판정(gpt-4o, 27회·162k 토큰)이 $0.86으로
+  **회차 비용의 53%** 다. 섹션 6역할 토큰 합은 −20%(258k→206k), 매수 판단 중앙값은 +40%.
+  비용·토큰 이상을 볼 때는 `ai_llm_call`을 purpose(`final_answer` / `hallucination_check`)로 나눠 본다.
+  판정 정책(끄기·판단 역할만·효용 측정)은 다음 사이클 이월 — [[grounding-rewrite-loop]] §5.
 
 ### 6. 주기 실행은 모듈 자체 틱 루프 (플랫폼 워커 미사용, DD6)
 
@@ -109,6 +140,19 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
 - 그러나 원값만 주면 LLM이 증감률을 직접 계산하다 틀렸다(44건 중 4건). 재무 증감을 코드가 계산해 근거 블록에
   넣은 뒤(Act-2 G1) 재실측 오차 0. → [[llm-output-trust-boundary]] §6.
 
+### 8. 유료 prefetch 없이 역할 에이전트를 실런하는 법 (v2, 실런 E1~E3에서 검증)
+
+prefetch(KIS·DART·Tavily·Perplexity 조회)를 다시 돌리지 않고 실 DB·실 LLM으로 역할 에이전트 1건을 돌리는 레시피:
+
+1. **회차가 시작되지 않게** `MARKET_ANALYSIS_TICKER_ENABLED=false`(config 기본값은 `True`) — 조회·관리 API와 조립은 살아 있다.
+2. 참고 자료는 저장된 근거 행(`ma_evidence`)으로 재조립한다 — `render_evidence(keys, outcomes)`(`application/market_analysis/evidence.py`)에
+   역할의 `SECTION_EVIDENCE` 키와 행에서 복원한 결과를 넘기면 회차가 넘기던 것과 같은 근거 블록이 나온다.
+3. `TestClient(app)`로 lifespan을 띄우고, 비동기 실행은 `client.portal.call(...)`로 같은 이벤트 루프에서 돌린다
+   (`RunAgentRequest(reference_context=…, direct_answer=True)` → `RunAgentUseCase.execute`).
+4. 확인은 DB로: `ai_run_step` 순서(`prompt_guard → direct_answer → pii_masking`), `ai_llm_call.purpose`·토큰, 판단 역할은 파서 결과(parse_mode).
+
+Do 안에서 이 실런을 돌려 근거 판정 재작성 루프의 토큰 +59%를 머지 전에 잡았다(보고서 §6.1).
+
 ## 다음에 적용하는 법
 
 1. 회차가 안 돈다 → 순서대로 `MARKET_ANALYSIS_ENABLED`·`TICKER_ENABLED` → `ma_setting.enabled` →
@@ -117,9 +161,18 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
 3. 상한·예산 로직을 바꿀 때는 **"실패한 시도도 토큰을 썼다"**를 테스트로 유지한다(`test_round_policy.py`).
 4. LLM 판단 숫자를 Decimal로 받는 새 파서는 `is_finite()`를 비교 전에 둔다.
 5. 이 모듈에 코어 기능이 더 필요하면 §4 방식(내부 opt-in + HTTP 제거 + 계약 테스트)으로 열고, 모듈 쪽은 포트 Protocol을 추가한다.
+5-1. (v2) 섹션 에이전트에 도구를 다시 붙여도 **회차에서는 안 쓰인다**(직답은 도구를 만들지 않는다). 데이터가 더 필요하면
+   prefetch 근거 키를 추가한다. 역할 에이전트가 "도구를 안 부른다"는 증상은 정상이다.
+5-2. (v2) 프롬프트·판정 정책을 바꾼 뒤엔 §8 레시피로 1건 실런해 토큰과 **달러**를 purpose별로 확인한다
+   ([[measure-before-keep]]).
 6. 배포: V100·V101 + MCP 서버 3종(KIS 재빌드·DART·Perplexity) 등록·키 ([[migration-deploy-deps]]).
 
 ## 남은 것 (보고서 §4.1 이월)
+
+(v2, reference-direct-answer 이월) 직답 근거 판정 정책(비용 +43%의 원인), 직답 그래프 token_limit 검사(G2),
+스트림 NODE 이벤트에 direct_answer 누락(G3), 로컬 기존 섹션 에이전트 6개의 남은 도구.
+
+(v1)
 
 G3 리포트 머리 사실에 신호 값, G4 탭 URL화, G5 체제 경계값 테스트, G7 server_finder 예외를 값으로,
 G9 `PUT /settings` enabled 기본값, 수급 거래대금 단위 명시, DART·Perplexity 단독 실왕복 기록. (G6·G8은 해결)
