@@ -1,6 +1,6 @@
 ---
-title: 근거 판정 재작성 루프 — 주장 단위 판정·fail-open·판정 모델 벤치
-status: approved
+title: 근거 판정 재작성 루프 — 주장 단위 판정·fail-open·판정 모델 벤치·펜스 보호·판정 purpose
+status: draft
 source_type: conversation
 source_refs:
   - idt/docs/04-report/draft-grounding-check.report.md (§1.3, §1.5 D-04/D-06/D-11~D-13, §6)
@@ -10,13 +10,22 @@ source_refs:
   - idt/src/domain/hallucination/grounding_edit.py (GroundingEditPolicy.strip_sentences)
   - idt/src/infrastructure/hallucination/prompts.py (<sources>/<generation> 태그 경계, 품질 비판정)
   - idt/src/config.py (grounding_check_enabled=True, grounding_judge_model="gpt-4o", retries 2/1)
+  - 커밋 43bfb9d (PR #167, 머지 60dccfb — 펜스 보호·판정 purpose·직답 판정 1회) — v2
+  - idt/src/domain/hallucination/grounding_edit.py (_FENCE_MARK, _fence_ranges, strip_sentences) — v2
+  - idt/src/application/agent_run/purpose_scope.py · hallucination/grounded_generation.py (_judge_safely, _skip_reason) — v2
+  - idt/src/application/agent_builder/direct_answer_node.py (DIRECT_ANSWER_GROUNDING_RETRIES=0) — v2
+  - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.design.md (v0.2 변경 이력 — 재작성 14.5k→23.0k) — v2
+  - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.analysis.md (G4·G5·G6, §2.9 회차 270 비용) — v2
 confidence: 0.8
-version: 1
+version: 2
 created: 2026-10-06
-updated: 2026-10-06
-reviewer: 배상규
-verified_at: ae12fc4
+updated: 2026-11-30
+reviewer: 배상규 (v1 승인 — v2 재승인 대기)
+verified_at: 722658a
 ---
+
+> v2 (2026-11-30, PR #167): §6(직답 경로의 판정 1회), §7(코드 펜스 보호 — 채팅에도 적용되는 공용 규칙),
+> §8(판정 호출 purpose 분리) 추가, §5 비용에 실측 보강. 에이전트 갱신이므로 approved → draft 강등(재승인 필요).
 
 # 근거 판정 재작성 루프
 
@@ -73,6 +82,42 @@ verified_at: ae12fc4
 `grounding_check_enabled` 기본 **True**(성장 루프 플래그들과 반대). 근거(sources)가 있는 모든
 에이전트 런에서 gpt-4o 판정이 최소 1회 돈다. 비용·지연 이상 시 이 플래그와 retries부터 확인.
 
+- (v2) **반대로 "켜져 있다"고 도는 것은 아니다**: sources가 비면 `_skip_reason="no_sources"`로 판정 0회(debug 로그뿐).
+  시장 분석 역할은 supervisor 경로에서 워커가 0회라 sources가 늘 비었고, 판정은 한 번도 돌지 않았다. 직답 경로로 바꾸며
+  참고 자료를 sources로 넘기자 **처음으로** 돌기 시작했다.
+- (v2) 실측(회차 270, 3종목): 판정 gpt-4o 27회·162k 토큰·**$0.86 = 회차 비용의 53%**. 생성(Claude) 27회 $0.75보다 비싸다.
+  판정 모델 단가가 생성 모델보다 높으면 토큰 비중보다 비용 비중이 훨씬 크다.
+
+### 6. 재작성 루프는 토큰을 크게 늘린다 — 직답 경로는 판정 1회 (v2)
+
+- 실측(E1, 재무 섹션 1건): 생성→판정→재생성→판정 루프로 **14.5k → 23.0k 토큰(+59%)**. `max_retries=0`(판정 1회 후 근거 없는
+  문장만 제거)으로 바꾸자 **11.1k**(생성 5.9k + 판정 5.2k).
+- 그래서 직답 노드는 `DIRECT_ANSWER_GROUNDING_RETRIES = 0`을 `_generate_final_answer(max_retries=)`로 넘긴다.
+  채팅 final_answer(1)·action 초안(2)은 기존 config 그대로다.
+- 판정 1회는 `run()` 루프에서 `attempt == max_retries`가 첫 회에 참이 되어 바로 `_strip`으로 간다 — 별도 경로가 아니다.
+
+### 7. 문장 제거는 코드 펜스 안을 건드리지 않는다 — 공용 규칙 (v2)
+
+- `GroundingEditPolicy.strip_sentences`는 줄 머리 ```` ``` ```` 로 열고 닫는 구간 안의 span 매치를 버리고,
+  펜스 경계를 문장 경계로 추가해 **펜스 밖 문장 제거가 펜스 안으로 번지지 않게** 한다. 닫히지 않은 펜스는 글 끝까지 보호.
+- 이유: 판단 역할의 마지막 ```json 블록(파서가 읽는 곳)을 판정기가 지적하면 문장 제거가 JSON을 깨뜨린다. 실런 E2에서
+  펜스 안 지적 3건이 제거되지 않고 파싱이 json으로 성공함을 확인.
+- **정책은 공용이라 채팅·초안 경로도 동작이 바뀌었다**(G4, 의도된 일반 규칙): 펜스 안의 근거 없는 내용은 이제 남는다.
+  "답변 코드 블록 안 날조 값이 안 지워진다"는 버그가 아니라 이 규칙이다 — 펜스 안을 검사해야 하는 기능이 생기면 규칙을
+  바꾸지 말고 별도 검사를 둔다.
+
+### 8. 판정 호출은 `purpose=hallucination_check` 로 기록된다 (v2)
+
+- 이전에는 판정 LLM 호출이 감싸는 노드의 purpose(final_answer 등)로 `ai_llm_call`에 기록돼, 비용을 목적별로 나눌 수 없었다.
+- 지금은 `_judge_safely`가 `purpose_scope(RunPurpose.HALLUCINATION_CHECK)`로 감싸고, 끝나면 **직전 purpose로 되돌린다**
+  (`UsageCallback.current_purpose`를 읽어 복원, 런 컨텍스트 없으면 no-op, 콜백 실패는 삼킴). 모든 경로의 판정 호출에 적용되므로
+  기존 경로의 purpose 분포도 바뀌었다(G5).
+- 한계(G6): 한 런 안에서 판정을 **병렬**로 돌리면 복원 순서가 엉킬 수 있다. 지금은 한 런 안 판정이 직렬이라 실발생 경로가 없다 —
+  병렬 판정을 도입할 때 다시 볼 것.
+- 함께 바뀐 것: 채팅 final_answer 노드·직답 노드의 답변 생성 호출은 새 값 `RunPurpose.FINAL_ANSWER`("final_answer")로 기록된다
+  (`ai_llm_call.purpose`는 VARCHAR(50)이라 마이그레이션 없음). **2026-11-30 이전 행과 purpose별 비용을 비교할 때는 이 경계를 감안**한다.
+- 새 LLM 호출 구간의 purpose를 따로 남기고 싶으면 `purpose_scope`를 재사용한다(직접 `set_purpose` 후 복원 누락 금지).
+
 ## 다음에 적용하는 법
 
 1. 새 LLM 판정기·검증기를 만들 때는 Design 단계에서 **양성 대조군 포함 미니 벤치**(정상 N + 날조 M)를
@@ -81,7 +126,14 @@ verified_at: ae12fc4
    (`GroundedGenerator.run`). 별도 구현 금지.
 3. 근거 코퍼스를 프롬프트에 넣을 때는 대괄호 헤더가 섹션 경계를 무너뜨리지 않도록 XML 태그로 감싼다.
 4. 판정 실패를 런 실패로 만들지 않는다([degraded vs 예외 전파](degradation-vs-failure-boundary.md) — 쓸 수 있는 결과=원문이 있다).
+5. (v2) 새 경로에 판정을 붙이기 전, **그 경로에서 판정이 지금 실제로 도는지**(`grounding skipped reason=no_sources` 로그,
+   `ai_llm_call` purpose=hallucination_check 건수)와 판정 모델 단가를 먼저 본다. "유지"가 실제로는 "새로 켬"일 수 있다
+   ([[measure-before-keep]]).
+6. (v2) 구조화 출력(JSON 블록)을 내는 에이전트는 블록을 ```` ```json ```` 펜스로 감싸게 지시한다 — 펜스 밖에 두면 문장 제거 대상이다.
 
 ## 미해결 (이월)
+
+- (v2) 직답 경로 판정 정책 — 후보 ① 직답 판정 끄기(예상 회차 −34%) ② 매수·매도 판단 역할만 판정 ③ 판정 효용(문장 제거 횟수) 측정 후 결정.
+  문장 제거 횟수는 DB에 남지 않고 서버 로그 `grounding sentences stripped`에만 있다.
 
 - SC-3 Partial: gpt-4o도 값 없는 채널 안내("영업점 방문")를 high로 잡아 초안이 보수적. 위키 대표번호 시나리오·판정기 장애 주입 L3는 크레딧 소진으로 미수행.

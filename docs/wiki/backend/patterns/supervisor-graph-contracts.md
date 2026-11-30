@@ -1,6 +1,6 @@
 ---
-title: Supervisor 그래프 계약 — 워커 산출물 1건·목록 프레이밍 금지·강제 라우팅 범위·name 패턴·서브에이전트 입력
-status: approved
+title: Supervisor 그래프 계약 — 워커 산출물 1건·목록 프레이밍 금지·강제 라우팅 범위·name 패턴·서브에이전트 입력·직답 그래프
+status: draft
 source_type: conversation
 source_refs:
   - idt/docs/archive/2026-07/worker-toolmessage-leak-fix/worker-toolmessage-leak-fix.report.md
@@ -15,13 +15,22 @@ source_refs:
   - idt/src/application/agent_builder/sub_agent_context.py (TaskWithOriginStrategy, resolve_strategy, legacy_input) — v2
   - idt/tests/application/agent_builder/test_workflow_compiler_sub_agent.py (C0 TestSubAgentRuntimeNode) — v2
   - idt/docs/archive/2026-10/subagent-context-scope/subagent-context-scope.report.md — v2
+  - 커밋 43bfb9d (PR #167, 머지 60dccfb — compile 조기 분기·direct_answer 노드) — v3
+  - idt/src/application/agent_builder/workflow_compiler.py (compile direct 판정·권한 필터 생략, _step_wrapper, _compile_direct) — v3
+  - idt/src/application/agent_builder/direct_answer_node.py (sources 조립 순서, direct_question) — v3
+  - idt/src/application/agent_builder/run_agent_use_case.py (_prepare_graph 전달, _collect_node_names) — v3
+  - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.design.md (§2.0 A/B/C 비교, §2.1, §6) — v3
+  - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.analysis.md (G1·G3, E1~E3) — v3
 confidence: 0.9
-version: 2
+version: 3
 created: 2026-08-03
-updated: 2026-10-06
-reviewer: 배상규
-verified_at: ae12fc4
+updated: 2026-11-30
+reviewer: 배상규 (v2 승인 — v3 재승인 대기)
+verified_at: 722658a
 ---
+
+> v3 (2026-11-30): §6(직답 그래프 — supervisor 없는 depth 0 형태) 추가. 에이전트 갱신이므로 approved → draft 강등
+> (재승인 필요). §1~§5는 재검증하지 않았다.
 
 > v2 (2026-10-06): §4(LLM 노출 name 패턴)·§5(서브에이전트 입력·노드 등록 계약) 추가.
 > 에이전트 갱신이므로 approved → draft 강등 (재승인 필요).
@@ -94,3 +103,37 @@ Supervisor 그래프(에이전트 실행 경로)를 수정할 때 지켜야 할,
 **(c) 서브에이전트·게이트 워커 직후는 조건부 간선**이다 — 자식 런의 승인 대기 신호를 부모가 미리 알 수
 없으므로 항상 `route_after_gated_worker` 로 분기(신호 없으면 기존과 같은 quality_gate).
 상세: [승인 게이트 런 계약](approval-gate-run-contract.md).
+
+## 6. 직답 그래프 — `compile(direct_answer=True)` 의 depth 0 형태 (v3)
+
+참고 자료를 다 받은 내부 호출(현재 시장 분석 역할만)은 supervisor를 거치지 않는다.
+
+```
+RunAgentUseCase: prompt_guard step → compile(direct_answer=True) → START → direct_answer → END → pii_masking step
+```
+
+- **분기 위치**: `compile()` 초입, 프롬프트 prefix(메모리·날짜·위키 목차) 조립과 `effective_supervisor_prompt` 계산 **직후**,
+  워커·MCP·미들웨어·카탈로그 조회 **전**에 `_compile_direct`로 return 한다. LLM 생성·PII 가드·prefix는 공유하고
+  그 아래 워커 조립은 통째로 건너뛴다(Design 대안 A "진입점만 교체"는 워커·MCP를 매번 만들어 낭비, B "별도 UseCase"는
+  prompt guard·PII·기록 재배선이 필요해 기각).
+- **도구 권한 필터도 건너뛴다**(Check G1): 처음엔 `partition_tool_workers`가 분기보다 먼저 돌아, 도구를 만들지도 않는
+  직답 프롬프트에 "권한 없어 뺀 도구" 안내가 붙고 응답에 `excluded_tools`가 실렸다. 지금은 `direct = direct_answer and depth == 0`
+  판정을 필터 앞에 두고 `if tool_access is not None and not direct`. **새 조기 분기를 만들면 그 위에서 도는 전처리가
+  분기 경로에도 맞는지부터 본다.**
+- **depth > 0 이면 무시** — 서브에이전트 재귀에는 넘기지 않는다. 호출자는 `False`면 인자 자체를 넘기지 않는다
+  (`**({"direct_answer": True} if … else {})`, 기존 compile 호출 형태 보존).
+- **노드 산출물**은 §1 규약대로 AIMessage 1건 + `last_worker_id="direct_answer"`. 생성·근거 판정은 final_answer와 같은
+  `_generate_final_answer`를 주입받아 쓰고(`max_retries=0` — [[grounding-rewrite-loop]] §6), 판정 근거는 **대화(참고 자료) 먼저,
+  에이전트 지침 나중**으로 이어 붙인다 — 판정 입력 상한(24,000자)은 앞에서부터 남기 때문. 판정 질문은 마지막 사용자 메시지에서
+  참고 자료 헤더 앞부분만(`direct_question`).
+- 직답 노드는 항상 답을 1건 만든다 → supervisor 경로의 "워커 0회 + 빈 FINISH → 요청문이 답으로 저장" 사고가 구조적으로 없다.
+- **노드 추적**: `_compile_direct`도 같은 `_step_wrapper(tracker, callback, run_id)`(클로저 `_wrap_step`을 메서드로 추출)로 감싸
+  `ai_run_step`에는 기록된다. 그러나 `run_agent_use_case._collect_node_names`는 `{supervisor, quality_gate, final_answer} + 워커`만
+  모으므로 **스트림 NODE_STARTED 이벤트는 direct_answer에 나가지 않는다**(G3, 이월 — 시장 분석 어댑터는 이벤트를 안 씀).
+  §5(b)의 `function_node_ids`처럼, 새 노드 이름은 `_collect_node_names`에도 넣을지 확인할 것.
+- 알려진 공백(G2): 직답 그래프에는 에이전트 `token_limit` 검사 지점이 없다(호출 1~2회라 영향 작음).
+
+**적용**: "자료를 다 받고 쓰기만 하는" 내부 호출을 새로 만들면 플래그를 새로 만들지 말고 `direct_answer`를 재사용하되,
+호출자 계약 테스트(`tests/contracts/test_direct_answer_callers.py`)의 허용 목록에 추가한다. 컴파일 그래프 노드 구성은
+`tests/application/agent_builder/test_workflow_compiler_direct.py`(T10~T12: True/depth0 → {direct_answer}·tool_factory 0회,
+depth1 → 기존, 미전달 → 기존 노드 집합 동일)가 고정한다.
