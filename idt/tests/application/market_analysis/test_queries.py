@@ -133,3 +133,146 @@ async def test_dashboard_has_sector_distribution():
         {"sector": "전기·전자", "count": 1, "ratio": 0.5},
         {"sector": "미확인", "count": 1, "ratio": 0.5},
     ]
+
+
+# ── macro-sector-brief §4.2 — 회차 상세·대시보드의 시장 브리프 ─────────────────
+
+from datetime import date  # noqa: E402
+from decimal import Decimal  # noqa: E402
+
+from src.domain.market_analysis.judgement_facts import EvidenceStatus  # noqa: E402
+from src.domain.market_analysis.macro_brief import (  # noqa: E402
+    MarketBrief,
+    RiskEvent,
+    SectorStrength,
+    SectorStrengthPolicy,
+)
+
+
+def _row(board, sector, change):
+    return SectorStrength(
+        board=board,
+        sector=sector,
+        code="0000",
+        change_pct=Decimal(change),
+        rel_pct=Decimal(change),
+        rank=None,
+        status=EvidenceStatus.OK,
+    )
+
+
+BRIEF = MarketBrief(
+    id=42,
+    round_id=213,
+    trade_date=date(2026, 12, 1),
+    provisional=True,
+    bars=20,
+    board_change={"kospi": Decimal("2.31"), "kosdaq": None},
+    strengths=tuple(
+        SectorStrengthPolicy.rank(
+            [
+                _row("kospi", "금속", "4"),
+                _row("kospi", "화학", "1"),
+                _row("kospi", "건설", "-1"),
+                _row("kospi", "유통", "-4"),
+                _row("kospi", "제조", "0"),
+            ],
+            "median",
+        )
+    ),
+    risk_events=(
+        RiskEvent("화학 규제", "high", ("화학",), date(2026, 11, 30), "정부"),
+    ),
+    themes=(),
+    summary="요약",
+    llm_status=EvidenceStatus.OK,
+    research_status=EvidenceStatus.OK,
+    dropped={"sector": 0, "severity": 0, "date": 0},
+    basis="median",
+)
+
+
+class FakeBriefs:
+    def __init__(self, brief=BRIEF):
+        self.brief = brief
+
+    async def by_round(self, round_id, request_id):
+        return self.brief if self.brief and self.brief.round_id == round_id else None
+
+    async def latest(self, request_id):
+        return self.brief
+
+    async def save(self, *a, **kw):  # pragma: no cover — 조회 테스트에서는 안 쓴다
+        return 1
+
+
+def _brief_queries(brief=BRIEF):
+    q, store = _queries(
+        setting=dataclasses.replace(
+            MarketAnalysisSetting.defaults(), macro_top_n=1, macro_bottom_n=1
+        )
+    )
+    q._briefs = FakeBriefs(brief)
+    store.round_detail.return_value = {"id": 213, "items": []}
+    return q, store
+
+
+async def test_round_detail_carries_the_full_brief():
+    q, _ = _brief_queries()
+    d = await q.round(213, "r")
+    b = d["brief"]
+    assert (b["id"], b["round_id"], b["basis"], b["provisional"]) == (
+        42,
+        213,
+        "median",
+        True,
+    )
+    # 중앙값(제조 제외 4개) = 0 → 금속 +4 상위, 유통 −4 하위
+    assert [t["sector"] for t in b["top"]["kospi"]] == ["금속"]
+    assert [t["sector"] for t in b["bottom"]["kospi"]] == ["유통"]
+    assert b["top"]["kosdaq"] == [] and b["ranked"] == {"kospi": 4, "kosdaq": 0}
+    assert len(b["strengths"]) == 5
+    assert b["risk_events"][0]["affected_sectors"] == ["화학"]
+    assert b["board_change"] == {"kospi": 2.31, "kosdaq": None}
+
+
+async def test_round_without_brief_has_null():
+    q, _ = _brief_queries(brief=None)
+    assert (await q.round(213, "r"))["brief"] is None
+
+
+async def test_missing_round_stays_none():
+    q, store = _brief_queries()
+    store.round_detail.return_value = None
+    assert await q.round(999, "r") is None
+
+
+async def test_dashboard_has_the_latest_brief_without_the_full_table():
+    q, _ = _brief_queries()
+    b = (await q.dashboard("r"))["brief"]
+    assert b["id"] == 42 and "strengths" not in b
+    assert b["top"]["kospi"][0]["sector"] == "금속"
+
+
+async def test_dashboard_without_brief_store_is_null():
+    q, _ = _queries()
+    assert (await q.dashboard("r"))["brief"] is None
+
+
+class BrokenBriefs(FakeBriefs):
+    async def by_round(self, round_id, request_id):
+        raise RuntimeError("db down")
+
+    async def latest(self, request_id):
+        raise RuntimeError("db down")
+
+
+async def test_m3_brief_lookup_failure_keeps_the_page():
+    q, _ = _brief_queries()
+    q._briefs = BrokenBriefs()
+    from unittest.mock import MagicMock
+
+    q._logger = MagicMock()
+    assert (await q.round(213, "r"))["brief"] is None
+    assert (await q.dashboard("r"))["brief"] is None
+    assert q._logger.warning.called

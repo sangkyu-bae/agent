@@ -138,6 +138,7 @@ async def test_answer_that_repeats_the_request_is_an_empty_section():
     """2026-11-30 회차: 섹션 에이전트가 요청문을 그대로 돌려줘 66/270 섹션이
     '완료'로 저장됐다. 요청 반복은 분석이 아니다 — EMPTY 로 남겨 매수 판단이
     원자료 대신 '데이터 없음'을 받게 한다."""
+
     def echo(query: str) -> str:
         return f"{query}\n\n[참고 자료] ..."
 
@@ -310,3 +311,55 @@ async def test_sector_status_is_part_of_the_evidence_status():
         await p.run(target, SETTING, run_slots=asyncio.Semaphore(4), request_id="r")
         data = reports.created[0]["header"].to_dict()
         assert data["evidence_status"]["sector"] == expected, sector
+
+
+# ── macro-sector-brief §2.1 FR-03 — 회차 브리프가 받은 지수 봉 재사용 (A10) ─────
+
+
+async def test_a10_index_bars_from_the_brief_are_reused():
+    from src.domain.market_analysis.runtime import ToolOutcome, ToolSource
+
+    tools = _with_kis_facts(FakeTools())
+    bars = {"bars": [{"close": str(1000 + i), "provisional": False} for i in range(25)]}
+    cached = {
+        code: ToolOutcome(
+            source=ToolSource.KIS,
+            tool="get_index_history",
+            args={"index": code, "limit": 25},
+            payload=bars,
+        )
+        for code in ("0013", "KOSPI")
+    }
+    p, tools, runner, reports = _pipeline(tools=tools)
+    target = dataclasses.replace(
+        TARGET,
+        sector=SectorInfo("전기·전자", "0013", "kis", "mid", "kospi"),
+        index_bars=cached,
+    )
+    await p.run(target, SETTING, run_slots=asyncio.Semaphore(4), request_id="r")
+
+    assert [c for c in tools.calls if c[1] == "get_index_history"] == []
+    data = reports.created[0]["header"].to_dict()
+    assert data["evidence_status"]["sector_index"] == "OK"
+    assert data["evidence_status"]["board_index"] == "OK"
+    saved = [o for _, outs in reports.evidence for o in outs]
+    assert sum(o.tool == "get_index_history" for o in saved) == 2
+
+
+async def test_a10_missing_codes_are_still_fetched():
+    from src.domain.market_analysis.runtime import ToolOutcome, ToolSource
+
+    tools = _with_kis_facts(FakeTools())
+    p, tools, _, _ = _pipeline(tools=tools)
+    target = dataclasses.replace(
+        TARGET,
+        sector=SectorInfo("전기·전자", "0013", "kis", "mid", "kospi"),
+        index_bars={
+            "KOSPI": ToolOutcome(
+                source=ToolSource.KIS, tool="get_index_history", payload={"bars": []}
+            )
+        },
+    )
+    await p.run(target, SETTING, run_slots=asyncio.Semaphore(4), request_id="r")
+    fetched = [c[2]["index"] for c in tools.calls if c[1] == "get_index_history"]
+    assert fetched == ["0013"]

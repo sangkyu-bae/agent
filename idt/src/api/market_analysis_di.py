@@ -38,6 +38,7 @@ from src.application.market_analysis.commands import (
 from src.application.market_analysis.index_chart import IndexChartService
 from src.application.market_analysis.journal import JournalWriter
 from src.application.market_analysis.judgement import BuyJudgement
+from src.application.market_analysis.macro_brief import MacroBriefService
 from src.application.market_analysis.performance import PerformanceRecorder
 from src.application.market_analysis.pipeline import StockAnalysisPipeline
 from src.application.market_analysis.positions import PositionManager
@@ -46,6 +47,7 @@ from src.application.market_analysis.queries import MarketAnalysisQueries
 from src.application.market_analysis.regime import MarketRegimeService
 from src.application.market_analysis.round_runner import RoundRunner
 from src.application.market_analysis.scheduler import RoundScheduler
+from src.application.market_analysis.sector_strength import SectorStrengthService
 from src.application.market_analysis.sectors import SectorResolver
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.infrastructure.blueprint.llm.structured import StructuredCaller
@@ -71,6 +73,7 @@ from src.infrastructure.market_analysis.adapters.round_tracer import (
 from src.infrastructure.market_analysis.adapters.structured import (
     PlatformStructuredExtractor,
 )
+from src.infrastructure.market_analysis.brief_repository import BriefRepository
 from src.infrastructure.market_analysis.index_daily_repository import (
     IndexDailyRepository,
 )
@@ -208,6 +211,7 @@ def build_runtime(
     positions = PositionRepository(sf, logger)
     decisions = DecisionRepository(sf, logger)
     regimes = RegimeRepository(sf, logger)
+    briefs = BriefRepository(sf, logger)
     principles = PrincipleRepository(sf, logger)
     journal_writer = JournalWriter(
         tools=tools,
@@ -247,6 +251,16 @@ def build_runtime(
         roles=roles,
         tracer=tracer,
         sectors=SectorResolver(tools=tools, logger=logger),
+        # macro-sector-brief §2.1 — 회차 ①-1 시장 브리프
+        brief=MacroBriefService(
+            strength=SectorStrengthService(tools=tools, logger=logger),
+            tools=tools,
+            runner=runner,
+            roles=roles,
+            briefs=briefs,
+            extractor=extractor,
+            logger=logger,
+        ),
     )
     setting_writer = SessionSettingWriter(sf, logger)
     checker = PlatformReferenceChecker(
@@ -290,6 +304,7 @@ def build_runtime(
             now_utc=_utcnow,
             tools=tools,
             logger=logger,
+            briefs=briefs,
         ),
         settings=settings_reader,
         roles=roles,

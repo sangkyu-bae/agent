@@ -405,3 +405,37 @@ def test_reset_prompt_errors():
     res = client.post(f"{BASE}/role-agents/buy_judge/reset-prompt")
     assert res.status_code == 422
     assert res.json()["detail"]["code"] == "MA_ROLE_AGENT_INVALID"
+
+
+# ── macro-sector-brief §4.2 ───────────────────────────────────────────────
+
+
+def test_settings_carry_the_macro_brief_fields():
+    client, api = _client()
+    body = client.get(f"{BASE}/settings").json()
+    assert (body["macro_mode"], body["macro_bars"]) == ("shadow", 20)
+    assert (body["macro_top_n"], body["macro_bottom_n"]) == (3, 3)
+    assert body["macro_basis"] == "median"
+    sent = {
+        **SETTINGS_BODY,
+        "macro_mode": "live",
+        "macro_bars": 10,
+        "macro_top_n": 2,
+        "macro_bottom_n": 0,
+        "macro_basis": "market",
+    }
+    client.put(f"{BASE}/settings", json=sent)
+    passed = api.update_settings.execute.call_args.args[0]
+    assert (passed.macro_mode, passed.macro_bars, passed.macro_basis) == (
+        "live",
+        10,
+        "market",
+    )
+    assert (passed.macro_top_n, passed.macro_bottom_n) == (2, 0)
+
+
+def test_an_old_settings_body_keeps_the_macro_defaults():
+    client, api = _client()
+    client.put(f"{BASE}/settings", json=SETTINGS_BODY)
+    passed = api.update_settings.execute.call_args.args[0]
+    assert (passed.macro_mode, passed.macro_basis) == ("shadow", "median")

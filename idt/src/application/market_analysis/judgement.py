@@ -41,12 +41,18 @@ from src.domain.market_analysis.account import (
     DecisionDraft,
     EntryGatePolicy,
     Position,
+    effective_score,
 )
 from src.domain.market_analysis.judgement_facts import (
     JudgementFacts,
     JudgementParams,
     momentum_signals,
     trend_gate,
+)
+from src.domain.market_analysis.macro_brief import (
+    BriefMode,
+    MacroAdjustment,
+    MacroAdjustmentPolicy,
 )
 from src.domain.market_analysis.report import AnalysisTarget
 from src.domain.market_analysis.runtime import ToolSource
@@ -284,6 +290,8 @@ class BuyJudgement:
     ) -> None:
         verdict = checked.verdict
         sector = target.sector
+        # macro-sector-brief §3.3 — 보정은 off 가 아니면 늘 계산해 기록한다
+        macro = _macro_adjustment(target, checked, setting)
         draft = _replace(
             base,
             score=verdict.score,
@@ -309,7 +317,12 @@ class BuyJudgement:
                 _, sector_record = sector_check(sector, held, setting)
                 # Check M-3: 시세가 없어도 재검증 기록(F1~F4·신호 수·점수 상한)은 남긴다
                 draft = _replace(
-                    draft, gate={**checked.evidence, "sector": sector_record}
+                    draft,
+                    gate={
+                        **checked.evidence,
+                        "sector": sector_record,
+                        **_macro_gate(macro, setting, verdict.score, regime),
+                    },
                 )
                 await self._record(
                     draft,
@@ -319,8 +332,7 @@ class BuyJudgement:
                 return
             held = await self._positions.open_positions(request_id)
             sector_reasons, sector_record = sector_check(sector, held, setting)
-            gate = EntryGatePolicy.check(
-                verdict,
+            gate_args: dict[str, Any] = dict(
                 price=price,
                 regime=regime,
                 setting=setting,
@@ -331,9 +343,26 @@ class BuyJudgement:
                 trend_gate_hit=checked.trend_gate_hit,
                 sector_reasons=sector_reasons,
             )
+            # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
+            live = macro.value if macro and setting.macro_mode == BriefMode.LIVE else 0
+            gate = EntryGatePolicy.check(verdict, **gate_args, score_adjustment=live)
+            would = (
+                EntryGatePolicy.check(
+                    verdict, **gate_args, score_adjustment=macro.value
+                ).passed
+                if macro
+                else None
+            )
             draft = _replace(
                 draft,
-                gate={**gate.to_dict(), **checked.evidence, "sector": sector_record},
+                gate={
+                    **gate.to_dict(),
+                    **checked.evidence,
+                    "sector": sector_record,
+                    **_macro_gate(
+                        macro, setting, verdict.score, regime, would, gate.passed
+                    ),
+                },
                 price_at_decision=price,
             )
             if not gate.passed:
@@ -418,6 +447,45 @@ class BuyJudgement:
         await self._decisions.add(
             _replace(draft, decision="skip", skip_reason=skip_reason[:1000]), request_id
         )
+
+
+def _macro_adjustment(
+    target: AnalysisTarget, checked: _Reconciled, setting: MarketAnalysisSetting
+) -> MacroAdjustment | None:
+    """시장 브리프 보정 (macro-sector-brief §3.2). 모드 off 면 None(기록 안 함)."""
+    if setting.macro_mode == BriefMode.OFF:
+        return None
+    return MacroAdjustmentPolicy.decide(
+        target.sector,
+        target.brief,
+        top_n=setting.macro_top_n,
+        bottom_n=setting.macro_bottom_n,
+        trend_gate_hit=checked.trend_gate_hit,
+    )
+
+
+def _macro_gate(
+    macro: MacroAdjustment | None,
+    setting: MarketAnalysisSetting,
+    score: int,
+    regime: Regime,
+    would_pass: bool | None = None,
+    actual_pass: bool | None = None,
+) -> dict[str, Any]:
+    """ma_decision.gate 의 macro 키 (design §3.5). 시세가 없으면 통과 여부는 None."""
+    if macro is None:
+        return {}
+    return {
+        "macro": {
+            "mode": setting.macro_mode,
+            **macro.to_dict(),
+            "score": score,
+            "effective_score": effective_score(score, macro.value),
+            "min_score": setting.min_score_by_regime.get(regime.value, 10),
+            "would_pass": would_pass,
+            "actual_pass": actual_pass,
+        }
+    }
 
 
 def _fundamentals_block(text: str | None) -> str:

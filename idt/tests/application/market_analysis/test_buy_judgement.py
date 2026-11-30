@@ -443,3 +443,147 @@ async def test_quote_failure_still_records_the_reconciled_evidence():
     assert d.gate["momentum"]["code"] == 2
     assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
     assert d.gate["sector"]["name"] == "전기·전자"
+
+
+# ── macro-sector-brief §3.3·§3.5 — 시장 브리프 보정 (A8·A9, SC-3·SC-8) ─────────
+
+from src.domain.market_analysis.macro_brief import (  # noqa: E402
+    MarketBrief,
+    SectorStrength,
+    SectorStrengthPolicy,
+)
+from src.domain.market_analysis.sector import SectorInfo  # noqa: E402
+
+
+def _strength(sector: str, rel: str) -> SectorStrength:
+    return SectorStrength(
+        board="kospi",
+        sector=sector,
+        code="0000",
+        change_pct=Decimal(rel),
+        rel_pct=Decimal(rel),
+        rank=None,
+        status=EvidenceStatus.OK,
+    )
+
+
+BRIEF = MarketBrief(
+    id=7,
+    round_id=1,
+    trade_date=date(2026, 11, 26),
+    provisional=False,
+    bars=20,
+    board_change={"kospi": Decimal("0")},
+    strengths=tuple(
+        SectorStrengthPolicy.rank(
+            [
+                _strength("금속", "4"),
+                _strength("화학", "1"),
+                _strength("건설", "-1"),
+                _strength("유통", "-4"),
+            ]
+        )
+    ),
+    risk_events=(),
+    themes=(),
+    summary=None,
+    llm_status=EvidenceStatus.OK,
+    research_status=EvidenceStatus.OK,
+    dropped={},
+)
+
+
+def _score_answer(score: int) -> str:
+    return ENTER.replace('"score": 8', f'"score": {score}')
+
+
+def _macro_target(sector: str | None, brief=BRIEF, regime="bear"):
+    info = (
+        SectorInfo(name=sector, code="0000", source="kis", level="mid", board="kospi")
+        if sector
+        else None
+    )
+    return dataclasses.replace(_target(regime=regime), sector=info, brief=brief)
+
+
+def _mode(mode: str, **kw):
+    return dataclasses.replace(
+        SETTING, macro_mode=mode, macro_top_n=1, macro_bottom_n=1, **kw
+    )
+
+
+async def test_a8_shadow_records_but_does_not_change_the_decision():
+    """SC-3: shadow 는 기록만 — 감점이어도 진입 결정은 그대로."""
+    judge, _, positions, decisions, _ = _judge(answer=_score_answer(7))
+    await judge(_macro_target("유통"), _result(), _mode("shadow"), "r")
+    d = decisions.rows[0]
+    assert d.decision == "enter" and len(positions.rows) == 1
+    assert d.gate["macro"] == {
+        "mode": "shadow",
+        "value": -1,
+        "codes": ["BOTTOM_STRENGTH"],
+        "brief_id": 7,
+        "score": 7,
+        "effective_score": 6,
+        "min_score": 7,
+        "would_pass": False,
+        "actual_pass": True,
+    }
+
+
+async def test_a8_shadow_gate_matches_the_no_brief_gate():
+    """SC-3: shadow 의 게이트 결과(사유 포함)는 브리프가 없을 때와 같다."""
+    plain, _, _, plain_rows, _ = _judge(answer=_score_answer(6))
+    await plain(_target(regime="bear"), _result(), SETTING, "r")
+    shadow, _, _, shadow_rows, _ = _judge(answer=_score_answer(6))
+    await shadow(_macro_target("금속"), _result(), _mode("shadow"), "r")
+    a, b = plain_rows.rows[0], shadow_rows.rows[0]
+    assert (a.decision, a.skip_reason) == (b.decision, b.skip_reason)
+    skip = {"macro", "sector"}
+    assert {k: v for k, v in b.gate.items() if k not in skip} == {
+        k: v for k, v in a.gate.items() if k not in skip
+    }
+    assert b.gate["macro"]["would_pass"] is True  # +1 이면 통과했을 것
+
+
+async def test_a8_live_minus_one_blocks_entry():
+    judge, _, positions, decisions, _ = _judge(answer=_score_answer(7))
+    await judge(_macro_target("유통"), _result(), _mode("live"), "r")
+    d = decisions.rows[0]
+    assert d.decision == "skip" and positions.rows == {}
+    assert "SCORE_BELOW_MIN(6<7, bear)" in d.skip_reason
+    assert d.gate["macro"]["actual_pass"] is False
+
+
+async def test_a8_live_plus_one_lifts_entry():
+    judge, _, positions, decisions, _ = _judge(answer=_score_answer(6))
+    await judge(_macro_target("금속"), _result(), _mode("live"), "r")
+    d = decisions.rows[0]
+    assert d.decision == "enter" and len(positions.rows) == 1
+    assert d.gate["macro"]["value"] == 1 and d.gate["macro"]["actual_pass"] is True
+
+
+async def test_off_mode_leaves_no_macro_record():
+    judge, _, _, decisions, _ = _judge(answer=_score_answer(7))
+    await judge(_macro_target("유통"), _result(), _mode("off"), "r")
+    assert "macro" not in decisions.rows[0].gate
+
+
+async def test_missing_brief_records_no_brief():
+    judge, _, _, decisions, _ = _judge(answer=_score_answer(7))
+    await judge(_macro_target("유통", brief=None), _result(), _mode("shadow"), "r")
+    macro = decisions.rows[0].gate["macro"]
+    assert (macro["value"], macro["codes"], macro["brief_id"]) == (
+        0,
+        ["NO_BRIEF"],
+        None,
+    )
+
+
+async def test_a9_quote_failure_still_records_the_adjustment():
+    judge, _, _, decisions, tools = _judge(answer=_score_answer(7))
+    tools.fail = {"get_quote"}
+    await judge(_macro_target("유통"), _result(), _mode("shadow"), "r")
+    macro = decisions.rows[0].gate["macro"]
+    assert macro["value"] == -1
+    assert macro["would_pass"] is None and macro["actual_pass"] is None

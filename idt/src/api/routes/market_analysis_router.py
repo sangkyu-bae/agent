@@ -178,6 +178,12 @@ class SettingsBody(BaseModel):
     trail_pct_other: Decimal = _DEFAULTS.trail_pct_other
     trend_exit_down_days: int = _DEFAULTS.trend_exit_down_days
     late_exit_time: str = _DEFAULTS.late_exit_time
+    # macro-sector-brief §4.2 — 빠지면 기본값 (이전 화면과 호환)
+    macro_mode: str = _DEFAULTS.macro_mode
+    macro_bars: int = _DEFAULTS.macro_bars
+    macro_top_n: int = _DEFAULTS.macro_top_n
+    macro_bottom_n: int = _DEFAULTS.macro_bottom_n
+    macro_basis: str = _DEFAULTS.macro_basis
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -214,6 +220,11 @@ class SettingsBody(BaseModel):
             trail_pct_other=self.trail_pct_other,
             trend_exit_down_days=self.trend_exit_down_days,
             late_exit_time=self.late_exit_time,
+            macro_mode=self.macro_mode,
+            macro_bars=self.macro_bars,
+            macro_top_n=self.macro_top_n,
+            macro_bottom_n=self.macro_bottom_n,
+            macro_basis=self.macro_basis,
         )
 
 
@@ -252,6 +263,11 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "trail_pct_other": float(s.trail_pct_other),
         "trend_exit_down_days": s.trend_exit_down_days,
         "late_exit_time": s.late_exit_time,
+        "macro_mode": s.macro_mode,
+        "macro_bars": s.macro_bars,
+        "macro_top_n": s.macro_top_n,
+        "macro_bottom_n": s.macro_bottom_n,
+        "macro_basis": s.macro_basis,
     }
 
 

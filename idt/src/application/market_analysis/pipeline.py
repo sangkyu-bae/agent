@@ -22,6 +22,7 @@ from src.application.market_analysis.criteria_block import render_facts
 from src.application.market_analysis.evidence import (
     plan_prefetch,
     render_evidence,
+    reuse_index_bars,
     run_prefetch,
 )
 from src.application.market_analysis.facts import (
@@ -172,6 +173,7 @@ class StockAnalysisPipeline:
             today=today or target.trade_date,
             sector=target.sector,
         )
+        calls, reused = reuse_index_bars(calls, target.index_bars)
         outcomes = await run_prefetch(
             self._tools,
             calls,
@@ -179,6 +181,7 @@ class StockAnalysisPipeline:
             run_as_user_id=run_as,
             request_id=request_id,
         )
+        outcomes = {**reused, **outcomes}
         quote = outcomes.get(EvidenceKey.QUOTE)
         # ma-judgement-criteria §2.2: 판단 사실은 서버가 계산해 머리 사실에 싣는다
         facts = compute_facts(outcomes, provisional=target.provisional)
