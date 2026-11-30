@@ -69,6 +69,49 @@ SECTOR_INDEX_CODES: dict[str, dict[str, str]] = {
 }  # fmt: skip
 
 
+# Design Ref: sector-broad-overlap §0, §3.1 — 하위 업종 → 넓은 업종명.
+# KIS 종목 마스터 지수업종 (대분류, 중분류) 쌍, 2026-11-30 실제 파일
+# (kospi_code.mst · kosdaq_code.mst) 확인. 중분류가 없는 종목은 KIS 가 대분류
+# 이름을 준다 — 그 이름은 하위 업종 전부와 겹친다.
+# '금융'(하위 증권·보험)은 넣지 않는다: '금융' 대분류만 있는 종목은 대부분 사업
+# 지주사(LG·SK·CJ 등)와 스팩·창투사라 증권·보험과 묶으면 엉뚱한 진입을 막는다
+# (sector-broad-overlap analysis I-1). 다른 대분류는 중분류가 없다.
+SECTOR_PARENT: dict[str, str] = dict.fromkeys(
+    (
+        "음식료·담배", "섬유·의류", "종이·목재", "화학", "제약", "비금속", "금속",
+        "기계·장비", "전기·전자", "의료·정밀기기", "운송장비·부품", "기타제조",
+        "출판·매체복제",
+    ),
+    "제조",
+)  # fmt: skip
+
+
+def sectors_overlap(a: str, b: str) -> bool:
+    """같은 업종이거나, 한쪽이 다른 쪽의 넓은 업종명이면 겹친다.
+
+    하위 업종끼리·서로 다른 넓은 업종끼리는 겹치지 않는다. 표에 없는 이름
+    (이전 버전 자유 문장 섹터 등)은 정확히 같을 때만 겹친다.
+    """
+    return a == b or SECTOR_PARENT.get(a) == b or SECTOR_PARENT.get(b) == a
+
+
+def overlapping_holdings(
+    name: str | None, held: Sequence[str | None]
+) -> dict[str, int]:
+    """후보 업종(name)과 겹치는 보유 업종명 → 종목 수. 보유 순서를 따른다.
+
+    name 이 None 이면 빈 dict — 섹터를 모르면 한도를 적용하지 않는다.
+    섹터가 None 인 보유 포지션은 세지 않는다.
+    """
+    counts: dict[str, int] = {}
+    if name is None:
+        return counts
+    for held_name in held:
+        if held_name is not None and sectors_overlap(name, held_name):
+            counts[held_name] = counts.get(held_name, 0) + 1
+    return counts
+
+
 def sector_index_code(board: str | None, name: str | None) -> str | None:
     if board is None or name is None:
         return None
@@ -139,11 +182,13 @@ class SectorConcentrationPolicy:
     ) -> tuple[str, ...]:
         """보유 포지션 섹터명(held)에 새 종목을 더했을 때의 한도 사유.
 
+        같은 섹터 수는 겹치는 보유 수다(`overlapping_holdings`).
         섹터를 모르면 막지 않는다 — 호출부가 SECTOR_UNKNOWN 을 정보로 남긴다.
         """
         if sector.name is None:
             return ()
-        same = sum(1 for name in held if name == sector.name)
+        # Plan SC-1·SC-2: 넓은 업종명은 하위 업종과 겹친 것으로 센다 (양방향)
+        same = sum(overlapping_holdings(sector.name, held).values())
         reasons: list[str] = []
         if same >= setting.max_same_sector:
             reasons.append(

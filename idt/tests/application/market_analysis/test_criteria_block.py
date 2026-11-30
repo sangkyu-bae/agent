@@ -132,6 +132,27 @@ def test_unknown_sector_is_stated():
     assert "섹터: 미확인 — 섹터 한도를 적용하지 않음" in text
 
 
+def test_broad_sector_holdings_list_the_overlapping_names():
+    """sector-broad-overlap §4.2 A-1 — 넓은 업종명은 하위 업종 보유와 함께 센다."""
+    mfg = SectorInfo("제조", "0027", "kis", "large", "kospi")
+    text = render_criteria(
+        SETTING,
+        Regime.BULL,
+        _facts(),
+        mfg,
+        held=["전기·전자", "유통", "화학"],
+        params=JudgementParams(),
+    )
+    assert "섹터 보유: 제조 2/3종목 (상·하위 업종 포함: 전기·전자 1, 화학 1)" in text
+
+
+def test_exact_holdings_keep_the_short_line():
+    """A-2 — 같은 이름만 겹치면 괄호를 붙이지 않는다."""
+    text = _block(held=["전기·전자", "전기·전자", "화학"])
+    assert "섹터 보유: 전기·전자 2/3종목\n" in text + "\n"
+    assert "상·하위 업종 포함" not in text
+
+
 def test_no_facts_at_all():
     text = render_criteria(
         SETTING, Regime.BULL, None, None, held=[], params=JudgementParams()

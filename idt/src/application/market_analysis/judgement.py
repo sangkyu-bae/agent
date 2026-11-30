@@ -56,7 +56,11 @@ from src.domain.market_analysis.macro_brief import (
 )
 from src.domain.market_analysis.report import AnalysisTarget
 from src.domain.market_analysis.runtime import ToolSource
-from src.domain.market_analysis.sector import SectorConcentrationPolicy, SectorInfo
+from src.domain.market_analysis.sector import (
+    SectorConcentrationPolicy,
+    SectorInfo,
+    overlapping_holdings,
+)
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import AgentRole, Regime
 
@@ -161,9 +165,12 @@ def sector_check(
     known = sector if sector is not None else SectorInfo.unknown()
     names = [p.sector for p in held]
     reasons = SectorConcentrationPolicy.check(known, names, setting)
+    # Design Ref: sector-broad-overlap §4.1 — 정책과 같은 겹침 계산으로 기록한다
+    overlap = overlapping_holdings(known.name, names)
     record = {
         "name": known.name,
-        "held_same": sum(1 for n in names if known.name and n == known.name),
+        "held_same": sum(overlap.values()),
+        "overlap": overlap,
         "reasons": list(reasons) if known.name else ["SECTOR_UNKNOWN"],
     }
     return reasons, record
