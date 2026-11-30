@@ -46,6 +46,17 @@ async def test_recovers_once_then_ticks_repeatedly():
     assert not t.running
 
 
+async def test_recovers_again_every_n_ticks():
+    """회수는 '오래된 running 만' 이라 기동 1회로 끝나지 않는다 — 서버가 죽어 남은
+    회차가 시간이 지나 오래된 것이 되면 주기 회수가 정리한다."""
+    s = FakeScheduler()
+    t = MarketAnalysisTicker(s, interval_sec=0.01, logger=MagicMock(), recover_every=2)
+    t.start()
+    await _spin(t, lambda: s.ticks >= 5)
+    await t.stop()
+    assert s.recovered >= 3  # 기동 1회 + 2틱마다
+
+
 async def test_tick_exception_does_not_stop_the_loop():
     s = FakeScheduler(fail_first=True)
     logger = MagicMock()

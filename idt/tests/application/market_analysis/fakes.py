@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -183,6 +184,7 @@ class FakeRounds:
         self.analyzed: set[str] = set()
         self.attempts: int = 0
         self.abandoned = 0
+        self.abandon_calls = 0
 
     async def try_claim(self, *, trade_date, slot, kind, trigger, request_id):
         key = (trade_date, slot, trigger)
@@ -248,11 +250,20 @@ class FakeRounds:
     async def analysis_attempts(self, *, trade_date, request_id):
         return self.attempts
 
-    async def abandon_running(self, request_id):
+    async def running_activity(self, request_id):
+        # last_activity 가 없으면 아주 오래된 회차로 본다
+        return [
+            (rid, r.get("last_activity", datetime(2000, 1, 1)))
+            for rid, r in self.rounds.items()
+            if r["status"] == "running"
+        ]
+
+    async def abandon_rounds(self, round_ids, request_id):
+        self.abandon_calls += 1
         n = 0
-        for r in self.rounds.values():
-            if r["status"] == "running":
-                r["status"] = "abandoned"
+        for rid in round_ids:
+            if self.rounds[rid]["status"] == "running":
+                self.rounds[rid]["status"] = "abandoned"
                 n += 1
         self.abandoned += n
         return n

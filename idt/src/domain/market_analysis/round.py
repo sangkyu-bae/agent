@@ -8,7 +8,7 @@ Design Ref: stock-analysis-agents §2.2,
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
@@ -38,6 +38,26 @@ class DueSlot:
 def _parse(slot: str) -> time:
     hour, minute = slot.split(":")
     return time(int(hour), int(minute))
+
+
+def _naive_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is None else value.astimezone(UTC).replace(tzinfo=None)
+
+
+class RoundRecoveryPolicy:
+    """running 회차 회수 판정 — 마지막 활동이 STALE_AFTER 넘게 끊긴 것만.
+
+    2026-11-30: 기동 시 '모든 running 회차' 를 회수하자 같은 DB 를 쓰는 다른 프로세스의
+    기동이 진행 중 회차를 abandoned 로 덮어 BUSY 가드가 풀렸다. 활동(시작·리포트·
+    섹션 저장)은 종목 하나 분석 중에도 몇 분마다 생기므로, 30분 무활동이면 실행자가
+    사라진 회차로 본다. 회차 길이(최대 200종목)와 무관하게 성립한다.
+    """
+
+    STALE_AFTER = timedelta(minutes=30)
+
+    @classmethod
+    def is_stale(cls, last_activity: datetime, now: datetime) -> bool:
+        return _naive_utc(now) - _naive_utc(last_activity) >= cls.STALE_AFTER
 
 
 class RoundSchedulePolicy:
