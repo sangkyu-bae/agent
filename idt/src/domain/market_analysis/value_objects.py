@@ -22,6 +22,8 @@ class AgentRole(StrEnum):
     BUY_JUDGE = "buy_judge"
     SELL_JUDGE = "sell_judge"
     JOURNAL = "journal"
+    MARKET_BRIEF = "market_brief"
+    """회차별 시장 브리프 (macro-sector-brief §11.1). 필수 역할 아님."""
 
     @classmethod
     def section_roles(cls) -> tuple[AgentRole, ...]:

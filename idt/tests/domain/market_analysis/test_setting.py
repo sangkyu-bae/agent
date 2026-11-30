@@ -80,3 +80,19 @@ def test_judgement_criteria_defaults():
     assert (s.trail_pct_bull, s.trail_pct_other) == (Decimal("8.00"), Decimal("5.00"))
     assert s.trend_exit_down_days == 3
     assert s.late_exit_time == "14:00"
+
+
+def test_macro_brief_defaults():
+    """macro-sector-brief design §3.4 — 기본 shadow, 20봉, 시장별 상위·하위 3."""
+    s = MarketAnalysisSetting.defaults()
+    assert (s.macro_mode, s.macro_bars, s.macro_top_n, s.macro_bottom_n) == (
+        "shadow",
+        20,
+        3,
+        3,
+    )
+
+
+def test_macro_basis_defaults_to_median():
+    """design §12 O1 — 시장 지수가 한 업종에 끌리는 날을 피해 기본은 중앙값."""
+    assert MarketAnalysisSetting.defaults().macro_basis == "median"

@@ -20,6 +20,7 @@ import {
 } from '@/utils/marketIndexChart';
 import EquityChart from './EquityChart';
 import IndexYtdChart from './IndexYtdChart';
+import MarketBriefCard from './MarketBriefCard';
 import { Card, Empty, ErrorBox, Loading } from './parts';
 
 interface DashboardTabProps {
@@ -151,6 +152,9 @@ const DashboardDetails = ({
   const sectors = d.sector_distribution ?? [];
   return (
     <>
+      {/* macro-sector-brief §5 — 최신 회차 시장 브리프 */}
+      <MarketBriefCard brief={d.brief} emptyText="아직 시장 브리프가 없습니다." />
+
       {/* ma-judgement-criteria §6.1 — 보유 포지션 섹터 분포 (표준 업종명 밖은 '미확인') */}
       <Card title="섹터별 보유 분포">
         {sectors.length > 0 ? (

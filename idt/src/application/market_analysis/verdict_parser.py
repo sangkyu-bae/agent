@@ -205,3 +205,44 @@ async def parse_sell(
 ) -> tuple[SellVerdict | None, str]:
     model, mode = await parse_model(answer, SellVerdictModel, extractor, request_id)
     return (model.to_verdict() if model is not None else None), mode
+
+
+# ── 시장 브리프 (macro-sector-brief §11.1) ─────────────────────────────────
+
+
+class BriefEventModel(BaseModel):
+    """모양만 본다. 값(허용 업종·심각도·날짜)은 도메인 BriefFilterPolicy 가 거른다."""
+
+    title: str = ""
+    severity: str = ""
+    affected_sectors: list[str] = Field(default_factory=list)
+    source_date: str | None = None
+    source: str | None = None
+
+
+class BriefThemeModel(BaseModel):
+    name: str = ""
+    sectors: list[str] = Field(default_factory=list)
+    source_date: str | None = None
+
+
+BRIEF_SUMMARY_MAX = 2000
+
+
+class BriefModel(BaseModel):
+    summary: str | None = None
+    risk_events: list[BriefEventModel] = Field(default_factory=list)
+    themes: list[BriefThemeModel] = Field(default_factory=list)
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _clip_summary(cls, v: Any) -> str | None:
+        """Check M-6: 길면 자른다 — 거부하면 이벤트·테마까지 버려진다."""
+        return None if v is None else str(v)[:BRIEF_SUMMARY_MAX]
+
+
+async def parse_brief(
+    answer: str, extractor: StructuredExtractor | None, *, request_id: str
+) -> BriefModel | None:
+    model, _mode = await parse_model(answer, BriefModel, extractor, request_id)
+    return model

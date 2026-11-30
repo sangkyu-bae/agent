@@ -6,7 +6,12 @@ import {
   FUNDAMENTAL_RESULT_LABELS,
   type MarketDecision,
 } from '@/types/marketAnalysis';
-import { decisionChecks, decisionServerFacts, hasDecisionEvidence } from '@/utils/marketAnalysis';
+import {
+  decisionChecks,
+  decisionMacroNote,
+  decisionServerFacts,
+  hasDecisionEvidence,
+} from '@/utils/marketAnalysis';
 
 interface DecisionEvidenceProps {
   decision: Pick<MarketDecision, 'id' | 'rationale' | 'gate'>;
@@ -20,6 +25,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
   if (!hasDecisionEvidence(decision, showRationale)) return null;
   const checks = decisionChecks(decision.gate);
   const facts = decisionServerFacts(decision.gate);
+  const macro = decisionMacroNote(decision.gate);
   return (
     <div data-testid={`decision-evidence-${decision.id}`} className="mt-2 space-y-2 text-sm">
       {showRationale && decision.rationale?.trim() && (
@@ -44,6 +50,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
         </div>
       )}
       {facts.length > 0 && <p className="text-xs text-fg-muted">{facts.join(' · ')}</p>}
+      {macro && <p className="text-xs text-fg-muted">{macro}</p>}
     </div>
   );
 };

@@ -343,3 +343,63 @@ def test_trend_weakening_false_cases():
 def test_trend_weakening_without_enough_bars_since_entry_is_unknown():
     assert _trend([10000, 9900], [0, 1500]) is None
     assert _trend([10000, 9900, 9800, 9700], [0, 1500, 1500, 1500], ma20=None) is None
+
+
+# ── macro-sector-brief §3.3 — 점수 보정 (D9·D10) ─────────────────────────────
+
+
+def test_d9_zero_adjustment_keeps_the_old_result():
+    verdict = _buy(score=6, target_price=D("12000"))
+    old = _gate(verdict, regime=Regime.BEAR)
+    new = EntryGatePolicy.check(
+        verdict,
+        price=D("10000"),
+        regime=Regime.BEAR,
+        setting=SETTING,
+        open_positions=0,
+        already_held=False,
+        provisional=False,
+        score_adjustment=0,
+    )
+    assert new == old
+    assert "SCORE_BELOW_MIN(6<7, bear)" in new.reasons
+
+
+def _adjusted(score, adjustment, regime=Regime.BEAR):
+    return EntryGatePolicy.check(
+        _buy(score=score, target_price=D("12000")),
+        price=D("10000"),
+        regime=regime,
+        setting=SETTING,
+        open_positions=0,
+        already_held=False,
+        provisional=False,
+        score_adjustment=adjustment,
+    )
+
+
+def test_d10_plus_one_lifts_score_over_minimum():
+    assert _adjusted(6, 1).passed
+
+
+def test_d10_minus_one_drops_score_below_minimum():
+    r = _adjusted(7, -1)
+    assert not r.passed and "SCORE_BELOW_MIN(6<7, bear)" in r.reasons
+
+
+def test_d10_effective_score_is_clamped():
+    strict = dataclasses.replace(
+        SETTING, min_score_by_regime={**SETTING.min_score_by_regime, "bear": 10}
+    )
+    r = EntryGatePolicy.check(
+        _buy(score=10, target_price=D("12000")),
+        price=D("10000"),
+        regime=Regime.BEAR,
+        setting=strict,
+        open_positions=0,
+        already_held=False,
+        provisional=False,
+        score_adjustment=1,
+    )
+    assert r.passed
+    assert "SCORE_BELOW_MIN(1<7, bear)" in _adjusted(1, -1).reasons

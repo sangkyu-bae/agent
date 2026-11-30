@@ -157,6 +157,32 @@ def plan_prefetch(
     return calls
 
 
+_INDEX_KEYS = frozenset({EvidenceKey.SECTOR_INDEX, EvidenceKey.BOARD_INDEX})
+
+
+def reuse_index_bars(
+    calls: list[PrefetchCall], index_bars: dict[str, ToolOutcome]
+) -> tuple[list[PrefetchCall], dict[EvidenceKey, ToolOutcome]]:
+    """회차 브리프가 이미 받은 업종·시장 지수 봉은 다시 부르지 않는다.
+
+    macro-sector-brief §2.1 FR-03. 조회가 실패했던 지수는 다시 부른다.
+    (남은 호출, 재사용한 결과)를 돌려준다.
+    """
+    remaining: list[PrefetchCall] = []
+    reused: dict[EvidenceKey, ToolOutcome] = {}
+    for call in calls:
+        cached = (
+            index_bars.get(str(call.args.get("index")))
+            if call.key in _INDEX_KEYS
+            else None
+        )
+        if cached is not None and not cached.is_error:
+            reused[call.key] = cached
+        else:
+            remaining.append(call)
+    return remaining, reused
+
+
 def _server_id(setting: MarketAnalysisSetting, source: ToolSource) -> str:
     return {
         ToolSource.KIS: setting.kis_server_id,

@@ -6,6 +6,10 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useMcpServers } from '@/hooks/useMcpServers';
 import { useMarketSettings, useSaveSettings, useSetEnabled } from '@/hooks/useMarketAnalysis';
 import {
+  MACRO_BASES,
+  MACRO_BASIS_LABELS,
+  MACRO_MODES,
+  MACRO_MODE_LABELS,
   RANKING_KIND_LABELS,
   RANKING_KINDS,
   REGIME_LABELS,
@@ -283,6 +287,52 @@ const SettingsForm = ({
               onChange={(e) => set('late_exit_time', e.target.value)}
               className={inputClass}
             />
+          </Field>
+        </div>
+      </Card>
+
+      {/* macro-sector-brief §5.4 — 시장 브리프 보정 */}
+      <Card title="시장 브리프 보정">
+        <p className="mb-3 text-xs text-fg-subtle">
+          회차마다 업종 강도를 계산해 매수 점수를 ±1 보정합니다. 기록만이면 진입에는 쓰지 않고 판단 근거에 남깁니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.macro_mode}>
+            <select
+              aria-label="시장 브리프 모드"
+              value={form.macro_mode}
+              onChange={(e) => set('macro_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="강도 기준" error={errors.macro_basis}>
+            <select
+              aria-label="강도 기준"
+              value={form.macro_basis}
+              onChange={(e) => set('macro_basis', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_BASES.map((b) => (
+                <option key={b} value={b}>
+                  {MACRO_BASIS_LABELS[b]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="강도 계산 봉 수 (5~60)" error={errors.macro_bars}>
+            <input aria-label="강도 계산 봉 수" {...num('macro_bars')} />
+          </Field>
+          <Field label="상위 업종 수 · 시장별 (+1)" error={errors.macro_top_n}>
+            <input aria-label="강도 상위 업종 수" {...num('macro_top_n')} />
+          </Field>
+          <Field label="하위 업종 수 · 시장별 (−1)" error={errors.macro_bottom_n}>
+            <input aria-label="강도 하위 업종 수" {...num('macro_bottom_n')} />
           </Field>
         </div>
       </Card>

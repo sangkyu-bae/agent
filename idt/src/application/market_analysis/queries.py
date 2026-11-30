@@ -15,10 +15,17 @@ from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from src.application.market_analysis.ports import MarketTools, QueryStore, SettingReader
+from src.application.market_analysis.macro_brief import brief_view
+from src.application.market_analysis.ports import (
+    BriefStore,
+    MarketTools,
+    QueryStore,
+    SettingReader,
+)
 from src.application.market_analysis.quotes import fetch_quotes
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import PerformancePolicy
+from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.round import RoundSchedulePolicy
 from src.domain.market_analysis.sector import sector_distribution
 
@@ -48,8 +55,10 @@ class MarketAnalysisQueries:
         now_utc: Callable[[], datetime],
         tools: MarketTools | None = None,
         logger: LoggerInterface | None = None,
+        briefs: BriefStore | None = None,
     ) -> None:
         self._store = store
+        self._briefs = briefs
         self._settings = settings
         self._now_utc = now_utc
         self._tools = tools
@@ -94,6 +103,10 @@ class MarketAnalysisQueries:
             "equity": await self._store.equity_series(EQUITY_POINTS, request_id),
             "regime": await self._store.latest_regime(request_id),
             "last_round": await self._store.last_round(request_id),
+            # macro-sector-brief §4.2 — 최신 시장 브리프 (강도표 전체는 회차 상세에)
+            "brief": brief_view(
+                await self._brief(None, request_id), setting, compact=True
+            ),
         }
 
     async def insights(self, request_id: str) -> dict[str, Any]:
@@ -216,5 +229,31 @@ class MarketAnalysisQueries:
         )
         return {"items": items, "total": total, "page": page, "size": size}
 
+    async def _brief(self, round_id: int | None, request_id: str) -> MarketBrief | None:
+        """회차(round_id) 또는 최신 브리프.
+
+        Check M-3: 조회 실패는 화면 전체를 막지 않는다(브리프 칸만 비운다).
+        """
+        if self._briefs is None:
+            return None
+        try:
+            if round_id is None:
+                return await self._briefs.latest(request_id)
+            return await self._briefs.by_round(round_id, request_id)
+        except Exception as e:  # noqa: BLE001 — 브리프 칸만 비운다
+            if self._logger is not None:
+                self._logger.warning(
+                    "market_analysis brief lookup failed",
+                    exception=e,
+                    request_id=request_id,
+                    round_id=round_id,
+                )
+            return None
+
     async def round(self, round_id: int, request_id: str) -> dict[str, Any] | None:
-        return await self._store.round_detail(round_id, request_id)
+        detail = await self._store.round_detail(round_id, request_id)
+        if detail is None:
+            return None
+        brief = await self._brief(round_id, request_id)
+        setting = await self._settings.get(request_id)
+        return {**detail, "brief": brief_view(brief, setting, compact=False)}

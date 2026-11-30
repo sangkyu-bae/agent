@@ -139,20 +139,22 @@ class EntryGatePolicy:
         momentum_count: int | None = None,
         trend_gate_hit: bool | None = None,
         sector_reasons: tuple[str, ...] = (),
+        score_adjustment: int = 0,
     ) -> GateResult:
         """모든 조건을 검사해 사유를 쌓는다 — 하나라도 있으면 진입하지 않는다.
 
         ma-judgement-criteria §5.3: 모멘텀 신호 수·추세 게이트는 서버가 계산한 사실이다.
         None 이면 판정하지 않는다(재료 없음 · 구 호출부).
+        macro-sector-brief §3.3: score_adjustment(시장 브리프 보정)는 최소 점수 비교에만
+        쓴다. 0 이면 기존 결과(사유 문자열 포함)와 같다.
         """
         reasons: list[str] = []
         if verdict.decision != "enter":
             reasons.append("DECISION_SKIP")
         minimum = setting.min_score_by_regime.get(regime.value, 10)
-        if verdict.score < minimum:
-            reasons.append(
-                f"SCORE_BELOW_MIN({verdict.score}<{minimum}, {regime.value})"
-            )
+        score = effective_score(verdict.score, score_adjustment)
+        if score < minimum:
+            reasons.append(f"SCORE_BELOW_MIN({score}<{minimum}, {regime.value})")
         level_reasons, rr, stop_pct = _level_reasons(verdict, price, setting)
         reasons += level_reasons
         if open_positions >= setting.slot_count:
@@ -164,6 +166,11 @@ class EntryGatePolicy:
         reasons += _criteria_reasons(regime, setting, momentum_count, trend_gate_hit)
         reasons += sector_reasons
         return GateResult(not reasons, tuple(reasons), price, rr, stop_pct)
+
+
+def effective_score(score: int, adjustment: int) -> int:
+    """보정 점수 — 1~10 으로 자른다 (macro-sector-brief §3.3)."""
+    return max(1, min(10, score + adjustment))
 
 
 def _level_reasons(

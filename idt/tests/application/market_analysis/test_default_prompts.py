@@ -152,6 +152,27 @@ def test_sell_reason_asks_for_structured_reasoning():
 
 def test_every_prompt_tells_to_quote_server_facts():
     for role in AgentRole:
-        if role is AgentRole.JOURNAL:
+        # 복기·시장 브리프는 종목별 [판단 사실]을 받지 않는다 (브리프는 강도표를 받는다)
+        if role in (AgentRole.JOURNAL, AgentRole.MARKET_BRIEF):
             continue
         assert "[판단 사실]" in ROLE_PROMPTS[role], role
+
+
+# ── macro-sector-brief §11.1 ──────────────────────────────────────────────
+
+
+def test_a11_market_brief_role_has_no_tools_and_a_json_contract():
+    from src.application.market_analysis.default_prompts import (
+        ROLE_REASONING_EFFORTS,
+    )
+
+    prompt = ROLE_PROMPTS[AgentRole.MARKET_BRIEF]
+    assert ROLE_TOOLS[AgentRole.MARKET_BRIEF] == ()
+    assert ROLE_TOKEN_LIMITS[AgentRole.MARKET_BRIEF] == 30_000
+    assert ROLE_REASONING_EFFORTS[AgentRole.MARKET_BRIEF] == "low"
+    assert ROLE_NAMES[AgentRole.MARKET_BRIEF] == "시장 브리프"
+    assert "```json" in prompt
+    fields = ("summary", "risk_events", "severity", "affected_sectors", "source_date")
+    for field in (*fields, "themes"):
+        assert f'"{field}"' in prompt, field
+    assert "[허용 업종명]" in prompt and "다시 계산" in prompt

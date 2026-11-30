@@ -29,6 +29,10 @@ from src.application.market_analysis.candidates import (
     collect_candidates,
     scan_candidates,
 )
+from src.application.market_analysis.macro_brief import (
+    BriefOutcome,
+    MacroBriefService,
+)
 from src.application.market_analysis.performance import PerformanceRecorder
 from src.application.market_analysis.ports import (
     HeldReader,
@@ -88,9 +92,11 @@ class RoundRunner:
         roles: RoleAgentStore | None = None,
         tracer: RoundTracer | None = None,
         sectors: SectorResolver | None = None,
+        brief: MacroBriefService | None = None,
     ) -> None:
         self._tools = tools
         self._sectors = sectors
+        self._brief = brief
         self._tracer: RoundTracer = tracer or NoopTracer()
         self._pipeline = pipeline
         self._rounds = rounds
@@ -189,6 +195,10 @@ class RoundRunner:
         await self._market.save(
             trade_date=trade_date, snapshot=snapshot, request_id=request_id
         )
+        # ①-1 시장 브리프 (macro-sector-brief §2.1) — 실패는 빈 결과(회차는 계속)
+        briefed = await self._build_brief(
+            round_id, trade_date, setting, snapshot, request_id
+        )
         run_slots = asyncio.Semaphore(max(1, setting.max_concurrent_runs))
 
         # ② 보유 관리 — 후보보다 먼저 (청산된 종목은 오늘 다시 후보가 될 수 있다)
@@ -216,7 +226,13 @@ class RoundRunner:
             span.set_output({"candidates": len(candidates), "signaled": len(signaled)})
         if scan_error is not None:
             # '신호 0건'과 '스캔 못 함'을 구분한다 (실화면 확인 결함)
-            await self._fail(round_id, f"SCAN_FAILED({scan_error})", request_id)
+            # Check M-4: 브리프를 만든 뒤라면 그 토큰·비용은 회차에 남긴다
+            await self._fail(
+                round_id,
+                f"SCAN_FAILED({scan_error})",
+                request_id,
+                RoundCounts(tokens=briefed.tokens, cost_usd=briefed.cost_usd),
+            )
             return
         decision = RoundCapPolicy.decide(
             signaled,
@@ -265,6 +281,7 @@ class RoundRunner:
                     snapshot,
                     run_slots,
                     request_id,
+                    briefed,
                 )
 
         results = await asyncio.gather(*(analyze(c) for c in decision.selected))
@@ -283,12 +300,43 @@ class RoundRunner:
                 analyzed=analyzed,
                 over_cap=len(decision.over_cap),
                 failed=len(results) - analyzed,
-                tokens=managed.tokens + sum(t for _, t, _ in results),
-                cost_usd=managed.cost_usd + sum((c for _, _, c in results), _ZERO),
+                tokens=managed.tokens + briefed.tokens + sum(t for _, t, _ in results),
+                cost_usd=managed.cost_usd
+                + briefed.cost_usd
+                + sum((c for _, _, c in results), _ZERO),
             ),
             error=None,
             request_id=request_id,
         )
+
+    async def _build_brief(
+        self,
+        round_id: int,
+        trade_date: date,
+        setting: MarketAnalysisSetting,
+        snapshot: MarketSnapshot,
+        request_id: str,
+    ) -> BriefOutcome:
+        if self._brief is None:
+            return BriefOutcome.empty()
+        async with self._tracer.span("시장 브리프") as span:
+            out = await self._brief.build(
+                round_id=round_id,
+                trade_date=trade_date,
+                setting=setting,
+                market_context=snapshot.context,
+                request_id=request_id,
+            )
+            brief = out.brief
+            span.set_output(
+                {
+                    "brief_id": brief.id if brief else None,
+                    "llm_status": str(brief.llm_status) if brief else None,
+                    "events": len(brief.risk_events) if brief else 0,
+                    "tokens": out.tokens,
+                }
+            )
+            return out
 
     async def _missing_judge_roles(self, request_id: str) -> list[str]:
         if self._roles is None:
@@ -372,6 +420,7 @@ class RoundRunner:
         snapshot: MarketSnapshot,
         run_slots: asyncio.Semaphore,
         request_id: str,
+        briefed: BriefOutcome | None = None,
     ) -> tuple[bool, int, Decimal]:
         async with self._tracer.span(
             stock_span_name(candidate.name, candidate.symbol),
@@ -389,6 +438,7 @@ class RoundRunner:
                 snapshot,
                 run_slots,
                 request_id,
+                briefed,
             )
             span.set_output({"ok": ok, "tokens": tokens, "cost_usd": str(cost)})
             return ok, tokens, cost
@@ -405,6 +455,7 @@ class RoundRunner:
         snapshot: MarketSnapshot,
         run_slots: asyncio.Semaphore,
         request_id: str,
+        briefed: BriefOutcome | None = None,
     ) -> tuple[bool, int, Decimal]:
         await self._rounds.update_item(
             item_id=item_id, status=ItemStatus.ANALYZING, request_id=request_id
@@ -420,6 +471,8 @@ class RoundRunner:
             round_id=round_id,
             regime=snapshot.regime.regime.value,
             sector=sector,
+            brief=briefed.brief if briefed else None,
+            index_bars=dict(briefed.index_bars) if briefed else {},
         )
         try:
             result = await self._pipeline.run(
@@ -490,11 +543,17 @@ class RoundRunner:
             status=status.value,
         )
 
-    async def _fail(self, round_id: int, error: str, request_id: str) -> None:
+    async def _fail(
+        self,
+        round_id: int,
+        error: str,
+        request_id: str,
+        counts: RoundCounts | None = None,
+    ) -> None:
         await self._rounds.finish_round(
             round_id=round_id,
             status=RoundStatus.FAILED,
-            counts=RoundCounts(),
+            counts=counts or RoundCounts(),
             error=error,
             request_id=request_id,
         )

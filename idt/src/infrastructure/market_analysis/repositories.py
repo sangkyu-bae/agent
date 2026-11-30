@@ -71,6 +71,12 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         "trail_pct_other": Decimal(str(row.trail_pct_other)),
         "trend_exit_down_days": row.trend_exit_down_days,
         "late_exit_time": row.late_exit_time,
+        # macro-sector-brief §3.4 (V108)
+        "macro_mode": row.macro_mode or defaults.macro_mode,
+        "macro_bars": row.macro_bars,
+        "macro_top_n": row.macro_top_n,
+        "macro_bottom_n": row.macro_bottom_n,
+        "macro_basis": row.macro_basis or defaults.macro_basis,
     }
 
 
@@ -133,6 +139,11 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "trail_pct_other": s.trail_pct_other,
         "trend_exit_down_days": s.trend_exit_down_days,
         "late_exit_time": s.late_exit_time,
+        "macro_mode": s.macro_mode,
+        "macro_bars": s.macro_bars,
+        "macro_top_n": s.macro_top_n,
+        "macro_bottom_n": s.macro_bottom_n,
+        "macro_basis": s.macro_basis,
     }
 
 

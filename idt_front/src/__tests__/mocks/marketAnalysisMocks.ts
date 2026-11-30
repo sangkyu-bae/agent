@@ -7,6 +7,7 @@ import type {
   MarketAnalysisDashboardResponse,
   MarketAnalysisPage,
   MarketAnalysisSettings,
+  MarketBriefView,
   MarketDecision,
   MarketInsightsResponse,
   MarketPosition,
@@ -318,6 +319,11 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   trail_pct_other: 5,
   trend_exit_down_days: 3,
   late_exit_time: '14:00',
+  macro_mode: 'shadow',
+  macro_bars: 20,
+  macro_top_n: 3,
+  macro_bottom_n: 3,
+  macro_basis: 'median',
 };
 
 export const MA_ROLE_AGENTS: RoleAgentsResponse = {
@@ -430,4 +436,46 @@ export const MA_REPORT_DETAIL_V2: MarketReportDetail = {
     trend_gate: false,
     overheated: false,
   },
+};
+
+// ── macro-sector-brief §4.2 — 시장 브리프 ───────────────────────────────────
+
+const pick = (sector: string, rank: number, rel: number) => ({
+  sector,
+  rank,
+  change_pct: rel - 1,
+  rel_pct: rel + 10,
+  rel_median_pct: rel,
+});
+
+export const MA_BRIEF: MarketBriefView = {
+  id: 42,
+  round_id: 41,
+  trade_date: '2026-11-26',
+  provisional: true,
+  bars: 20,
+  basis: 'median',
+  mode: 'shadow',
+  board_change: { kospi: -11.94, kosdaq: -0.16 },
+  top: { kospi: [pick('오락·문화', 1, 15.3)], kosdaq: [pick('운송장비·부품', 1, 8.8)] },
+  bottom: { kospi: [pick('전기·전자', 23, -10.2)], kosdaq: [] },
+  ranked: { kospi: 23, kosdaq: 21 },
+  risk_events: [
+    {
+      title: '기준금리 인상',
+      severity: 'high',
+      affected_sectors: ['건설'],
+      source_date: '2026-11-26',
+      source: '한국은행',
+    },
+  ],
+  themes: [{ name: '수출 호조', sectors: ['전기·전자'], source_date: '2026-11-25' }],
+  summary: '반도체 약세 속 오락·문화 강세.',
+  llm_status: 'OK',
+  research_status: 'OK',
+  dropped: { sector: 1, severity: 0, date: 0 },
+  strengths: [
+    { board: 'kospi', sector: '오락·문화', code: '0030', change_pct: 12.38, rel_pct: 24.32, rel_median_pct: 15.3, rank: 1, status: 'PROVISIONAL' },
+    { board: 'kospi', sector: '제조', code: '0027', change_pct: -14.43, rel_pct: -2.49, rel_median_pct: null, rank: null, status: 'PROVISIONAL' },
+  ],
 };

@@ -10,7 +10,8 @@ from src.domain.market_analysis.value_objects import (
 )
 
 
-def test_agent_roles_are_the_eleven_in_design():
+def test_agent_roles_in_design():
+    """stock-analysis-agents 11개 + macro-sector-brief 시장 브리프."""
     assert [r.value for r in AgentRole] == [
         "section_technical",
         "section_flow",
@@ -23,6 +24,7 @@ def test_agent_roles_are_the_eleven_in_design():
         "buy_judge",
         "sell_judge",
         "journal",
+        "market_brief",
     ]
 
 
@@ -65,3 +67,8 @@ def test_enums_compare_with_plain_strings():
     # DB 에 문자열로 저장한 값과 바로 비교할 수 있어야 한다
     assert AgentRole.BUY_JUDGE == "buy_judge"
     assert RoundStatus("skipped") is RoundStatus.SKIPPED
+
+
+def test_market_brief_role_is_not_a_section_role():
+    assert AgentRole("market_brief") is AgentRole.MARKET_BRIEF
+    assert AgentRole.MARKET_BRIEF not in AgentRole.section_roles()

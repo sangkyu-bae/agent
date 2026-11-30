@@ -81,3 +81,24 @@ def test_moon_phase_message_names_the_rule():
 
 def test_judgement_params_with_known_keys_are_valid():
     assert _errors(judgement_params={"volume_surge": "2.5", "smart_days": 4}) == {}
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"macro_mode": "on"}, "macro_mode"),
+        ({"macro_bars": 4}, "macro_bars"),
+        ({"macro_bars": 61}, "macro_bars"),
+        ({"macro_top_n": -1}, "macro_top_n"),
+        ({"macro_bottom_n": 11}, "macro_bottom_n"),
+        ({"macro_basis": "mean"}, "macro_basis"),
+    ],
+)
+def test_macro_brief_values_are_checked(changes, field):
+    """macro-sector-brief design §4.2."""
+    assert field in _errors(**changes)
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_macro_modes_are_valid(mode):
+    assert _errors(macro_mode=mode, macro_top_n=0, macro_bottom_n=10) == {}

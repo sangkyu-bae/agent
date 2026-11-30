@@ -62,10 +62,11 @@ def _uc(roles, creator, setting=SETTING):
     )
 
 
-async def test_creates_all_eleven_when_nothing_mapped():
+async def test_creates_every_role_when_nothing_mapped():
     roles, creator = FakeRoles({}), FakeCreator()
     items = await _uc(roles, creator).execute(owner_user_id="7", request_id="r")
-    assert len(items) == 11 and all(i.status is BootstrapStatus.CREATED for i in items)
+    assert len(items) == len(AgentRole)
+    assert all(i.status is BootstrapStatus.CREATED for i in items)
     assert set(roles.mapping) == set(AgentRole)
     assert all(c["owner"] == "7" for c in creator.created)
     assert all(c["name"].startswith("[시장 분석] ") for c in creator.created)
@@ -78,7 +79,7 @@ async def test_keeps_existing_mappings():
     kept = [i for i in items if i.status is BootstrapStatus.KEPT]
     assert [(i.role, i.agent_id) for i in kept] == [(AgentRole.BUY_JUDGE, "mine")]
     assert roles.mapping[AgentRole.BUY_JUDGE] == "mine"
-    assert len(creator.created) == 10
+    assert len(creator.created) == len(AgentRole) - 1
 
 
 async def test_tool_ids_use_configured_servers_and_skip_missing_ones():
@@ -112,7 +113,7 @@ async def test_second_run_is_idempotent():
     await uc.execute(owner_user_id="7", request_id="r")
     items = await uc.execute(owner_user_id="7", request_id="r")
     assert all(i.status is BootstrapStatus.KEPT for i in items)
-    assert len(creator.created) == 11
+    assert len(creator.created) == len(AgentRole)
 
 
 async def test_requires_owner():
@@ -145,3 +146,14 @@ async def test_bootstrap_passes_role_effort_to_creator():
     by_name = {c["name"]: c["reasoning_effort"] for c in creator.created}
     assert by_name[f"[시장 분석] {ROLE_NAMES[AgentRole.SECTION_FLOW]}"] == "low"
     assert by_name[f"[시장 분석] {ROLE_NAMES[AgentRole.BUY_JUDGE]}"] == "medium"
+
+
+async def test_a12_only_the_new_brief_role_is_created_for_old_installs():
+    """macro-sector-brief §11 — 기존 11개 매핑은 두고 market_brief 만 만든다."""
+    mapped = {role: f"old-{role.value}" for role in AgentRole}
+    del mapped[AgentRole.MARKET_BRIEF]
+    roles, creator = FakeRoles(dict(mapped)), FakeCreator()
+    items = await _uc(roles, creator).execute(owner_user_id="7", request_id="r")
+    created = [i.role for i in items if i.status is BootstrapStatus.CREATED]
+    assert created == [AgentRole.MARKET_BRIEF]
+    assert all(roles.mapping[r] == a for r, a in mapped.items())

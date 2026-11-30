@@ -551,3 +551,100 @@ async def test_sector_failure_does_not_stop_the_round():
     assert r["status"] == "done"
     assert len(pipeline.targets) == 2
     assert {t.sector for t in pipeline.targets} == {None}
+
+
+# ── macro-sector-brief §2.1 — 회차 ①-1 시장 브리프 배선 (A6·A7) ────────────────
+
+
+class FakeBriefService:
+    def __init__(self, outcome):
+        self.outcome = outcome
+        self.calls: list[dict] = []
+
+    async def build(self, *, round_id, trade_date, setting, market_context, request_id):
+        self.calls.append(
+            {"round_id": round_id, "trade_date": trade_date, "context": market_context}
+        )
+        return self.outcome
+
+
+def _brief_outcome():
+    from src.application.market_analysis.macro_brief import BriefOutcome
+    from src.domain.market_analysis.judgement_facts import EvidenceStatus
+    from src.domain.market_analysis.macro_brief import MarketBrief
+    from src.domain.market_analysis.runtime import ToolOutcome, ToolSource
+
+    brief = MarketBrief(
+        id=5,
+        round_id=1,
+        trade_date=TODAY,
+        provisional=True,
+        bars=20,
+        board_change={},
+        strengths=(),
+        risk_events=(),
+        themes=(),
+        summary=None,
+        llm_status=EvidenceStatus.NOT_REQUESTED,
+        research_status=EvidenceStatus.NOT_REQUESTED,
+        dropped={},
+    )
+    bars = {"0013": ToolOutcome(source=ToolSource.KIS, tool="get_index_history")}
+    return BriefOutcome(
+        brief=brief, index_bars=bars, tokens=300, cost_usd=Decimal("0.02")
+    )
+
+
+def _brief_runner(tools, service):
+    rounds, pipeline = FakeRounds(), FakePipeline()
+    runner = RoundRunner(
+        tools=tools,
+        pipeline=pipeline,
+        rounds=rounds,
+        held=FakeHeld(),
+        logger=MagicMock(),
+        now_utc=lambda: NOW_UTC,
+        brief=service,
+    )
+    return runner, rounds, pipeline
+
+
+async def test_a7_brief_is_built_once_and_handed_to_every_target():
+    service = FakeBriefService(_brief_outcome())
+    runner, rounds, pipeline = _brief_runner(_tools(), service)
+    r = await _run(runner, rounds)
+
+    assert len(service.calls) == 1
+    call = service.calls[0]
+    assert call["trade_date"] == TODAY and "[시장 체제]" in call["context"]
+    assert len(pipeline.targets) == 2
+    assert all(t.brief is not None and t.brief.id == 5 for t in pipeline.targets)
+    assert all("0013" in t.index_bars for t in pipeline.targets)
+    # 브리프 비용은 회차 집계에 더한다 (종목 2개 × 100 토큰 + 브리프 300)
+    assert r["counts"].tokens == 500
+    assert r["counts"].cost_usd == Decimal("0.04")
+
+
+async def test_a6_without_brief_service_targets_have_no_brief():
+    runner, rounds, pipeline = _runner(_tools())
+    await _run(runner, rounds)
+    assert all(t.brief is None and t.index_bars == {} for t in pipeline.targets)
+
+
+async def test_brief_is_not_built_on_holiday():
+    service = FakeBriefService(_brief_outcome())
+    runner, rounds, _ = _brief_runner(_tools(index_day="2026-11-25"), service)
+    r = await _run(runner, rounds)
+    assert r["status"] == "skipped" and service.calls == []
+
+
+
+async def test_m4_failed_round_after_brief_keeps_brief_cost():
+    """Check M-4: 브리프를 만든 뒤 스캔이 실패해도 브리프 토큰·비용은 회차에 남는다."""
+    tools = _tools()
+    tools.fail = {"scan_signals"}
+    tools.fail_code = "INVALID_ARGUMENT"
+    runner, rounds, _ = _brief_runner(tools, FakeBriefService(_brief_outcome()))
+    r = await _run(runner, rounds)
+    assert r["status"] == "failed"
+    assert (r["counts"].tokens, r["counts"].cost_usd) == (300, Decimal("0.02"))

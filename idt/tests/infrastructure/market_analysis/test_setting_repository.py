@@ -152,3 +152,54 @@ async def test_rows_written_before_v106_get_the_new_defaults(factory):
     assert got.min_momentum_by_regime == defaults.min_momentum_by_regime
     assert got.max_same_sector == 3 and got.late_exit_time == "14:00"
     assert got.judgement_params is None
+
+
+async def test_macro_brief_fields_round_trip(factory):
+    """macro-sector-brief §3.4 — V108 설정 컬럼이 저장·조회된다."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        macro_mode="live",
+        macro_bars=10,
+        macro_top_n=2,
+        macro_bottom_n=0,
+        macro_basis="market",
+    )
+    await SessionSettingWriter(factory, MagicMock()).save(
+        setting, updated_by="7", request_id="r"
+    )
+    async with factory() as session:
+        assert await SettingRepository(session, MagicMock()).get("r") == setting
+
+
+async def test_rows_written_before_v108_get_macro_defaults(factory):
+    async with factory() as session:
+        session.add(
+            MaSettingModel(
+                id=1,
+                enabled=False,
+                round_times=["10:00"],
+                signal_rules=["volume_spike"],
+                ranking_kinds=["volume"],
+                condition_seqs=[],
+                min_score_by_regime=dict(
+                    MarketAnalysisSetting.defaults().min_score_by_regime
+                ),
+                min_rr=Decimal("2.00"),
+                max_stop_pct=Decimal("7.00"),
+                min_stop_pct=Decimal("2.00"),
+                updated_at=datetime(2026, 11, 30),
+            )
+        )
+        await session.commit()
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert (got.macro_mode, got.macro_bars, got.macro_top_n, got.macro_bottom_n) == (
+        "shadow",
+        20,
+        3,
+        3,
+    )
+    assert got.macro_basis == "median"
