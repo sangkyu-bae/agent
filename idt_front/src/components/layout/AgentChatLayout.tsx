@@ -6,7 +6,7 @@ import { hasPersistedSidebarPreference, useLayoutStore } from '@/store/layoutSto
 import { useAuthStore } from '@/store/authStore';
 import { NARROW_VIEWPORT_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAgentSessions } from '@/hooks/useChat';
-import { useMyAgents } from '@/hooks/useAgentSubscription';
+import { useAgentLibrary } from '@/hooks/useAgentLibrary';
 import { toAgentSummary } from '@/services/agentSubscriptionService';
 import type { AgentSummary, AgentChatOutletContext } from '@/types/agent';
 import type { ChatSession } from '@/types/chat';
@@ -73,14 +73,16 @@ const AgentChatLayout = () => {
     refetch: refetchSessions,
   } = useAgentSessions(selectedAgentId, userId);
 
+  // sidebar-agent-folders §5.4: 20개 페이지 대신 사이드바 라이브러리 전체(상한 500)와 폴더를 받는다
   const {
-    data: myAgentsData,
+    data: libraryData,
     isLoading: agentsLoading,
     isError: agentsError,
     refetch: refetchAgents,
-  } = useMyAgents();
+  } = useAgentLibrary();
 
-  const myAgents = useMemo(() => myAgentsData?.agents ?? [], [myAgentsData]);
+  const myAgents = useMemo(() => libraryData?.agents ?? [], [libraryData]);
+  const folders = useMemo(() => libraryData?.folders ?? [], [libraryData]);
 
   // 에이전트 전환 시 세션 초기화 (딥링크 전환이면 해당 세션 선택)
   useEffect(() => {
@@ -153,6 +155,8 @@ const AgentChatLayout = () => {
     <div style={{ display: 'flex', height: '100%', overflow: 'hidden' }}>
       <AppSidebar
         agents={myAgents}
+        folders={folders}
+        truncated={libraryData?.truncated ?? false}
         selectedAgentId={selectedAgentId}
         onSelectAgent={selectAgent}
         isLoading={agentsLoading}

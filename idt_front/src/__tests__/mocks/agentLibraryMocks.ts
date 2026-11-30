@@ -39,7 +39,8 @@ let folderSeq = 0;
 export const seedAgentLibrary = (next: Partial<LibraryState>) => {
   state = {
     agents: (next.agents ?? []).map((a) => ({ ...a, folder_ids: [...a.folder_ids] })),
-    folders: [...(next.folders ?? [])],
+    // 핸들러가 객체를 직접 고치므로 시드 원본(테스트 상수)이 오염되지 않게 복사한다
+    folders: (next.folders ?? []).map((f) => ({ ...f })),
     truncated: next.truncated ?? false,
   };
 };

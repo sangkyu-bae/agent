@@ -15,6 +15,9 @@ export type SidebarGroupKey = SidebarStaticGroupKey | SidebarFolderGroupKey;
 
 export type SidebarGroupKind = 'favorite' | 'folder' | 'other';
 
+/** 백엔드 FolderNamePolicy.MAX_LENGTH 와 같다 */
+export const FOLDER_NAME_MAX_LENGTH = 30;
+
 /** MyAgent 상속 — 채팅 헤더의 toAgentSummary()가 그대로 동작한다. is_pinned는 is_favorite와 같은 값. */
 export interface SidebarAgent extends MyAgent {
   is_favorite: boolean;

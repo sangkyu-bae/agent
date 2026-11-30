@@ -20,10 +20,13 @@ import { useLayoutStore } from '@/store/layoutStore';
 import { cn } from '@/utils/cn';
 import AgentList from '@/components/layout/sidebar/AgentList';
 import SidebarDock from '@/components/layout/sidebar/SidebarDock';
-import type { MyAgent } from '@/types/agent';
+import type { SidebarAgent, SidebarFolder } from '@/types/agentLibrary';
 
 interface AppSidebarProps {
-  agents: MyAgent[];
+  agents: SidebarAgent[];
+  /** sidebar-agent-folders §5.4 — 사용자 폴더 (이름순) */
+  folders?: SidebarFolder[];
+  truncated?: boolean;
   selectedAgentId: string | null;
   onSelectAgent: (id: string) => void;
   isLoading?: boolean;
@@ -99,6 +102,8 @@ const SidebarItem = ({
 
 const AppSidebar = ({
   agents,
+  folders = [],
+  truncated = false,
   selectedAgentId,
   onSelectAgent,
   isLoading = false,
@@ -213,6 +218,8 @@ const AppSidebar = ({
         ) : (
           <AgentList
             agents={agents}
+            folders={folders}
+            truncated={truncated}
             selectedAgentId={selectedAgentId}
             onSelectAgent={onSelectAgent}
             isLoading={isLoading}
