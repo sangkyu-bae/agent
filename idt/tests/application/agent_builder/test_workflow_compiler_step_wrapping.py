@@ -123,7 +123,7 @@ class TestSupervisorWrapping:
         # supervisor LLM이 FINISH를 즉시 반환하도록 mock
         sup_llm = MagicMock()
         decision_mock = MagicMock()
-        decision_mock.next = "__end__"
+        decision_mock.next = "FINISH"  # 실제 계약: worker_id 또는 FINISH
         decision_mock.answer = "직접 답변"
         sup_llm.with_structured_output.return_value.ainvoke = AsyncMock(
             return_value=decision_mock
@@ -323,7 +323,7 @@ class TestStepIndexMonotonic:
 
         sup_llm = MagicMock()
         sup_llm.with_structured_output.return_value.ainvoke = AsyncMock(
-            return_value=MagicMock(next="__end__", answer="done")
+            return_value=MagicMock(next="FINISH", answer="done")
         )
         compiler._llm_factory.create.return_value = sup_llm  # type: ignore
 

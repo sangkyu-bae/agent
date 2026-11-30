@@ -104,6 +104,27 @@ def _technical(sections: list[SectionResult]) -> str | None:
     return None
 
 
+_ECHO_PREFIX = 80
+
+
+def _section_status(
+    outcome: AgentRunOutcome, query: str
+) -> tuple[SectionStatus, str | None]:
+    """런 결과 → 섹션 상태. 요청문을 되돌려준 답은 분석이 아니다(EMPTY).
+
+    2026-11-30 회차: 답 없이 끝난 런이 요청문을 '답'으로 돌려줘 섹션 24% 가
+    원자료 덩어리로 '완료' 저장됐다. 플랫폼도 막았지만 여기서 한 번 더 거른다.
+    """
+    answer = outcome.answer.strip()
+    if outcome.failed:
+        return SectionStatus.FAILED, outcome.error
+    if not answer:
+        return SectionStatus.EMPTY, outcome.error
+    if answer.startswith(query.strip()[:_ECHO_PREFIX]):
+        return SectionStatus.EMPTY, "ANSWER_ECHOED_INPUT"
+    return SectionStatus.DONE, outcome.error
+
+
 def _section_text(section: SectionResult) -> str:
     return section.content if section.status is SectionStatus.DONE else "데이터 없음"
 
@@ -354,12 +375,7 @@ class StockAnalysisPipeline:
                 run_as_user_id=run_as,
                 request_id=request_id,
             )
-        if outcome.failed:
-            status = SectionStatus.FAILED
-        elif not outcome.answer.strip():
-            status = SectionStatus.EMPTY
-        else:
-            status = SectionStatus.DONE
+        status, error = _section_status(outcome, query)
         return SectionResult(
             role=role,
             status=status,
@@ -367,5 +383,5 @@ class StockAnalysisPipeline:
             run_id=outcome.run_id,
             tokens=outcome.tokens,
             cost_usd=outcome.cost_usd,
-            error=outcome.error,
+            error=error,
         )

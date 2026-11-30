@@ -448,6 +448,46 @@ class TestRouteToWorkerOrFinal:
         state = _make_state(next_worker="__end__", last_worker_id="worker_0")
         assert route_to_worker_or_final(state) == "final_answer"
 
+    def test_end_after_supervisor_answer_goes_to_end(self):
+        """워커 없이 supervisor 가 answer 를 쓴 단순 대화는 그대로 종료."""
+        from langchain_core.messages import AIMessage, HumanMessage
+        from src.application.agent_builder.supervisor_nodes import (
+            route_to_worker_or_final,
+        )
+
+        state = _make_state(
+            next_worker="__end__", last_worker_id="",
+            messages=[HumanMessage(content="안녕"), AIMessage(content="안녕하세요")],
+        )
+        assert route_to_worker_or_final(state) == "__end__"
+
+    def test_end_without_any_answer_goes_to_final_answer(self):
+        """2026-11-30 시장 분석 회차: supervisor 가 워커 0회·answer 빈 FINISH →
+        마지막 메시지가 사용자 요청이라 그 요청문이 답으로 반환됐다(섹션 24%).
+        답 없이 끝나는 경로는 final_answer 를 거친다."""
+        from langchain_core.messages import HumanMessage
+        from src.application.agent_builder.supervisor_nodes import (
+            route_to_worker_or_final,
+        )
+
+        state = _make_state(
+            next_worker="__end__", last_worker_id="",
+            messages=[HumanMessage(content="'수급'을(를) 작성하라. [참고 자료] ...")],
+        )
+        assert route_to_worker_or_final(state) == "final_answer"
+
+    def test_approval_pending_still_ends_without_answer(self):
+        from langchain_core.messages import HumanMessage
+        from src.application.agent_builder.supervisor_nodes import (
+            route_to_worker_or_final,
+        )
+
+        state = _make_state(
+            next_worker="__end__", last_worker_id="", approval_pending=True,
+            messages=[HumanMessage(content="메일 보내줘")],
+        )
+        assert route_to_worker_or_final(state) == "__end__"
+
     def test_worker_selection_unchanged(self):
         """TC-R03: 워커 라우팅은 기존 route_to_worker와 동일."""
         from src.application.agent_builder.supervisor_nodes import (

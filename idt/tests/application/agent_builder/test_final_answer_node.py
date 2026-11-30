@@ -122,6 +122,32 @@ class TestFinalAnswerSynthesis:
         assert "(수집된 결과 없음)" in system_content
 
     @pytest.mark.asyncio
+    async def test_no_worker_run_tells_to_answer_from_conversation(self):
+        """워커 없이 답 없는 FINISH 로 들어온 경우 — 대화의 자료·지침으로 답을 쓴다.
+        '(수집된 결과 없음)'만 주면 모델이 '결과 없음'이라고 답할 수 있다."""
+        mock_llm = _mock_llm()
+        node = _make_node(mock_llm)
+
+        request = HumanMessage(content="수급 섹션을 작성하라 [참고 자료]")
+        await node(_make_state([request]))
+
+        system_content = _content_of(mock_llm.ainvoke.call_args[0][0][0])
+        assert "대화에 주어진 자료와 지침으로 답변을 작성하세요" in system_content
+
+    @pytest.mark.asyncio
+    async def test_limit_reached_without_workers_keeps_plain_fallback(self):
+        mock_llm = _mock_llm()
+        node = _make_node(mock_llm)
+        state = _make_state([HumanMessage(content="질문")])
+        state["limit_reached"] = True
+
+        await node(state)
+
+        system_content = _content_of(mock_llm.ainvoke.call_args[0][0][0])
+        assert "(수집된 결과 없음)" in system_content
+        assert "대화에 주어진 자료와 지침으로" not in system_content
+
+    @pytest.mark.asyncio
     async def test_returns_final_answer_worker_id_and_token_usage(self):
         """TC-F06: last_worker_id == 'final_answer', token_usage 증가."""
         mock_llm = _mock_llm("정제된 최종 답변")

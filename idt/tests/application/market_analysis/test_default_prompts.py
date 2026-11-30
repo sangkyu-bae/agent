@@ -131,7 +131,9 @@ def test_buy_price_levels_come_from_the_block_the_judge_actually_gets():
     assert "[기술적 분석 섹션 — 가격 수준 재료]" in prompt
     # 매수 판단에는 일봉 표를 넘기지 않는다
     assert "일봉 근거의 고점·저점" not in prompt
-    assert "장중 미확정 봉의 당일 고가·저가는 지지·저항으로 쓰지 않는다" in prompt
+    # 회차 #213: 너무 넓게 읽혀 지난 날짜의 확정 종가 지지까지 버렸다 — 범위를 좁힌다
+    assert "오늘(미확정) 봉의 고가·저가만 쓰지 않는다" in prompt
+    assert "지난 날짜의 확정 고가·저가·종가는 쓴다" in prompt
 
 
 def test_sell_reason_asks_for_structured_reasoning():

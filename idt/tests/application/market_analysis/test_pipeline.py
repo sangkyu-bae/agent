@@ -134,6 +134,22 @@ async def test_empty_answer_is_empty_section():
     assert flow.status is SectionStatus.EMPTY
 
 
+async def test_answer_that_repeats_the_request_is_an_empty_section():
+    """2026-11-30 회차: 섹션 에이전트가 요청문을 그대로 돌려줘 66/270 섹션이
+    '완료'로 저장됐다. 요청 반복은 분석이 아니다 — EMPTY 로 남겨 매수 판단이
+    원자료 대신 '데이터 없음'을 받게 한다."""
+    def echo(query: str) -> str:
+        return f"{query}\n\n[참고 자료] ..."
+
+    runner = FakeRunner(answers={"section_technical": echo})
+    p, _, _, reports = _pipeline(runner=runner)
+    result = await _run(p)
+    tech = next(s for _, s in reports.sections if s.role is AgentRole.SECTION_TECHNICAL)
+    assert tech.status is SectionStatus.EMPTY
+    assert tech.error == "ANSWER_ECHOED_INPUT"
+    assert result.technical is None
+
+
 async def test_missing_quote_fails_without_running_agents():
     tools = FakeTools()
     tools.fail.add("get_quote")

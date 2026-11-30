@@ -3,7 +3,10 @@ from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, Field
 
 from src.application.agent_builder.message_content import message_text
-from src.application.agent_builder.message_normalization import ensure_user_tail
+from src.application.agent_builder.message_normalization import (
+    ends_on_user_message,
+    ensure_user_tail,
+)
 from src.application.agent_builder.search_pipeline import (
     QUALITY_FEEDBACK_PREFIX,
     is_search_result,
@@ -766,6 +769,11 @@ def route_to_worker_or_final(state: SupervisorState) -> str:
     if next_worker == "__end__" and (
         state.get("last_worker_id") or state.get("limit_reached")
     ):
+        return "final_answer"
+    # 워커 0회 + answer 빈 FINISH(또는 결정 실패·사용 불가 워커 선택)면 마지막
+    # 메시지가 사용자 요청이다 — 그대로 끝내면 요청문이 답이 된다(2026-11-30
+    # 시장 분석 섹션 24%). 답을 쓰는 final_answer 를 거친다.
+    if next_worker == "__end__" and ends_on_user_message(state.get("messages", [])):
         return "final_answer"
     return next_worker
 
