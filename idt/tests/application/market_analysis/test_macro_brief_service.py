@@ -276,3 +276,31 @@ async def test_m6_long_summary_is_clipped_not_rejected():
     assert out.brief.llm_status is EvidenceStatus.OK
     assert len(out.brief.summary) == 2000
     assert [e.title for e in out.brief.risk_events] == ["화학 규제"]
+
+
+# ── 실측 후속(2026-11-30): 브리프 단계 67초 → 검색과 지수 조회를 동시에 ─────────
+
+
+async def test_research_runs_while_index_lookups_are_in_flight():
+    """검색은 지수 조회가 끝나기를 기다리지 않는다 (둘이 겹친다)."""
+    events: list[str] = []
+
+    class Timeline(FakeTools):
+        async def call(self, **kw):
+            tool = kw["tool"]
+            events.append(f"start:{tool}")
+            await asyncio.sleep(0.01 if tool == "get_index_history" else 0)
+            events.append(f"end:{tool}")
+            return await super().call(**kw)
+
+    tools = Timeline()
+    tools.payloads["get_index_history"] = _index
+    tools.payloads["research"] = RESEARCH
+    service, *_ = _service(tools=tools)
+    out = await _build(service)
+
+    assert out.brief is not None and out.brief.research_status is EvidenceStatus.OK
+    last_index_end = max(
+        i for i, e in enumerate(events) if e == "end:get_index_history"
+    )
+    assert events.index("start:research") < last_index_end

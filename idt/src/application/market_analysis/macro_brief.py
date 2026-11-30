@@ -138,9 +138,12 @@ class MacroBriefService:
         market_context: str,
         request_id: str,
     ) -> BriefOutcome:
-        snapshot = await self._strength.collect(setting, request_id=request_id)
         agent_id = (await self._roles.get_all(request_id)).get(AgentRole.MARKET_BRIEF)
-        research = await self._research(agent_id, trade_date, setting, request_id)
+        # 실측(2026-11-30) 67초 — 검색은 강도표가 필요 없으므로 지수 조회와 동시에 돈다
+        snapshot, research = await asyncio.gather(
+            self._strength.collect(setting, request_id=request_id),
+            self._research(agent_id, trade_date, setting, request_id),
+        )
         llm = await self._llm(
             agent_id, snapshot, research, setting, market_context, request_id
         )

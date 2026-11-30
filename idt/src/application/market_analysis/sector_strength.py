@@ -22,8 +22,10 @@ from src.domain.market_analysis.runtime import ToolOutcome, ToolSource
 from src.domain.market_analysis.sector import SECTOR_INDEX_CODES
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
-INDEX_CONCURRENCY = 8
-"""KIS 호출 한도를 넘지 않게 지수 조회를 동시에 몇 개까지 보낼지."""
+INDEX_CONCURRENCY = 12
+"""KIS 호출 한도를 넘지 않게 지수 조회를 동시에 몇 개까지 보낼지.
+
+실측: 8 일 때 48회 15.7초 → 12 (브리프 단계 60초 안쪽으로)."""
 
 
 @dataclass(frozen=True)

@@ -194,3 +194,8 @@ def test_i1_describe_uses_the_ranking_basis_and_survives_missing_market():
     assert "1. 금속 +4.00% (중앙값 대비 +3.00%p)" in text
     assert "제조: 순위 제외" in text
     assert "데이터 없음" in text  # 시장 지수 등락만 없다
+
+
+def test_index_concurrency_is_twelve():
+    """실측 후속(2026-11-30): 48회 조회 15.7초 → 동시 호출 상한 12."""
+    assert INDEX_CONCURRENCY == 12
