@@ -5,8 +5,10 @@ import {
   BRIEF_STATUS_LABELS,
   MACRO_BASIS_LABELS,
   MACRO_BOARD_LABELS,
+  MACRO_DOWNGRADE_LABELS,
   MACRO_MODE_LABELS,
   MACRO_SEVERITY_LABELS,
+  type BriefRiskEvent,
   type BriefSectorPick,
   type MarketBriefView,
   type SectorStrengthRow,
@@ -24,6 +26,25 @@ const SEVERITY_TONE: Record<string, 'danger' | 'warning' | 'neutral'> = {
   high: 'danger',
   medium: 'warning',
 };
+
+const severityLabel = (s: string) => MACRO_SEVERITY_LABELS[s] ?? s;
+
+// macro-brief-high-scope §5.1 — 강등 사유, 또는 high 가 일부 업종에만 감점될 때 그 업종
+const riskNote = (e: BriefRiskEvent): string | null => {
+  if (e.downgrade) {
+    const from = severityLabel(e.raw_severity ?? 'high');
+    const reason = MACRO_DOWNGRADE_LABELS[e.downgrade] ?? e.downgrade;
+    return `${from}→${severityLabel(e.severity)} · ${reason}`;
+  }
+  const confirmed = e.confirmed_sectors;
+  if (e.severity === 'high' && confirmed && confirmed.length < e.affected_sectors.length) {
+    return confirmed.length > 0 ? `감점 업종: ${confirmed.join(', ')}` : null;
+  }
+  return null;
+};
+
+const downgradedCount = (brief: MarketBriefView) =>
+  Object.values(brief.downgraded ?? {}).reduce((sum, n) => sum + n, 0);
 
 const relOf = (p: BriefSectorPick, basis: string) =>
   basis === 'median' ? p.rel_median_pct : p.rel_pct;
@@ -106,18 +127,20 @@ const BriefBody = ({ brief }: { brief: MarketBriefView }) => (
     <SectorLine label="약한 업종" picks={brief.bottom} basis={brief.basis} />
     {brief.risk_events.length > 0 && (
       <ul className="space-y-1">
-        {brief.risk_events.map((e) => (
-          <li key={`${e.title}-${e.source_date}`} className="flex flex-wrap items-baseline gap-2">
-            <Badge tone={SEVERITY_TONE[e.severity] ?? 'neutral'}>
-              {MACRO_SEVERITY_LABELS[e.severity] ?? e.severity}
-            </Badge>
-            <span className="text-fg">{e.title}</span>
-            <span className="text-xs text-fg-muted">
-              {e.affected_sectors.join(', ')} · {e.source_date}
-              {e.source ? ` · ${e.source}` : ''}
-            </span>
-          </li>
-        ))}
+        {brief.risk_events.map((e) => {
+          const note = riskNote(e);
+          return (
+            <li key={`${e.title}-${e.source_date}`} className="flex flex-wrap items-baseline gap-2">
+              <Badge tone={SEVERITY_TONE[e.severity] ?? 'neutral'}>{severityLabel(e.severity)}</Badge>
+              <span className="text-fg">{e.title}</span>
+              <span className="text-xs text-fg-muted">
+                {e.affected_sectors.join(', ')} · {e.source_date}
+                {e.source ? ` · ${e.source}` : ''}
+              </span>
+              {note && <span className="basis-full pl-1 text-xs text-fg-subtle">{note}</span>}
+            </li>
+          );
+        })}
       </ul>
     )}
     {brief.themes.length > 0 && (
@@ -129,6 +152,9 @@ const BriefBody = ({ brief }: { brief: MarketBriefView }) => (
       </p>
     )}
     {brief.summary && <p className="text-fg-secondary">{brief.summary}</p>}
+    {downgradedCount(brief) > 0 && (
+      <p className="text-xs text-fg-subtle">high 강등 {downgradedCount(brief)}건</p>
+    )}
     {brief.llm_status !== 'OK' && (
       <p className="text-xs text-fg-subtle">
         검색 보강 없음 ({BRIEF_STATUS_LABELS[brief.llm_status] ?? brief.llm_status})

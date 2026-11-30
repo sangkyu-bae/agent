@@ -225,11 +225,13 @@ export const decisionServerFacts = (gate: MarketDecision['gate']): string[] => {
   return out;
 };
 
+const signed = (v: number) => (v > 0 ? `+${v}` : String(v));
+
 /** macro-sector-brief §3.5 — 시장 브리프 보정 한 줄. 기록이 없으면 null */
 export const decisionMacroNote = (gate: MarketDecision['gate']): string | null => {
   const m = gate?.macro;
   if (!m) return null;
-  const value = m.value > 0 ? `+${m.value}` : String(m.value);
+  const value = signed(m.value);
   const codes = m.codes.map((c) => MACRO_CODE_LABELS[c] ?? c).join(', ');
   const head = `시장 브리프 보정 ${value}${codes ? ` (${codes})` : ''}`;
   const score = `점수 ${m.score} → ${m.effective_score} (최소 ${m.min_score})`;
@@ -239,7 +241,10 @@ export const decisionMacroNote = (gate: MarketDecision['gate']): string | null =
     m.would_pass === null || m.actual_pass === null
       ? '시세 없음'
       : `적용했다면 ${pass(m.would_pass)} · 실제 ${pass(m.actual_pass)}`;
-  return `${head} · ${score} · ${mode} — ${result}`;
+  // macro-brief-high-scope §5.2 — 기존 규칙 결과가 다를 때만
+  const legacy =
+    m.legacy && m.legacy.value !== m.value ? ` (이전 규칙이면 ${signed(m.legacy.value)})` : '';
+  return `${head} · ${score} · ${mode} — ${result}${legacy}`;
 };
 
 /** 브리프 상대 강도 %p — 부호 포함 (예: +15.30%p) */

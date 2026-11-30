@@ -74,12 +74,18 @@ def _strength(raw: dict[str, Any]) -> SectorStrength:
 
 
 def _event(raw: dict[str, Any]) -> RiskEvent:
+    """검증 필드가 없는 행(V109 이전)은 None 으로 복원 — 기존 감점 의미 유지."""
+    confirmed = raw.get("confirmed_sectors")
     return RiskEvent(
         title=str(raw.get("title") or ""),
         severity=str(raw.get("severity") or ""),
         affected_sectors=tuple(raw.get("affected_sectors") or ()),
         source_date=date.fromisoformat(str(raw.get("source_date"))),
         source=raw.get("source"),
+        raw_severity=raw.get("raw_severity"),
+        downgrade=raw.get("downgrade"),
+        evidence=raw.get("evidence"),
+        confirmed_sectors=None if confirmed is None else tuple(confirmed),
     )
 
 
@@ -128,9 +134,11 @@ class BriefRepository:
         tokens: int,
         cost_usd: Decimal,
         request_id: str,
+        research_text: str | None = None,
     ) -> int:
         values = {
             **_values(brief),
+            "research_text": research_text,
             "run_id": run_id,
             "tokens": tokens,
             "cost_usd": cost_usd,
