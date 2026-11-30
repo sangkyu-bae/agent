@@ -64,6 +64,10 @@ class TestRunPurpose:
         assert RunPurpose.HALLUCINATION_CHECK.value == "hallucination_check"
         assert RunPurpose.OTHER.value == "other"
 
+    def test_final_answer_purpose(self) -> None:
+        # reference-direct-answer FR-09: 답변 생성 호출을 supervisor 로 기록하지 않는다
+        assert RunPurpose.FINAL_ANSWER.value == "final_answer"
+
 
 class TestTokenUsage:
     def test_default_is_zero(self) -> None:

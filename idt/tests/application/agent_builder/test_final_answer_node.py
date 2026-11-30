@@ -317,3 +317,20 @@ class TestFinalAnswerMultiturn:
         system_content = _content_of(sent[0])
         assert "자료1" in system_content
         assert "매출 상승" in system_content
+
+
+class TestFinalAnswerPurpose:
+    @pytest.mark.asyncio
+    async def test_sets_final_answer_purpose(self):
+        """reference-direct-answer T9 (FR-09): 답변 호출을 supervisor 로 안 남긴다."""
+        from unittest.mock import patch
+
+        from src.domain.agent_run.value_objects import RunPurpose
+
+        ctx = MagicMock()
+        with patch(
+            "src.application.agent_builder.supervisor_nodes.get_current_run_context",
+            return_value=ctx,
+        ):
+            await _make_node(_mock_llm())(_make_state([HumanMessage(content="질문")]))
+        ctx.callback.set_purpose.assert_called_with(RunPurpose.FINAL_ANSWER)

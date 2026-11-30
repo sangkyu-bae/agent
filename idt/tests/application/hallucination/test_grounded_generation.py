@@ -235,3 +235,39 @@ class TestLogging:
         assert "1877-9900" not in dumped
         assert "grounding judged" in logger.events()
         assert "grounding regenerated" in logger.events()
+
+
+async def test_judge_call_is_recorded_as_hallucination_check():
+    """reference-direct-answer: 판정 호출은 hallucination_check, 끝나면 원래 purpose."""
+    from unittest.mock import patch
+
+    from src.domain.agent_run.value_objects import RunPurpose
+
+    seen = []
+
+    class Cb:
+        current_purpose = RunPurpose.FINAL_ANSWER
+
+        def set_purpose(self, p):
+            self.current_purpose = p
+
+    cb = Cb()
+
+    class SpyJudge(FakeJudge):
+        async def judge(self, **kwargs):
+            seen.append(cb.current_purpose)
+            return await super().judge(**kwargs)
+
+    gen = GroundedGenerator(
+        SpyJudge(), MagicMock(), enabled=True, corpus_max_chars=1000
+    )
+    with patch(
+        "src.application.agent_run.purpose_scope.get_current_run_context",
+        return_value=MagicMock(callback=cb),
+    ):
+        await gen.run(
+            generate=FakeGenerate([GOOD]), question="q", sources=SOURCES,
+            max_retries=0, target="answer", request_id="r",
+        )
+    assert seen == [RunPurpose.HALLUCINATION_CHECK]
+    assert cb.current_purpose is RunPurpose.FINAL_ANSWER

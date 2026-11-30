@@ -43,6 +43,13 @@ class TestPurposeAndContextSetters:
         cb.set_purpose(RunPurpose.SUPERVISOR)
         assert cb._current_purpose is RunPurpose.SUPERVISOR
 
+    def test_current_purpose_is_readable(self) -> None:
+        # reference-direct-answer: purpose_scope 가 이전 값을 되돌릴 때 읽는다
+        cb, _ = _make_callback()
+        assert cb.current_purpose is None
+        cb.set_purpose(RunPurpose.FINAL_ANSWER)
+        assert cb.current_purpose is RunPurpose.FINAL_ANSWER
+
     def test_enter_exit_step(self) -> None:
         cb, _ = _make_callback()
         cb.enter_step("step-1")

@@ -236,26 +236,17 @@ ROLE_NAMES: dict[AgentRole, str] = {
     AgentRole.MARKET_BRIEF: "시장 브리프",
 }
 
-# 보충 조회용 도구 — 근거는 prefetch 로 넘기므로 섹션은 꼭 필요할 때만 더 부른다
+# 보조 조회용 도구 — 빌더에서 에이전트를 직접 시험할 때만 쓰인다.
+# reference-direct-answer FR-10: 회차 실행은 직답(도구 미생성)이고 섹션 근거는 prefetch
+# (SECTION_EVIDENCE)로 받는다. 2026-11-30 실측 섹션 도구 호출은 대부분 prefetch 중복이라 뺐다.
+# 이미 매핑된 에이전트는 바꾸지 않는다(bootstrap 멱등).
 ROLE_TOOLS: dict[AgentRole, tuple[tuple[ToolSource, str], ...]] = {
-    AgentRole.SECTION_TECHNICAL: (
-        (ToolSource.KIS, "get_price_history"),
-        (ToolSource.KIS, "compute_indicators"),
-    ),
-    AgentRole.SECTION_FLOW: ((ToolSource.KIS, "get_investor_flow"),),
-    AgentRole.SECTION_FINANCIAL: (
-        (ToolSource.DART, "get_financials"),
-        (ToolSource.DART, "list_disclosures"),
-    ),
-    AgentRole.SECTION_COMPANY: (
-        (ToolSource.DART, "find_corp"),
-        (ToolSource.PERPLEXITY, "research"),
-    ),
-    AgentRole.SECTION_NEWS: ((ToolSource.TAVILY, "tavily_search"),),
-    AgentRole.SECTION_MARKET: (
-        (ToolSource.KIS, "get_index_history"),
-        (ToolSource.KIS, "get_rankings"),
-    ),
+    AgentRole.SECTION_TECHNICAL: (),
+    AgentRole.SECTION_FLOW: (),
+    AgentRole.SECTION_FINANCIAL: (),
+    AgentRole.SECTION_COMPANY: (),
+    AgentRole.SECTION_NEWS: (),
+    AgentRole.SECTION_MARKET: (),
     AgentRole.STRATEGY: (),
     AgentRole.SUMMARY: (),
     AgentRole.BUY_JUDGE: ((ToolSource.KIS, "get_quote"),),

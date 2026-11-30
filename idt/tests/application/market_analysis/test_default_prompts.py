@@ -176,3 +176,15 @@ def test_a11_market_brief_role_has_no_tools_and_a_json_contract():
     for field in (*fields, "themes"):
         assert f'"{field}"' in prompt, field
     assert "[허용 업종명]" in prompt and "다시 계산" in prompt
+
+
+def test_sections_carry_no_tools_that_repeat_prefetch():
+    """reference-direct-answer T17 (FR-10): 섹션 근거는 prefetch 로 받는다.
+
+    직답 실행은 도구를 만들지 않으므로 섹션 도구는 중복 조회 통로일 뿐이다.
+    판단·시나리오·요약·복기는 그대로 둔다(빌더 직접 시험용).
+    """
+    for role in AgentRole.section_roles():
+        assert ROLE_TOOLS[role] == (), role
+    assert ROLE_TOOLS[AgentRole.BUY_JUDGE] != ()
+    assert ROLE_TOOLS[AgentRole.SELL_JUDGE] != ()

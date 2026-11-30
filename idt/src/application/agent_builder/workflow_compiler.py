@@ -75,6 +75,7 @@ from src.application.agent_builder.supervisor_hooks import (
 )
 from src.application.agent_builder.supervisor_nodes import (
     _current_turn_messages,
+    _set_purpose_if_context,
     build_initial_state,
     create_quality_gate_node,
     create_supervisor_node,
@@ -84,6 +85,11 @@ from src.application.agent_builder.supervisor_nodes import (
     route_to_worker_or_final,
 )
 from src.application.agent_builder.supervisor_state import SupervisorState
+from src.application.agent_builder.direct_answer_node import (
+    DIRECT_ANSWER_GROUNDING_RETRIES,
+    DIRECT_ANSWER_NODE,
+    create_direct_answer_node,
+)
 from src.application.agent_builder.worker_run_cap_hooks import WorkerRunCapHooks
 from src.application.agent_builder.reasoning_effort import resolve_run_effort
 from src.application.approval.gate_interface import ApprovalGateInterface
@@ -143,7 +149,7 @@ from src.domain.agent_builder.policies import (
 )
 from src.domain.agent_builder.schemas import SupervisorConfig, WorkerDefinition, WorkflowDefinition
 from src.domain.agent_builder.tool_registry import get_tool_meta
-from src.domain.agent_run.value_objects import NodeType, RunId
+from src.domain.agent_run.value_objects import NodeType, RunId, RunPurpose
 from src.domain.llm.interfaces import LLMFactoryInterface
 from src.domain.llm_model.entity import LlmModel
 from src.domain.llm_model.interfaces import LlmModelRepositoryInterface
@@ -699,7 +705,11 @@ class WorkflowCompiler:
         excluded_sink: list | None = None,
         supplemental_grant: SupplementalGrant | None = None,
         reasoning_effort: str | None = None,
+        direct_answer: bool = False,
     ):
+        # direct_answer — reference-direct-answer §4.2: 내부 호출자 opt-in. depth 0 이면
+        # 워커·supervisor 없이 direct_answer 노드 1개 그래프를 돌려준다. 서브에이전트
+        # 재귀에는 넘기지 않는다(depth>0 이면 무시).
         # reasoning_effort — agent-reasoning-effort §2.2: 호출자가 이 그래프의 모델
         # 기준으로 이미 판정한 값. None 이면 LLM 생성 호출 형태가 변경 전과 같다.
         # 서브에이전트에는 넘기지 않는다 — 서브는 자기 저장값을 자기 모델로 판정.
@@ -722,7 +732,10 @@ class WorkflowCompiler:
         # 빼야 덮인다. 권한 제외는 '도구 생성 실패'가 아니라서 failed_worker_ids 에
         # 넣지 않는다 — 전부 빠져도 대화형으로 컴파일된다.
         excluded_notice = ""
-        if tool_access is not None:
+        # reference-direct-answer Analysis G1: 직답은 도구를 만들지 않는다 —
+        # 권한 제외 안내·제외 목록을 만들지 않는다.
+        direct = direct_answer and depth == 0
+        if tool_access is not None and not direct:
             kept_workers, excluded_workers = partition_tool_workers(
                 tool_access, workflow.workers
             )
@@ -781,6 +794,13 @@ class WorkflowCompiler:
             effective_supervisor_prompt = (
                 prefix + excluded_notice + workflow.supervisor_prompt
             )
+            # Design Ref: reference-direct-answer §2.1
+            # — 워커·MCP·미들웨어 조립 전에 끝낸다
+            if direct:
+                return self._compile_direct(
+                    llm, effective_supervisor_prompt, request_id,
+                    self._step_wrapper(tracker, callback, run_id),
+                )
 
             # ToolFactory가 bind_auth_ctx를 지원하면 현재 auth_ctx 주입.
             # (Phase 5에서 ToolFactory에 메서드 추가됨)
@@ -1267,37 +1287,8 @@ class WorkflowCompiler:
             # M3 (AGENT-OBS-003): 노드 함수를 track_step 컨텍스트 매니저로 감싸
             # ai_run_step 자동 영속화 + ai_tool_call.step_id / ai_llm_call.step_id FK 자동 연결.
             # tracker/callback/run_id 중 하나라도 None이면 원본 fn 그대로 반환 (관측성 비활성).
-            _logger = self._logger
-
-            def _wrap_step(
-                node_name: str,
-                node_type: NodeType,
-                fn: Callable[[Any], Awaitable[Any]],
-            ) -> Callable[[Any], Awaitable[Any]]:
-                if tracker is None or callback is None or run_id is None:
-                    return fn
-
-                async def wrapped(state: Any) -> Any:
-                    input_summary = _summarize_state_input(state)
-                    async with track_step(
-                        tracker=tracker,
-                        callback=callback,
-                        run_id=run_id,
-                        node_name=node_name,
-                        node_type=node_type,
-                        input_summary=input_summary,
-                        logger=_logger,
-                    ) as step_ctx:
-                        result = await fn(state)
-                        forced_summary = (
-                            result.pop(STEP_OUTPUT_SUMMARY_KEY, None)
-                            if isinstance(result, dict) else None
-                        )
-                        step_ctx.output_summary = (
-                            forced_summary or _summarize_state_output(result)
-                        )
-                        return result
-                return wrapped
+            # reference-direct-answer §11.2-3: 직답 그래프도 같이 쓰도록 메서드로 추출.
+            _wrap_step = self._step_wrapper(tracker, callback, run_id)
 
             graph = StateGraph(SupervisorState)
             graph.add_node(
@@ -1807,6 +1798,73 @@ class WorkflowCompiler:
             worker_context_block=worker_context_block,
         )
 
+    def _step_wrapper(self, tracker, callback, run_id):
+        """노드 함수를 track_step 으로 감싸는 함수를 돌려준다 (AGENT-OBS-003 M3).
+
+        tracker/callback/run_id 중 하나라도 None 이면 원본 fn 을 그대로 쓴다
+        (관측성 비활성).
+        """
+        logger = self._logger
+
+        def wrap_step(
+            node_name: str,
+            node_type: NodeType,
+            fn: Callable[[Any], Awaitable[Any]],
+        ) -> Callable[[Any], Awaitable[Any]]:
+            if tracker is None or callback is None or run_id is None:
+                return fn
+
+            async def wrapped(state: Any) -> Any:
+                async with track_step(
+                    tracker=tracker, callback=callback, run_id=run_id,
+                    node_name=node_name, node_type=node_type,
+                    input_summary=_summarize_state_input(state), logger=logger,
+                ) as step_ctx:
+                    result = await fn(state)
+                    forced_summary = (
+                        result.pop(STEP_OUTPUT_SUMMARY_KEY, None)
+                        if isinstance(result, dict) else None
+                    )
+                    step_ctx.output_summary = (
+                        forced_summary or _summarize_state_output(result)
+                    )
+                    return result
+            return wrapped
+
+        return wrap_step
+
+    def _compile_direct(self, llm, system_prompt: str, request_id: str, wrap_step):
+        """START → direct_answer → END (reference-direct-answer §2.1).
+
+        생성·근거 판정은 final_answer 와 같은 _generate_final_answer 를 쓴다.
+        """
+
+        async def generate(llm_, llm_messages, sources, question):
+            # module-3 실측(E1): 재작성 루프가 토큰을 14.5k → 23.0k 로 늘렸다.
+            # 직답은 판정 1회 + 문장 제거만 한다 (사용자 결정 2026-11-30).
+            return await self._generate_final_answer(
+                llm_, llm_messages, sources, question, request_id,
+                max_retries=DIRECT_ANSWER_GROUNDING_RETRIES,
+            )
+
+        node = create_direct_answer_node(
+            llm=llm, system_prompt=system_prompt, generate_answer=generate,
+            logger=self._logger,
+            corpus_max_chars=(
+                self._grounded.corpus_max_chars if self._grounded is not None else None
+            ),
+        )
+        graph = StateGraph(SupervisorState)
+        graph.add_node(
+            DIRECT_ANSWER_NODE, wrap_step(DIRECT_ANSWER_NODE, NodeType.OTHER, node)
+        )
+        graph.set_entry_point(DIRECT_ANSWER_NODE)
+        graph.add_edge(DIRECT_ANSWER_NODE, END)
+        self._logger.info(
+            "WorkflowCompiler compile done (direct_answer)", request_id=request_id
+        )
+        return graph.compile()
+
     def _create_final_answer_node(
         self, llm, system_prompt: str, worker_descriptions: str = "",
         request_id: str = "",
@@ -1826,6 +1884,8 @@ class WorkflowCompiler:
         logger = self._logger
 
         async def final_answer_node(state: SupervisorState) -> dict:
+            # reference-direct-answer FR-09: 직전 supervisor purpose 가 남지 않게
+            _set_purpose_if_context(RunPurpose.FINAL_ANSWER)
             messages = state["messages"]
             worker_outputs = [m for m in messages if _is_worker_output(m)]
             search_results = [
@@ -2032,7 +2092,7 @@ class WorkflowCompiler:
 
     async def _generate_final_answer(
         self, llm, llm_messages: list, sources: str, question: str, request_id: str,
-        citation_run=None,
+        citation_run=None, max_retries: int | None = None,
     ):
         """최종 답변 생성 — 근거 루프 활성이면 판정·재작성 (draft-grounding-check §5.3).
 
@@ -2058,8 +2118,11 @@ class WorkflowCompiler:
 
         result = await self._grounded.run(
             generate=generate, question=question, sources=sources,
-            max_retries=self._answer_grounding_max_retries, target="answer",
-            request_id=request_id,
+            max_retries=(
+                self._answer_grounding_max_retries
+                if max_retries is None else max_retries
+            ),
+            target="answer", request_id=request_id,
         )
         response = last["response"]
         if message_text(response) == result.text:

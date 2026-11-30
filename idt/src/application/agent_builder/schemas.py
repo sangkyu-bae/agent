@@ -364,6 +364,14 @@ class RunAgentRequest(BaseModel):
     # (tests/contracts/test_reference_context_callers). None 이면 기존 동작과
     # 같다. 마지막 사용자 메시지 뒤에 덧붙는다 (reference_context.py).
     reference_context: str | None = Field(default=None, max_length=40_000)
+    # reference-direct-answer §3.1: 내부 호출자 전용. True 면 depth 0 그래프를
+    # supervisor·워커 없이 direct_answer 노드 1개로 컴파일한다. HTTP 스키마에 노출하지
+    # 않는다 — 넘기는 곳은 시장 분석 어댑터뿐
+    # (tests/contracts/test_direct_answer_callers).
+    direct_answer: bool = False
+
+
+_INTERNAL_ONLY_FIELDS = ("reference_context", "direct_answer")
 
 
 class RunAgentHttpRequest(RunAgentRequest):
@@ -375,12 +383,14 @@ class RunAgentHttpRequest(RunAgentRequest):
     """
 
     reference_context: SkipJsonSchema[None] = None
+    # reference-direct-answer §7: 직답 플래그도 같은 방식으로 버린다
+    direct_answer: SkipJsonSchema[bool] = False
 
     @model_validator(mode="before")
     @classmethod
     def _drop_internal_fields(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "reference_context" in data:
-            return {k: v for k, v in data.items() if k != "reference_context"}
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if k not in _INTERNAL_ONLY_FIELDS}
         return data
 
 

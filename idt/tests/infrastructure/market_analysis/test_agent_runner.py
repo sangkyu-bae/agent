@@ -180,3 +180,11 @@ async def test_reference_context_over_limit_fails_without_running():
     out = await _run(runner, reference_context="x" * 40_001)
     assert out.failed and out.error == "CONTEXT_TOO_LONG"
     assert uc.calls == []
+
+
+async def test_runs_in_direct_answer_mode():
+    """reference-direct-answer T16: 역할 실행은 supervisor 없이 직답으로 돈다."""
+    uc = FakeUseCase()
+    runner, _ = _runner(uc)
+    await _run(runner)
+    assert uc.calls[0]["request"].direct_answer is True

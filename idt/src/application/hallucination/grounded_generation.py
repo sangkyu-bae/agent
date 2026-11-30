@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from typing import Awaitable, Callable, Literal
 
 
+from src.application.agent_run.purpose_scope import purpose_scope
+from src.domain.agent_run.value_objects import RunPurpose
 from src.domain.hallucination.citation_check import CitationCheckRequest
 from src.domain.hallucination.grounding import GroundingJudgePort, GroundingVerdict
 from src.domain.hallucination.grounding_edit import GroundingEditPolicy
@@ -47,6 +49,11 @@ class GroundedGenerator:
         self._logger = logger
         self._enabled = enabled
         self._corpus_max_chars = corpus_max_chars
+
+    @property
+    def corpus_max_chars(self) -> int:
+        """판정기에 넘기는 근거 상한(자) — 앞에서부터 남는다."""
+        return self._corpus_max_chars
 
     @property
     def active(self) -> bool:
@@ -132,10 +139,12 @@ class GroundedGenerator:
         if citations is not None and not citations.empty:
             kwargs["citations"] = citations  # 없으면 기존 호출 그대로(D-04)
         try:
-            verdict = await self._judge.judge(
-                question=question, sources=sources[: self._corpus_max_chars],
-                generation=text, hints=hints, request_id=request_id, **kwargs,
-            )
+            # reference-direct-answer: 판정 호출은 hallucination_check 로 기록
+            with purpose_scope(RunPurpose.HALLUCINATION_CHECK):
+                verdict = await self._judge.judge(
+                    question=question, sources=sources[: self._corpus_max_chars],
+                    generation=text, hints=hints, request_id=request_id, **kwargs,
+                )
         except Exception as e:
             # D-06: fail-open — 원문을 그대로 쓴다. 초안은 승인 게이트가 최종 방어선.
             # Analysis G-2/G-12: 실패 로그는 여기 한 곳. 메시지는 싣지 않는다 —

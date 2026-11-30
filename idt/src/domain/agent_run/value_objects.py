@@ -67,6 +67,9 @@ class RunPurpose(str, Enum):
     # image-generation-tool D-04: 이미지 생성 1건 = 토큰 0·cost=장당 단가인 호출 행
     IMAGE_GENERATION = "image_generation"
     HALLUCINATION_CHECK = "hallucination_check"
+    # reference-direct-answer FR-09: final_answer·direct_answer 노드의 답변 생성 호출.
+    # ai_llm_call.purpose 는 VARCHAR(50) 이라 마이그레이션이 필요 없다.
+    FINAL_ANSWER = "final_answer"
     OTHER = "other"
 
 
