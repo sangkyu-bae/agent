@@ -21,7 +21,7 @@ from src.domain.market_analysis.judgement_facts import (
     overheated,
     trend_gate,
 )
-from src.domain.market_analysis.sector import SectorInfo
+from src.domain.market_analysis.sector import SectorInfo, overlapping_holdings
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import Regime
 
@@ -179,8 +179,16 @@ def _holding_line(
 ) -> str:
     if sector is None or sector.name is None:
         return "섹터: 미확인 — 섹터 한도를 적용하지 않음"
-    same = sum(1 for name in held if name == sector.name)
-    return f"섹터 보유: {sector.name} {same}/{setting.max_same_sector}종목"
+    # Design Ref: sector-broad-overlap §4.2 — 한도·gate 기록과 같은 겹침 수
+    overlap = overlapping_holdings(sector.name, held)
+    line = (
+        f"섹터 보유: {sector.name} {sum(overlap.values())}/"
+        f"{setting.max_same_sector}종목"
+    )
+    if set(overlap) - {sector.name}:
+        parts = ", ".join(f"{name} {count}" for name, count in overlap.items())
+        line += f" (상·하위 업종 포함: {parts})"
+    return line
 
 
 def render_criteria(

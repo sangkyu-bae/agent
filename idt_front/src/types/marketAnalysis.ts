@@ -209,6 +209,8 @@ export interface MarketDecision {
     trend_gate?: boolean | null;
     // macro-sector-brief §3.5 — 시장 브리프 보정 (모드 off 면 없다)
     macro?: MacroGateRecord;
+    // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
+    disclosures?: DisclosureGateRecord;
   } | null;
   principles_used: number[];
   price_at_decision: number | null;
@@ -705,6 +707,25 @@ export interface MacroGateRecord {
   actual_pass: boolean | null;
   /** macro-brief-high-scope §4.2 — high 검증 이전 규칙 결과 (기록만, 판정에 쓰지 않음) */
   legacy?: { value: number; codes: string[] };
+}
+
+// ── ma-sell-disclosures §3.3 · §4 ─────────────────────────────────────────
+
+export interface DisclosureGateFlag {
+  date: string;
+  category: string;
+  title: string;
+  rcept_no: string;
+  corrected: boolean;
+}
+
+export interface DisclosureGateRecord {
+  status: 'ok' | 'empty' | 'failed' | 'off';
+  since: string | null;
+  count: number;
+  truncated: boolean;
+  error: string | null;
+  critical: DisclosureGateFlag[];
 }
 
 export interface BriefSectorPick {

@@ -7,6 +7,7 @@ from src.application.market_analysis.default_prompts import (
     ROLE_TOKEN_LIMITS,
     ROLE_TOOLS,
 )
+from src.domain.market_analysis.disclosure import CRITICAL_HEADER
 from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.tool_policy import ToolPolicy
 from src.domain.market_analysis.value_objects import AgentRole
@@ -220,3 +221,24 @@ def test_market_brief_prompt_narrows_high_and_asks_for_a_verbatim_quote():
     assert "거시 사건은 medium 이하" in prompt
     assert "고치지 않고 그대로 옮긴다" in prompt
     assert "옮길 문장이 없으면 high 로 적지 않는다" in prompt
+
+
+def test_t21_sell_prompt_reads_disclosure_blocks():
+    """ma-sell-disclosures §6 — 지침이 가리키는 블록 이름 = 참고 자료 블록 이름."""
+    prompt = ROLE_PROMPTS[AgentRole.SELL_JUDGE]
+    assert "진입 이후 공시(제목)" in prompt
+    assert CRITICAL_HEADER in prompt
+    assert "제목에 없는 금액·사유·일정을 추측하지 않는다" in prompt
+    assert "방향을 단정하지 않는다" in prompt
+    # 제목만으로는 실적 방향을 알 수 없다
+    assert "실적 악화 공시" not in prompt
+    assert "공시:" in prompt
+    assert prompt.index("[공시]") < prompt.index("[판단]")
+    assert prompt.index("[투자 관점]") < prompt.index("[공시]")
+
+
+def test_t22_sell_judge_gets_no_dart_tool():
+    """공시는 서버가 조회해 넣는다 — 매도 에이전트에 DART 도구를 주지 않는다."""
+    assert all(
+        src is not ToolSource.DART for src, _ in ROLE_TOOLS[AgentRole.SELL_JUDGE]
+    )

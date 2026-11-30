@@ -14,10 +14,13 @@ from src.domain.market_analysis.sector import (
     KIS_SECTOR_NAMES,
     KSIC_TO_SECTOR,
     SECTOR_INDEX_CODES,
+    SECTOR_PARENT,
     SectorConcentrationPolicy,
     SectorInfo,
+    overlapping_holdings,
     sector_from_ksic,
     sector_index_code,
+    sectors_overlap,
 )
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
@@ -81,6 +84,85 @@ def test_free_text_sectors_of_old_positions_do_not_match():
     같은 섹터로 세지 않는다.
     """
     assert _check(ELEC, ["반도체", "반도체", "반도체"]) == ()
+
+
+# ── 넓은 업종명 겹침 (sector-broad-overlap design §0, §3, §8.2) ────────────
+
+MFG = SectorInfo(name="제조", code="0027", source="kis", level="large")
+FIN = SectorInfo(name="금융", code="0021", source="kis", level="large")
+CHEM = SectorInfo(name="화학", code="0008", source="kis", level="mid")
+
+
+def test_parent_table_uses_only_kis_sector_names():  # D-1
+    assert set(SECTOR_PARENT) <= KIS_SECTOR_NAMES
+    assert set(SECTOR_PARENT.values()) <= KIS_SECTOR_NAMES
+
+
+def test_parent_table_follows_the_master_hierarchy():  # D-2
+    children: dict[str, set[str]] = {}
+    for child, parent in SECTOR_PARENT.items():
+        children.setdefault(parent, set()).add(child)
+    # KIS '금융' 대분류만 있는 종목은 대부분 사업 지주사·스팩이다(analysis I-1)
+    # — 증권·보험과 겹치게 하지 않는다.
+    assert set(children) == {"제조"}
+    assert len(children["제조"]) == 13
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [("화학", "화학"), ("제조", "화학"), ("화학", "제조"), ("금융", "금융")],
+)
+def test_same_or_parent_child_names_overlap(a: str, b: str):  # D-3
+    assert sectors_overlap(a, b)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("화학", "제약"),
+        ("제조", "금융"),
+        ("금융", "증권"),
+        ("보험", "금융"),
+        ("반도체", "제조"),
+    ],
+)
+def test_siblings_and_unrelated_names_do_not_overlap(a: str, b: str):  # D-4
+    assert not sectors_overlap(a, b)
+
+
+def test_overlapping_holdings_counts_by_held_name():  # D-5
+    held = ["전기·전자", "화학", None, "유통", "화학"]
+    assert overlapping_holdings("제조", held) == {"전기·전자": 1, "화학": 2}
+
+
+def test_overlapping_holdings_of_an_unknown_sector_is_empty():  # D-6
+    assert overlapping_holdings(None, ["제조", "화학"]) == {}
+
+
+def test_a_broad_candidate_counts_its_child_holdings():  # D-7 (Plan SC-1)
+    reasons = _check(MFG, ["전기·전자", "화학", "제약"])
+    assert reasons == ("SECTOR_LIMIT(제조 3>=3)",)
+
+
+def test_a_child_candidate_counts_broad_and_same_holdings_only():  # D-8 (SC-2)
+    assert _check(ELEC, ["제조", "전기·전자", "화학"]) == ()
+    assert overlapping_holdings("전기·전자", ["제조", "전기·전자", "화학"]) == {
+        "제조": 1,
+        "전기·전자": 1,
+    }
+
+
+def test_the_ratio_uses_the_overlap_count():  # D-9 (SC-3)
+    reasons = _check(MFG, ["화학", "제약", "유통", "건설"])
+    assert reasons == ("SECTOR_RATIO(제조 0.60>0.30)",)
+
+
+def test_broad_finance_does_not_overlap_securities_or_insurance():  # analysis I-1
+    assert _check(FIN, ["증권", "보험", "증권"]) == ()
+
+
+def test_broad_holdings_block_a_child_candidate():  # D-10
+    assert _check(CHEM, ["제조"] * 3) == ("SECTOR_LIMIT(화학 3>=3)",)
 
 
 # ── KSIC 보충표 (코스닥 업종 공백) ─────────────────────────────────────────
