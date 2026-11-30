@@ -314,7 +314,12 @@ async def test_enter_stores_the_system_sector_and_the_evidence_in_gate():
     assert d.gate["score"] == {"model": 8, "applied": 8, "capped": False}
     assert d.gate["trend_gate"] is False
     assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
-    assert d.gate["sector"] == {"name": "전기·전자", "held_same": 0, "reasons": []}
+    assert d.gate["sector"] == {
+        "name": "전기·전자",
+        "held_same": 0,
+        "overlap": {},
+        "reasons": [],
+    }
     (pos,) = positions.rows.values()
     assert (pos["sector"], pos["sector_code"], pos["sector_source"]) == (
         "전기·전자",
@@ -356,6 +361,36 @@ async def test_sector_limit_blocks_the_fourth_stock():
     assert d.decision == "skip"
     assert "SECTOR_LIMIT(전기·전자 3>=3)" in d.skip_reason
     assert d.gate["sector"]["held_same"] == 3
+
+
+async def test_a_broad_sector_counts_child_holdings_in_gate_and_context():
+    """sector-broad-overlap design §8.3 A-4·A-5 — 게이트·기록·참고 자료가 같은 수."""
+    positions = FakePositions()
+    for symbol, sector in (
+        ("000010", "전기·전자"),
+        ("000020", "화학"),
+        ("000030", "제약"),
+    ):
+        positions.seed(symbol=symbol, sector=sector)
+    judge, runner, positions, decisions, _ = _judge(
+        answer=ENTER_V2, positions=positions
+    )
+    mfg = SectorInfo("제조", "0027", "kis", "large", "kospi")
+    await judge(_v2_target(sector=mfg), _v2_result(), SETTING, "r")
+    (d,) = decisions.rows
+    assert d.decision == "skip"
+    assert "SECTOR_LIMIT(제조 3>=3)" in d.skip_reason
+    assert d.gate["sector"] == {
+        "name": "제조",
+        "held_same": 3,
+        "overlap": {"전기·전자": 1, "화학": 1, "제약": 1},
+        "reasons": ["SECTOR_LIMIT(제조 3>=3)"],
+    }
+    ctx = runner.runs[0]["reference_context"]
+    assert (
+        "섹터 보유: 제조 3/3종목 (상·하위 업종 포함: 전기·전자 1, 화학 1, 제약 1)"
+        in ctx
+    )
 
 
 async def test_unknown_sector_is_recorded_but_not_blocked():
