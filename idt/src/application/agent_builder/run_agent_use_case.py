@@ -47,6 +47,7 @@ from src.application.agent_builder.message_content import (
     message_text,
     redact_messages,
 )
+from src.application.agent_builder.message_normalization import ends_on_user_message
 from src.application.image_generation.answer_links import append_generated_images
 from src.domain.agent_attachment.exceptions import VisionNotSupportedError
 from src.domain.agent_attachment.interfaces import ImageBlockBuilderPort
@@ -2096,9 +2097,10 @@ class RunAgentUseCase:
     def _parse_result(self, result: dict) -> tuple[str, list[str]]:
         messages = result.get("messages", [])
         answer = ""
-        if messages:
-            last = messages[-1]
-            answer = message_text(last)
+        # 마지막이 사용자 메시지면 런이 답 없이 끝난 것.
+        # 요청문을 답으로 돌려주지 않는다 (2026-11-30 시장 분석 섹션 24%).
+        if messages and not ends_on_user_message(messages):
+            answer = message_text(messages[-1])
 
         tools_used = list({
             getattr(m, "name", None)

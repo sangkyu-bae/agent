@@ -519,6 +519,21 @@ _LIMIT_NOTICE_CAUSES = {
 }
 
 
+def _no_worker_block(state: SupervisorState) -> str:
+    """워커 산출이 0건일 때의 결과 블록.
+
+    한도 도달이면 그대로 '수집된 결과 없음'. 그 외는 supervisor 가 워커 없이 답 없는
+    FINISH 를 해 들어온 경우다 — 대화에 이미 자료가 있으니 그것으로 답을 쓰게 한다.
+    '결과 없음'만 주면 모델이 '결과 없음'이라고 답할 수 있다(2026-11-30 시장 분석).
+    """
+    if state.get("limit_reached"):
+        return "(수집된 결과 없음)"
+    return (
+        "(수집된 결과 없음)\n"
+        "워커를 호출하지 않았습니다. 대화에 주어진 자료와 지침으로 답변을 작성하세요."
+    )
+
+
 def _render_limit_notice(reason: str) -> str:
     """limit_reason → 안내 지시 블록. 미지 사유(빈 값·구 스냅샷)는 일반 문구."""
     title = _LIMIT_NOTICE_TITLES.get(reason, "실행 한도 도달 안내")
@@ -1870,7 +1885,7 @@ class WorkflowCompiler:
             )
             if not blocks:
                 logger.warning("final_answer_node: no worker outputs found")
-                blocks.append("(수집된 결과 없음)")
+                blocks.append(_no_worker_block(state))
 
             # agent-recursion-limit D7-① / agent-token-limit D9: 한도 도달 시 사유별
             # 안내 지시 블록. limit_reason 키가 없는 재개 스냅샷은 일반 문구로 폴백.
