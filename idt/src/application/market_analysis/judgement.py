@@ -404,6 +404,7 @@ class BuyJudgement:
             f"[리포트 요약]\n{result.summary[:SUMMARY_MAX]}",
             f"[투자 시나리오]\n{result.strategy[:STRATEGY_MAX]}",
             _fundamentals_block(getattr(result, "fundamentals", None)),
+            _technical_block(getattr(result, "technical", None)),
             header,
             target.market_context,
             render_account(held, setting),
@@ -422,6 +423,11 @@ class BuyJudgement:
 def _fundamentals_block(text: str | None) -> str:
     """재무 확인(F1~F4) 재료 — 재무·기업 섹션 본문. 없으면 데이터 없음."""
     return f"[재무·기업 섹션 — 재무 확인 재료]\n{text or '데이터 없음'}"
+
+
+def _technical_block(text: str | None) -> str:
+    """손절가·목표가 재료 — 기술적 분석 섹션의 지지·저항. 없으면 데이터 없음."""
+    return f"[기술적 분석 섹션 — 가격 수준 재료]\n{text or '데이터 없음'}"
 
 
 def _join(first: str | None, second: str) -> str:

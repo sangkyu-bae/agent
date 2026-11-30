@@ -125,6 +125,15 @@ def test_buy_rationale_asks_for_reasoning_not_three_lines():
     assert "1000자 이내" in prompt  # 길이 상한 — 길어져 JSON 이 깨지지 않게
 
 
+def test_buy_price_levels_come_from_the_block_the_judge_actually_gets():
+    """지침이 가리키는 가격 재료 이름과 매수 판단 자료의 블록 이름이 같아야 한다."""
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    assert "[기술적 분석 섹션 — 가격 수준 재료]" in prompt
+    # 매수 판단에는 일봉 표를 넘기지 않는다
+    assert "일봉 근거의 고점·저점" not in prompt
+    assert "장중 미확정 봉의 당일 고가·저가는 지지·저항으로 쓰지 않는다" in prompt
+
+
 def test_sell_reason_asks_for_structured_reasoning():
     prompt = ROLE_PROMPTS[AgentRole.SELL_JUDGE]
     for label in ("매수 근거:", "현재 위치:", "판단:"):
