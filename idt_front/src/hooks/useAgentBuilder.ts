@@ -58,6 +58,8 @@ export const useCreateBuilderAgent = () =>
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agentBuilder.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.agentStore.all });
+      // sidebar-agent-folders §10: 새 에이전트가 채팅 사이드바에 바로 보이도록
+      queryClient.invalidateQueries({ queryKey: queryKeys.agent.all });
     },
   });
 
@@ -87,5 +89,6 @@ export const useDeleteBuilderAgent = () =>
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agentBuilder.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.agentStore.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.agent.all });
     },
   });

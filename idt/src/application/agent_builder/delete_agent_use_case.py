@@ -9,6 +9,7 @@ from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
 if TYPE_CHECKING:
     from src.application.agent_builder.auto_fork_service import AutoForkService
+    from src.application.agent_folder.placement_service import AgentPlacementService
 
 
 class DeleteAgentUseCase:
@@ -19,6 +20,7 @@ class DeleteAgentUseCase:
         auto_fork_service: AutoForkService | None = None,
         document_template_repo=None,
         document_generation_type_repo=None,
+        placement_service: AgentPlacementService | None = None,
     ) -> None:
         self._repository = repository
         self._logger = logger
@@ -27,6 +29,8 @@ class DeleteAgentUseCase:
         self._document_template_repo = document_template_repo
         # doc-generator: 종속 문서 유형 soft-delete
         self._document_generation_type_repo = document_generation_type_repo
+        # sidebar-agent-folders §2.3: 자동 포크로 옮기고 남은 즐겨찾기·폴더 소속 정리
+        self._placement_service = placement_service
 
     async def execute(
         self,
@@ -70,6 +74,9 @@ class DeleteAgentUseCase:
                 )
 
             await self._repository.soft_delete(agent_id, request_id)
+
+            if self._placement_service is not None:
+                await self._placement_service.remove_for_agent(agent_id, request_id)
 
             # 종속 문서 템플릿 soft-delete (Plan 결정 7 — 원본 파일 보관).
             if self._document_template_repo is not None:

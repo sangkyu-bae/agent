@@ -53,18 +53,24 @@ describe('layoutStore — 에이전트 그룹 접기 (sidebar-agent-list)', () =
   });
 
   it('ST2: toggleAgentGroup은 키를 추가했다가 다시 제거한다', () => {
-    useLayoutStore.getState().toggleAgentGroup('owned');
-    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['owned']);
-    useLayoutStore.getState().toggleAgentGroup('pinned');
-    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['owned', 'pinned']);
-    useLayoutStore.getState().toggleAgentGroup('owned');
-    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['pinned']);
+    useLayoutStore.getState().toggleAgentGroup('other');
+    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['other']);
+    useLayoutStore.getState().toggleAgentGroup('favorite');
+    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['other', 'favorite']);
+    useLayoutStore.getState().toggleAgentGroup('other');
+    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['favorite']);
   });
 
   it('ST3: 접기 상태가 layout-preferences에 저장된다', () => {
-    useLayoutStore.getState().toggleAgentGroup('forked');
+    useLayoutStore.getState().toggleAgentGroup('folder:f-1');
     const raw = localStorage.getItem('layout-preferences');
-    expect(JSON.parse(raw!).state.collapsedAgentGroups).toEqual(['forked']);
+    expect(JSON.parse(raw!).state.collapsedAgentGroups).toEqual(['folder:f-1']);
+  });
+
+  it('ST3b: removeAgentGroup은 삭제된 폴더의 접힘 키를 지운다', () => {
+    useLayoutStore.setState({ collapsedAgentGroups: ['folder:f-1', 'other'] });
+    useLayoutStore.getState().removeAgentGroup('folder:f-1');
+    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['other']);
   });
 
   it('ST4: 필드가 없는 구 저장값을 복원해도 빈 배열로 동작한다', async () => {
@@ -87,7 +93,19 @@ describe('layoutStore — 에이전트 그룹 접기 (sidebar-agent-list)', () =
       return useLayoutStore.getState().collapsedAgentGroups;
     };
     expect(await restore(null)).toEqual([]);
-    expect(await restore('owned')).toEqual([]);
-    expect(await restore(['owned', 'bogus', 3])).toEqual(['owned']);
+    expect(await restore('other')).toEqual([]);
+    expect(await restore(['other', 'bogus', 3])).toEqual(['other']);
+  });
+
+  it('F12: 구 출처 그룹 키(pinned·owned 등)는 복원 시 버린다 (sidebar-agent-folders)', async () => {
+    localStorage.setItem(
+      'layout-preferences',
+      JSON.stringify({
+        state: { collapsedAgentGroups: ['pinned', 'owned', 'folder:x', 'favorite', 'folder:'] },
+        version: 0,
+      }),
+    );
+    await useLayoutStore.persist.rehydrate();
+    expect(useLayoutStore.getState().collapsedAgentGroups).toEqual(['folder:x', 'favorite']);
   });
 });

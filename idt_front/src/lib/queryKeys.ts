@@ -60,6 +60,11 @@ export const queryKeys = {
     /** 내 에이전트 통합 목록 */
     my: (params?: import('@/types/agent').MyAgentsParams) =>
       [...queryKeys.agent.all, 'my', params] as const,
+    /**
+     * sidebar-agent-folders §10: 사이드바 라이브러리. 'my' 아래에 두지 않아 agent.my() 와 겹치지 않고,
+     * 기존 agent.all 무효화(구독·해지·수정)가 사이드바도 갱신한다.
+     */
+    library: () => [...queryKeys.agent.all, 'library'] as const,
   },
 
   // ── Auth ───────────────────────────────────────────────

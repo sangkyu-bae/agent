@@ -106,6 +106,13 @@ export const API_ENDPOINTS = {
   AGENT_FORK: (agentId: string) => `/api/v1/agents/${agentId}/fork`,
   AGENT_FORK_STATS: (agentId: string) => `/api/v1/agents/${agentId}/forks`,
 
+  // sidebar-agent-folders §4.1 — 사이드바 즐겨찾기·폴더
+  AGENT_SIDEBAR: '/api/v1/agents/my/sidebar',
+  AGENT_FAVORITE: (agentId: string) => `/api/v1/agents/${agentId}/favorite`,
+  AGENT_FOLDERS: (agentId: string) => `/api/v1/agents/${agentId}/folders`,
+  AGENT_FOLDER_LIST: '/api/v1/agent-folders',
+  AGENT_FOLDER: (folderId: string) => `/api/v1/agent-folders/${folderId}`,
+
   // Agent Store
   AGENT_STORE_LIST: '/api/v1/agents',
   AGENT_STORE_DETAIL: (agentId: string) => `/api/v1/agents/${agentId}`,

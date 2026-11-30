@@ -39,6 +39,8 @@ export const useSubscribeAgent = () =>
       agentStoreService.subscribe(agentId).then((r) => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agentStore.all });
+      // sidebar-agent-folders: 채팅 사이드바(agent.library)도 갱신
+      queryClient.invalidateQueries({ queryKey: queryKeys.agent.all });
     },
   });
 
@@ -48,6 +50,7 @@ export const useUnsubscribeAgent = () =>
       agentStoreService.unsubscribe(agentId).then(() => undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agentStore.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.agent.all });
     },
   });
 
@@ -59,6 +62,8 @@ export const useUpdateSubscription = () =>
         .then((r) => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agentStore.all });
+      // sidebar-agent-folders §4.2: is_pinned 는 서버에서 즐겨찾기로 연결된다
+      queryClient.invalidateQueries({ queryKey: queryKeys.agent.all });
     },
   });
 
@@ -70,6 +75,7 @@ export const useForkAgent = () =>
         .then((r) => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agentStore.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.agent.all });
     },
   });
 

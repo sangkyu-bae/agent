@@ -6,7 +6,6 @@ import {
   useMyAgents,
   useSubscribeAgent,
   useUnsubscribeAgent,
-  useTogglePin,
   useForkAgent,
 } from '@/hooks/useAgentSubscription';
 import { toAgentSummary } from '@/services/agentSubscriptionService';
@@ -111,21 +110,6 @@ describe('useUnsubscribeAgent', () => {
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-  });
-});
-
-describe('useTogglePin', () => {
-  it('SUB-5: is_pinned 토글 후 응답 반환', async () => {
-    const { result } = renderHook(() => useTogglePin(), {
-      wrapper: createWrapper(),
-    });
-
-    await act(async () => {
-      result.current.mutate({ agentId: 'agent-1', is_pinned: true });
-    });
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.is_pinned).toBe(true);
   });
 });
 

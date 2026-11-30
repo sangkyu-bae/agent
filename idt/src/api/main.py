@@ -107,6 +107,13 @@ from src.api.routes.doc_chunk_router import (
     router as doc_chunk_router,
     get_doc_chunk_use_case,
 )
+from src.api.routes.agent_library_router import (
+    get_favorite_use_case as get_agent_favorite_use_case,
+    get_folder_use_case as get_agent_folder_use_case,
+    get_set_agent_folders_use_case,
+    get_sidebar_library_use_case,
+)
+from src.api.routes.agent_library_router import router as agent_library_router
 from src.api.routes.agent_builder_router import (
     router as agent_builder_router,
     get_create_agent_use_case,
@@ -3145,6 +3152,71 @@ def _build_search_pipeline_llm_model() -> LlmModel | None:
     )
 
 
+def make_agent_placement_service(session: AsyncSession, logger):
+    """sidebar-agent-folders §2.3: 즐겨찾기·폴더 정리 서비스 (요청 세션 공유)."""
+    from src.application.agent_folder.placement_service import AgentPlacementService
+    from src.infrastructure.agent_folder.favorite_repository import (
+        AgentFavoriteRepository,
+    )
+    from src.infrastructure.agent_folder.folder_repository import AgentFolderRepository
+
+    return AgentPlacementService(
+        favorite_repo=AgentFavoriteRepository(session=session, logger=logger),
+        folder_repo=AgentFolderRepository(session=session, logger=logger),
+        logger=logger,
+    )
+
+
+def create_agent_library_factories():
+    """sidebar-agent-folders §4: 사이드바 조회·즐겨찾기·폴더 유스케이스 DI."""
+    from src.application.agent_folder.favorite_use_case import FavoriteUseCase
+    from src.application.agent_folder.folder_use_case import FolderUseCase
+    from src.application.agent_folder.get_sidebar_library_use_case import (
+        GetSidebarLibraryUseCase,
+    )
+    from src.application.agent_folder.set_agent_folders_use_case import (
+        SetAgentFoldersUseCase,
+    )
+    from src.infrastructure.agent_folder.favorite_repository import (
+        AgentFavoriteRepository,
+    )
+    from src.infrastructure.agent_folder.folder_repository import AgentFolderRepository
+    from src.infrastructure.agent_folder.library_reader import AgentLibraryReader
+
+    app_logger = get_app_logger()
+
+    def sidebar_factory(session: AsyncSession = Depends(get_session)):
+        return GetSidebarLibraryUseCase(
+            reader=AgentLibraryReader(session=session, logger=app_logger),
+            favorite_repo=AgentFavoriteRepository(session=session, logger=app_logger),
+            folder_repo=AgentFolderRepository(session=session, logger=app_logger),
+            logger=app_logger,
+            opener_repo=AgentOpenerRepository(session=session, logger=app_logger),
+        )
+
+    def favorite_factory(session: AsyncSession = Depends(get_session)):
+        return FavoriteUseCase(
+            reader=AgentLibraryReader(session=session, logger=app_logger),
+            favorite_repo=AgentFavoriteRepository(session=session, logger=app_logger),
+            logger=app_logger,
+        )
+
+    def folder_factory(session: AsyncSession = Depends(get_session)):
+        return FolderUseCase(
+            folder_repo=AgentFolderRepository(session=session, logger=app_logger),
+            logger=app_logger,
+        )
+
+    def set_folders_factory(session: AsyncSession = Depends(get_session)):
+        return SetAgentFoldersUseCase(
+            reader=AgentLibraryReader(session=session, logger=app_logger),
+            folder_repo=AgentFolderRepository(session=session, logger=app_logger),
+            logger=app_logger,
+        )
+
+    return sidebar_factory, favorite_factory, folder_factory, set_folders_factory
+
+
 def create_agent_builder_factories():
     """Return per-request DI factories for Agent Builder use cases."""
     app_logger = get_app_logger()
@@ -3679,6 +3751,8 @@ def create_agent_builder_factories():
         return SubscriptionRepository(session=session, logger=app_logger)
 
     def delete_uc_factory(session: AsyncSession = Depends(get_session)):
+        # sidebar-agent-folders §2.3: 같은 세션 — 삭제·자동 포크·정리가 한 트랜잭션
+        placement = make_agent_placement_service(session, app_logger)
         return DeleteAgentUseCase(
             repository=_make_repo(session),
             logger=app_logger,
@@ -3686,7 +3760,9 @@ def create_agent_builder_factories():
                 agent_repo=_make_repo(session),
                 subscription_repo=_make_sub_repo(session),
                 logger=app_logger,
+                placement_service=placement,
             ),
+            placement_service=placement,
             document_template_repo=_make_document_template_repo(session),
             # doc-generator: 종속 문서 유형 soft-delete 캐스케이드
             document_generation_type_repo=_make_document_generation_type_repo(
@@ -3699,6 +3775,8 @@ def create_agent_builder_factories():
             agent_repo=_make_repo(session),
             subscription_repo=_make_sub_repo(session),
             logger=app_logger,
+            # sidebar-agent-folders §2.3: 해지 시 정리, PATCH 고정 → 즐겨찾기
+            placement_service=make_agent_placement_service(session, app_logger),
         )
 
     def fork_uc_factory(session: AsyncSession = Depends(get_session)):
@@ -6641,6 +6719,15 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_fork_agent_use_case] = _fork_uc
     app.dependency_overrides[get_list_my_agents_use_case] = _list_my_uc
     app.dependency_overrides[get_list_available_sub_agents_use_case] = _list_available_sub_agents_uc
+
+    # sidebar-agent-folders §4: 사이드바 즐겨찾기·폴더
+    (
+        _sidebar_uc, _favorite_uc, _folder_uc, _set_folders_uc,
+    ) = create_agent_library_factories()
+    app.dependency_overrides[get_sidebar_library_use_case] = _sidebar_uc
+    app.dependency_overrides[get_agent_favorite_use_case] = _favorite_uc
+    app.dependency_overrides[get_agent_folder_use_case] = _folder_uc
+    app.dependency_overrides[get_set_agent_folders_use_case] = _set_folders_uc
     app.dependency_overrides[get_load_mcp_tools_use_case] = create_load_mcp_tools_factory()
 
     # Agent Webhook DI (agent-webhook Design §4-5 + M2 §4-6)
@@ -7362,6 +7449,8 @@ def create_app() -> FastAPI:
     app.include_router(conversation_history_router)
     app.include_router(ingest_router)
     app.include_router(doc_chunk_router)
+    # sidebar-agent-folders §4.1: /agents/my/sidebar 가 /agents/{agent_id} 보다 먼저 매칭되도록
+    app.include_router(agent_library_router)
     app.include_router(agent_builder_router)
     app.include_router(agent_schedule_router)
     app.include_router(agent_schedule_trigger_router)
