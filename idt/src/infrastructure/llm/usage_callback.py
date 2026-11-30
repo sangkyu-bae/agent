@@ -183,6 +183,11 @@ class UsageCallback(AsyncCallbackHandler):
     def set_purpose(self, purpose: Optional[RunPurpose]) -> None:
         self._current_purpose = purpose
 
+    @property
+    def current_purpose(self) -> RunPurpose | None:
+        """현재 purpose — purpose_scope 가 구간 종료 시 되돌릴 값."""
+        return self._current_purpose
+
     def enter_step(self, step_id: str) -> None:
         self._current_step_id = step_id
         # M3: step_index monotonic increment (run 내 단조 증가, exit에서 reset 안 함)

@@ -11,6 +11,7 @@ _NUMBERED_ITEM = re.compile(r"(?m)^[ \t]*\d+[.)]")
 _PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 _LIST_ITEM_START = re.compile(r"\n(?=[ \t]*(?:[-*•·]|\d+[.)])[ \t])")
 _BLANK_RUN = re.compile(r"\n[ \t]*\n(?:[ \t]*\n)*")
+_FENCE_MARK = re.compile(r"(?m)^[ \t]*```")
 
 
 class GroundingEditPolicy:
@@ -36,13 +37,18 @@ class GroundingEditPolicy:
         L3 실측: 초안이 문장 중간에 '  \\n' 으로 줄을 바꿔, 줄 단위로 자르면
         "가능 여부는" 같은 조각이 남았다.
         """
+        # reference-direct-answer §8.2: 코드 펜스(```json 판단 블록 등) 안은
+        # 지우지 않는다
+        fences = cls._fence_ranges(text)
         matches = [
             m for c in claims if c.span.strip()
             for m in cls._span_pattern(c.span).finditer(text)
+            if not any(s <= m.start() < e for s, e in fences)
         ]
         if not matches:
             return text
-        bounds = cls._boundaries(text)
+        # 펜스 경계도 문장 경계로 둔다 — 펜스 밖 문장 제거가 펜스 안으로 번지지 않게
+        bounds = sorted({*cls._boundaries(text), *(p for r in fences for p in r)})
         ranges = sorted(cls._enclosing(bounds, m.start(), m.end()) for m in matches)
         out, cursor = [], 0
         for start, end in ranges:
@@ -80,6 +86,16 @@ class GroundingEditPolicy:
             points.update((m.start(), m.end()))
         points.update(m.start() for m in _LIST_ITEM_START.finditer(text))
         return sorted(points)
+
+    @staticmethod
+    def _fence_ranges(text: str) -> list[tuple[int, int]]:
+        """``` 로 열고 닫는 구간 [start, end). 닫히지 않은 펜스는 글 끝까지."""
+        marks = [m.start() for m in _FENCE_MARK.finditer(text)]
+        ranges = []
+        for i in range(0, len(marks), 2):
+            end = marks[i + 1] + 3 if i + 1 < len(marks) else len(text)
+            ranges.append((marks[i], end))
+        return ranges
 
     @staticmethod
     def _enclosing(bounds: list[int], start: int, end: int) -> tuple[int, int]:
