@@ -24,6 +24,7 @@ from src.infrastructure.market_analysis.account_repository import PositionReposi
 from src.infrastructure.market_analysis.models import (
     MaPositionModel,
     MaReportModel,
+    MaReportSectionModel,
     MaRoundItemModel,
     MaRoundModel,
     MaSettingModel,
@@ -49,6 +50,7 @@ async def factory() -> AsyncGenerator[async_sessionmaker, None]:
                 tables=[
                     MaRoundModel.__table__,
                     MaReportModel.__table__,
+                    MaReportSectionModel.__table__,
                     MaRoundItemModel.__table__,
                     MaPositionModel.__table__,
                     MaSettingModel.__table__,
@@ -196,9 +198,57 @@ async def test_analysis_attempts_counts_failed_rows_g8(factory):
     )
 
 
-async def test_abandon_running_u11(factory):
+async def _report(factory, round_id, created_at, status="running"):
+    async with factory() as s, s.begin():
+        report = MaReportModel(
+            symbol="A",
+            name="a",
+            trade_date=DAY,
+            round_id=round_id,
+            status=status,
+            provisional=False,
+            signals=[],
+            created_at=created_at,
+        )
+        s.add(report)
+        await s.flush()
+        return report.id
+
+
+async def test_running_activity_is_the_latest_of_start_report_and_section(factory):
+    """회수 판정 재료 — 회차 시작·리포트 생성·섹션 저장 중 가장 늦은 시각."""
+    repo = RoundRepository(factory, MagicMock())
+    busy = await _claim(repo, slot="10:00")
+    idle = await _claim(repo, slot="14:00")
+    finished = await _claim(repo, slot="18:10")
+    async with factory() as s, s.begin():
+        for rid in (busy, idle, finished):
+            (await s.get(MaRoundModel, rid)).started_at = datetime(2026, 11, 30, 3, 0)
+        (await s.get(MaRoundModel, finished)).status = RoundStatus.DONE.value
+    report_id = await _report(factory, busy, datetime(2026, 11, 30, 3, 5))
+    async with factory() as s, s.begin():
+        s.add(
+            MaReportSectionModel(
+                report_id=report_id,
+                role="section_flow",
+                status="done",
+                content="x",
+                tokens=0,
+                cost_usd=Decimal("0"),
+                created_at=datetime(2026, 11, 30, 3, 9),
+            )
+        )
+    activity = dict(await repo.running_activity("r"))
+    assert activity == {
+        busy: datetime(2026, 11, 30, 3, 9),
+        idle: datetime(2026, 11, 30, 3, 0),
+    }
+
+
+async def test_abandon_rounds_only_touches_the_given_running_rounds_u11(factory):
     repo = RoundRepository(factory, MagicMock())
     rid = await _claim(repo)
+    other = await _claim(repo, slot="14:00")
     await repo.add_items(
         round_id=rid,
         request_id="r",
@@ -207,7 +257,19 @@ async def test_abandon_running_u11(factory):
             RoundItemDraft("B", "b", (), ItemStatus.DONE.value),
         ],
     )
-    assert await repo.abandon_running("r") == 1
+    assert await repo.abandon_rounds([rid], "r") == 1
+    async with factory() as s:
+        assert (await s.get(MaRoundModel, other)).status == "running"
+    # 이미 끝난(또는 회수된) 회차는 다시 바꾸지 않는다
+    assert await repo.abandon_rounds([rid], "r") == 0
+    assert await repo.abandon_rounds([], "r") == 0
+    await repo.finish_round(
+        round_id=other,
+        status=RoundStatus.DONE,
+        counts=RoundCounts(),
+        error=None,
+        request_id="r",
+    )
     async with factory() as s:
         r = await s.get(MaRoundModel, rid)
         items = {
@@ -244,7 +306,7 @@ async def test_session_setting_reader_defaults(factory):
     assert s.enabled is False
 
 
-async def test_abandon_running_also_fails_running_reports_of_that_round(factory):
+async def test_abandon_rounds_also_fails_running_reports_of_that_round(factory):
     """중간 점검 I2: 재시작 회수가 그 회차의 running 리포트도 failed 로 닫는다."""
 
     repo = RoundRepository(factory, MagicMock())
@@ -264,7 +326,7 @@ async def test_abandon_running_also_fails_running_reports_of_that_round(factory)
                     created_at=now,
                 )
             )
-    await repo.abandon_running("r")
+    await repo.abandon_rounds([rid], "r")
     async with factory() as s:
         rows = (
             await s.execute(select(MaReportModel).order_by(MaReportModel.id))

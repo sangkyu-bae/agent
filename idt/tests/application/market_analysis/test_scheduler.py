@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -115,12 +115,28 @@ async def test_busy_when_another_instance_runs():
     assert await s.tick("r") == [("10:00", f"skipped:{SkipReason.BUSY}")]
 
 
-async def test_recover_abandons_running_rounds_u11():
+async def test_recover_abandons_only_stale_running_rounds_u11():
+    """2026-11-30: 다른 프로세스의 기동이 진행 중 회차(활동 4분 전)를 abandoned 로
+    덮었다. 마지막 활동이 30분 넘게 끊긴 회차만 회수한다."""
     rounds = FakeRounds()
-    rounds.rounds[1] = {"status": "running"}
+    ago = {1: timedelta(minutes=40), 2: timedelta(minutes=4), 3: timedelta(hours=3)}
+    for rid, status in ((1, "running"), (2, "running"), (3, "done")):
+        rounds.rounds[rid] = {"status": status, "last_activity": THU_1005 - ago[rid]}
     s, rounds, _ = _scheduler(rounds=rounds)
     assert await s.recover("r") == 1
-    assert rounds.rounds[1]["status"] == "abandoned"
+    assert [rounds.rounds[i]["status"] for i in (1, 2, 3)] == [
+        "abandoned",
+        "running",
+        "done",
+    ]
+
+
+async def test_recover_with_nothing_stale_does_not_write():
+    rounds = FakeRounds()
+    rounds.rounds[1] = {"status": "running", "last_activity": THU_1005}
+    s, rounds, _ = _scheduler(rounds=rounds)
+    assert await s.recover("r") == 0
+    assert rounds.abandon_calls == 0
 
 
 async def test_stop_cancels_running_round():

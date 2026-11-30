@@ -228,9 +228,14 @@ class RoundStore(Protocol):
         예산 (FR-02, G8). 같은 종목이 다시 실패하면 다시 센다."""
         ...
 
-    async def abandon_running(self, request_id: str) -> int:
-        """기동 시 회수 — running 회차를 abandoned
-        로, 그 회차의 queued/analyzing 종목을 failed 로."""
+    async def running_activity(self, request_id: str) -> list[tuple[int, datetime]]:
+        """running 회차마다 (회차 ID, 마지막 활동 시각 UTC) — 시작·리포트 생성·
+        섹션 저장 중 가장 늦은 것. 회수 판정(RoundRecoveryPolicy) 재료."""
+        ...
+
+    async def abandon_rounds(self, round_ids: list[int], request_id: str) -> int:
+        """주어진 회차 중 아직 running 인 것만 abandoned 로, 그 회차의 queued/analyzing
+        종목은 failed 로, running 리포트는 failed 로. 바꾼 회차 수를 돌려준다."""
         ...
 
 

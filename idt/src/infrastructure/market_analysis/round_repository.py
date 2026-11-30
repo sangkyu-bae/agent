@@ -27,6 +27,7 @@ from src.domain.market_analysis.value_objects import (
 )
 from src.infrastructure.market_analysis.models import (
     MaReportModel,
+    MaReportSectionModel,
     MaRoundItemModel,
     MaRoundModel,
 )
@@ -192,15 +193,58 @@ class RoundRepository:
         async with self._sf() as session:
             return int((await session.execute(stmt)).scalar_one() or 0)
 
-    async def abandon_running(self, request_id: str) -> int:
+    async def running_activity(self, request_id: str) -> list[tuple[int, datetime]]:
+        """running 회차의 마지막 활동.
+
+        시작·리포트 생성·섹션 저장 중 가장 늦은 시각.
+        """
+        report_at = (
+            select(
+                MaReportModel.round_id,
+                func.max(MaReportModel.created_at).label("at"),
+            )
+            .group_by(MaReportModel.round_id)
+            .subquery()
+        )
+        section_at = (
+            select(
+                MaReportModel.round_id,
+                func.max(MaReportSectionModel.created_at).label("at"),
+            )
+            .join(
+                MaReportSectionModel,
+                MaReportSectionModel.report_id == MaReportModel.id,
+            )
+            .group_by(MaReportModel.round_id)
+            .subquery()
+        )
+        stmt = (
+            select(
+                MaRoundModel.id,
+                MaRoundModel.started_at,
+                report_at.c.at,
+                section_at.c.at,
+            )
+            .outerjoin(report_at, report_at.c.round_id == MaRoundModel.id)
+            .outerjoin(section_at, section_at.c.round_id == MaRoundModel.id)
+            .where(MaRoundModel.status == RoundStatus.RUNNING.value)
+        )
+        async with self._sf() as session:
+            rows = (await session.execute(stmt)).all()
+        return [(rid, max(t for t in times if t is not None)) for rid, *times in rows]
+
+    async def abandon_rounds(self, round_ids: list[int], request_id: str) -> int:
+        if not round_ids:
+            return 0
         async with self._sf() as session, session.begin():
+            # 아직 running 인 것만 — 그사이 끝난 회차는 건드리지 않는다
             ids = [
                 row[0]
                 for row in (
                     await session.execute(
-                        select(MaRoundModel.id).where(
-                            MaRoundModel.status == RoundStatus.RUNNING.value
-                        )
+                        select(MaRoundModel.id)
+                        .where(MaRoundModel.id.in_(round_ids))
+                        .where(MaRoundModel.status == RoundStatus.RUNNING.value)
                     )
                 ).all()
             ]

@@ -6,7 +6,8 @@ Design Ref: stock-analysis-agents §2.2, DD6, Plan FR-01 · SC-2.
 2. 스위치 OFF → skipped(DISABLED) 를 남기고 LLM 을 부르지 않는다 (SC-2)
 3. 주말 → skipped(WEEKEND), 다른 회차 실행 중 → skipped(BUSY)
 4. 아니면 회차를 백그라운드 태스크로 실행한다 — 틱은 막히지 않는다
-기동 시 `recover()` 가 남아 있는 running 회차를 abandoned 로 회수한다 (§10, U11).
+`recover()` 가 마지막 활동이 오래된 running 회차를 abandoned 로 회수한다 (§10, U11) —
+기동 때와 주기적으로. 진행 중인 남의 회차는 건드리지 않는다(2026-11-30).
 """
 
 from __future__ import annotations
@@ -18,7 +19,11 @@ from datetime import datetime
 
 from src.application.market_analysis.ports import RoundStore, SettingReader
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
-from src.domain.market_analysis.round import RoundSchedulePolicy, SkipReason
+from src.domain.market_analysis.round import (
+    RoundRecoveryPolicy,
+    RoundSchedulePolicy,
+    SkipReason,
+)
 from src.domain.market_analysis.value_objects import RoundKind, RoundTrigger
 
 
@@ -44,12 +49,26 @@ class RoundScheduler:
         return self._task is not None and not self._task.done()
 
     async def recover(self, request_id: str) -> int:
-        count = await self._rounds.abandon_running(request_id)
+        """마지막 활동이 오래된 running 회차만 회수한다 (RoundRecoveryPolicy).
+
+        같은 DB 를 쓰는 다른 프로세스·인스턴스가 실행 중인 회차는 활동이 살아 있어
+        건드리지 않는다. 기동 때와 주기적으로(ticker) 불린다.
+        """
+        now = self._now_utc()
+        stale = [
+            round_id
+            for round_id, last in await self._rounds.running_activity(request_id)
+            if RoundRecoveryPolicy.is_stale(last, now)
+        ]
+        if not stale:
+            return 0
+        count = await self._rounds.abandon_rounds(stale, request_id)
         if count:
             self._logger.warning(
-                "market_analysis abandoned running rounds on start",
+                "market_analysis abandoned stale running rounds",
                 request_id=request_id,
                 count=count,
+                round_ids=stale,
             )
         return count
 
