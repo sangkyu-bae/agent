@@ -340,3 +340,130 @@ async def test_sell_context_shows_an_active_trailing_line():
     ctx = runner.runs[0]["reference_context"]
     # 상승 체제 8% → 11000 × 0.92 = 10120
     assert "트레일링 활성 — 최고가 대비 8.00% 하락 시 서버가 청산(기준 10120)" in ctx
+
+
+# ma-sell-disclosures §9.2 T17~T20 — 보유 중 공시
+
+
+DART_SETTING = dataclasses.replace(SETTING, dart_server_id="dart-1")
+HALT = {
+    "date": "2026-11-24",
+    "title": "[기재정정]매매거래정지(기업의 주요경영사항 관련)",
+    "filer": "유가증권시장본부",
+    "remark": "유",
+    "rcept_no": "20261124000001",
+    "url": "https://dart.fss.or.kr",
+}
+
+
+def _with_disclosures(manager, tools, rows=(HALT,)):
+    tools.payloads["list_disclosures"] = {
+        "items": list(rows),
+        "total_count": len(rows),
+        "truncated": False,
+    }
+    return manager
+
+
+async def _manage_dart(manager):
+    return await manager.manage(
+        DART_SETTING,
+        regime="bull",
+        provisional=False,
+        run_slots=asyncio.Semaphore(4),
+        request_id="r",
+    )
+
+
+async def test_t17_disclosure_blocks_follow_position_block():
+    manager, positions, _, runner, tools = _manager({"000001": "10500"})
+    _with_disclosures(manager, tools)
+    positions.seed(symbol="000001")
+    await _manage_dart(manager)
+    ctx = runner.runs[0]["reference_context"]
+    pos, crit = ctx.index("[포지션]"), ctx.index("[중대 공시 — 서버 판별")
+    listing, tracking = ctx.index("[보유 중 공시"), ctx.index("[서버 관리 상태]")
+    assert pos < crit < listing < tracking
+    assert "매매거래정지 · [기재정정]매매거래정지" in ctx
+
+
+def _gate(decision):
+    return decision.gate["disclosures"]
+
+
+async def test_t18_stop_exit_keeps_exit_keys_and_adds_disclosures():
+    manager, positions, decisions, _, tools = _manager({"000001": "9400"})
+    _with_disclosures(manager, tools)
+    positions.seed(symbol="000001")
+    await _manage_dart(manager)
+    (d,) = decisions.rows
+    assert d.gate["exit"] == "stop" and d.gate["price"] == "9400"
+    assert _gate(d)["status"] == "ok"
+    assert _gate(d)["critical"][0]["category"] == "trading_halt"
+
+
+async def test_t18_every_judge_path_records_disclosures():
+    cases = [
+        dict(answer=_sell("hold")),
+        dict(answer=_sell("sell")),
+        dict(answer=_sell("adjust", stop="10000")),
+        dict(answer=_sell("adjust", stop="99999")),  # ADJUST_REJECTED
+        dict(answer="JSON 아님"),  # PARSE_FAILED
+        dict(roles=FakeRoles({})),  # ROLE_UNMAPPED
+    ]
+    for kw in cases:
+        manager, positions, decisions, _, tools = _manager({"000001": "10500"}, **kw)
+        _with_disclosures(manager, tools)
+        positions.seed(symbol="000001")
+        await _manage_dart(manager)
+        (d,) = decisions.rows
+        assert _gate(d)["status"] == "ok", (kw, d)
+        assert len(_gate(d)["critical"]) == 1, kw
+
+
+async def test_t18_judge_failure_records_disclosures():
+    manager, positions, decisions, runner, tools = _manager({"000001": "10500"})
+    runner.fail_agents = {"sell_judge"}
+    _with_disclosures(manager, tools)
+    positions.seed(symbol="000001")
+    await _manage_dart(manager)
+    (d,) = decisions.rows
+    assert d.skip_reason.startswith("JUDGE_FAILED") and _gate(d)["status"] == "ok"
+
+
+async def test_t19_dart_failure_does_not_change_outcome():
+    async def run(setting, fail):
+        manager, positions, decisions, runner, tools = _manager(
+            {"000001": "9400", "000002": "10500"}
+        )
+        if fail:
+            tools.fail.add("list_disclosures")
+        positions.seed(symbol="000001")
+        positions.seed(symbol="000002")
+        result = await manager.manage(
+            setting,
+            regime="bull",
+            provisional=False,
+            run_slots=asyncio.Semaphore(4),
+            request_id="r",
+        )
+        return result, decisions.rows, runner.runs
+
+    base, base_rows, _ = await run(SETTING, fail=False)
+    failed, failed_rows, runs = await run(DART_SETTING, fail=True)
+    assert (failed.closed, failed.errors) == (base.closed, base.errors)
+    assert [d.decision for d in failed_rows] == [d.decision for d in base_rows]
+    assert {_gate(d)["status"] for d in failed_rows} == {"failed"}
+    assert {_gate(d)["status"] for d in base_rows} == {"off"}
+    assert "공시 조회 실패" in runs[0]["reference_context"]
+
+
+async def test_t20_one_lookup_per_position():
+    manager, positions, _, _, tools = _manager({"000001": "10500", "000002": "10600"})
+    _with_disclosures(manager, tools)
+    positions.seed(symbol="000001")
+    positions.seed(symbol="000002")
+    await _manage_dart(manager)
+    lookups = [c for c in tools.calls if c[1] == "list_disclosures"]
+    assert sorted(c[2]["symbol"] for c in lookups) == ["000001", "000002"]
+    assert {c[2]["days"] for c in lookups} == {6}

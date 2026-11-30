@@ -4,6 +4,8 @@ Design Ref: stock-analysis-agents §2.2 ②, §7 sell_judge, Plan SC-4 ·
 ma-judgement-criteria §5.4 (목표가는 마일스톤, 청산은 손절·트레일링·추세 약화).
 1. 보유 종목 시세를 get_quotes 로 한 번에(30개씩) 읽는다
 2. 종목마다 일봉 30봉으로 진입 후 최고가를 갱신하고, 목표가 첫 도달 시각을 기록한다
+   같은 때 진입 이후 DART 공시를 조회한다(ma-sell-disclosures). 판별 결과는 표시만 —
+   모든 매도 기록 gate.disclosures 와 매도 참고 자료에 넣고, 청산 규칙은 바꾸지 않는다
 3. ExitPolicy.decide — 손절(모든 회차) → 트레일링 → 추세 약화(late_exit_time 이후 회차)
    에이전트 없이 결정론으로 청산한다. 목표가 도달은 청산이 아니다
 4. 그 밖에는 매도 판단 에이전트(hold · sell · adjust).
@@ -39,6 +41,10 @@ from src.application.market_analysis.ports import (
     StructuredExtractor,
 )
 from src.application.market_analysis.quotes import fetch_quotes
+from src.application.market_analysis.sell_disclosures import (
+    fetch_disclosures,
+    render_disclosure_blocks,
+)
 from src.application.market_analysis.verdict_parser import parse_sell
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import (
@@ -51,6 +57,7 @@ from src.domain.market_analysis.account import (
     SellVerdict,
     StopRatchet,
 )
+from src.domain.market_analysis.disclosure import DisclosureCheck
 from src.domain.market_analysis.round import RoundSchedulePolicy
 from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.setting import MarketAnalysisSetting
@@ -228,9 +235,23 @@ class PositionManager:
 
     async def _track(
         self, position: Position, price: Decimal, ctx: _Ctx, request_id: str
-    ) -> tuple[Position, _Held | None]:
-        """최고가 · 목표가 도달 시각을 갱신해 저장하고, 갱신된 포지션을 돌려준다."""
-        bars = await self._held_bars(position, ctx.setting, request_id)
+    ) -> tuple[Position, _Held | None, DisclosureCheck]:
+        """최고가 · 목표가 도달 시각을 갱신해 저장하고, 갱신된 포지션을 돌려준다.
+
+        ma-sell-disclosures §11.1 — 진입 이후 공시를 일봉과 함께 조회한다
+        (fetch_disclosures 는 예외를 던지지 않으므로 일봉 결과를 잃지 않는다).
+        """
+        bars, disclosures = await asyncio.gather(
+            self._held_bars(position, ctx.setting, request_id),
+            fetch_disclosures(
+                self._tools,
+                ctx.setting,
+                position,
+                now=self._now_utc(),
+                logger=self._logger,
+                request_id=request_id,
+            ),
+        )
         highs = bars.highs_since_entry if bars is not None else []
         peak = max([position.peak_price or position.entry_price, price, *highs])
         hit_at = position.target_hit_at
@@ -245,24 +266,17 @@ class PositionManager:
                 target_hit_at=hit_at,
                 request_id=request_id,
             )
-        return _replace(position, peak_price=peak, target_hit_at=hit_at), bars
+        tracked = _replace(position, peak_price=peak, target_hit_at=hit_at)
+        return tracked, bars, disclosures
 
     async def _one(
         self, position: Position, price: Decimal, ctx: _Ctx, request_id: str
     ) -> tuple[str, int, int | None, Decimal]:
         """(결과 kind, position_id, 판단 토큰 또는 None, 비용)."""
-        position, bars = await self._track(position, price, ctx, request_id)
-        base = DecisionDraft(
-            kind="sell",
-            symbol=position.symbol,
-            name=position.name,
-            decision="hold",
-            created_at=self._now_utc(),
-            position_id=position.id,
-            price_at_decision=price,
-            regime=ctx.regime,
-            provisional=ctx.provisional,
+        position, bars, disclosures = await self._track(
+            position, price, ctx, request_id
         )
+        base = self._base(position, price, ctx, disclosures)
         exit_reason = ExitPolicy.decide(
             ExitInput(
                 price=price,
@@ -283,7 +297,28 @@ class PositionManager:
                 _replace(base, skip_reason="ROLE_UNMAPPED"), request_id
             )
             return "held", position.id, None, Decimal("0")
-        return await self._judge(position, price, base, ctx, request_id)
+        return await self._judge(position, price, base, ctx, disclosures, request_id)
+
+    def _base(
+        self,
+        position: Position,
+        price: Decimal,
+        ctx: _Ctx,
+        disclosures: DisclosureCheck,
+    ) -> DecisionDraft:
+        """Plan SC-3: 모든 매도 기록(결정론 청산·판단 생략·판단)이 이 초안을 잇는다."""
+        return DecisionDraft(
+            kind="sell",
+            symbol=position.symbol,
+            name=position.name,
+            decision="hold",
+            created_at=self._now_utc(),
+            position_id=position.id,
+            price_at_decision=price,
+            regime=ctx.regime,
+            provisional=ctx.provisional,
+            gate={"disclosures": disclosures.to_gate()},
+        )
 
     async def _record_exit(
         self,
@@ -301,6 +336,7 @@ class PositionManager:
                 decision="sell",
                 rationale=f"{_EXIT_TEXT[reason]} (결정론 청산)",
                 gate={
+                    **(base.gate or {}),
                     "exit": reason.value,
                     "price": str(price),
                     "peak": str(position.peak_price),
@@ -315,6 +351,7 @@ class PositionManager:
         price: Decimal,
         base: DecisionDraft,
         ctx: _Ctx,
+        disclosures: DisclosureCheck,
         request_id: str,
     ) -> tuple[str, int, int | None, Decimal]:
         indicators = await self._indicators(position.symbol, ctx.setting, request_id)
@@ -325,7 +362,9 @@ class PositionManager:
                     f"{position.name or position.symbol}({position.symbol}) 보유 종목 "
                     "매도 판단 — 지침의 JSON 코드블록 하나로만 답하라."
                 ),
-                reference_context=self._context(position, price, indicators, ctx),
+                reference_context=self._context(
+                    position, price, indicators, ctx, disclosures
+                ),
                 run_as_user_id=ctx.setting.run_as_user_id or "",
                 request_id=request_id,
             )
@@ -483,7 +522,12 @@ class PositionManager:
         ]
 
     def _context(
-        self, position: Position, price: Decimal, indicators: str, ctx: _Ctx
+        self,
+        position: Position,
+        price: Decimal,
+        indicators: str,
+        ctx: _Ctx,
+        disclosures: DisclosureCheck,
     ) -> str:
         now = self._now_utc()
         return "\n\n".join(
@@ -495,6 +539,8 @@ class PositionManager:
                     f"손절가 {position.stop_loss} · "
                     f"보유 {PerformancePolicy.holding_days(position.entry_at, now)}일"
                 ),
+                # ma-sell-disclosures §5 — [포지션] 바로 다음
+                *render_disclosure_blocks(disclosures),
                 _tracking_text(position, ctx),
                 (
                     f"[현재가]\n{price} (진입 대비 "
