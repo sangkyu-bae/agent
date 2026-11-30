@@ -188,3 +188,23 @@ def test_sections_carry_no_tools_that_repeat_prefetch():
         assert ROLE_TOOLS[role] == (), role
     assert ROLE_TOOLS[AgentRole.BUY_JUDGE] != ()
     assert ROLE_TOOLS[AgentRole.SELL_JUDGE] != ()
+
+
+# ── 투자 관점 (2026-11-30, prism 비교 후속) ────────────────────────────────
+
+
+def test_buy_prompt_states_the_trend_momentum_perspective():
+    """매수 판단은 추세·모멘텀 관점 — 저평가만으로 점수를 올리지 않는다."""
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    assert "[투자 관점]" in prompt
+    assert "추세와 모멘텀" in prompt
+    assert "저평가만을 이유로" in prompt
+    # 관점은 판단 순서보다 앞에 둔다
+    assert prompt.index("[투자 관점]") < prompt.index("[판단 순서]")
+
+
+def test_sell_prompt_shares_the_same_perspective():
+    prompt = ROLE_PROMPTS[AgentRole.SELL_JUDGE]
+    assert "[투자 관점]" in prompt and "추세·모멘텀 관점" in prompt
+    assert "회복 기대만으로" in prompt
+    assert prompt.index("[투자 관점]") < prompt.index("[판단]")
