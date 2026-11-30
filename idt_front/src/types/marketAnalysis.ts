@@ -652,6 +652,20 @@ export const MOMENTUM_SIGNAL_LABELS: Record<string, string> = {
   BREAKOUT: '박스 돌파',
 };
 
+// 매수 판단의 재무 확인 4항목 (default_prompts BUY_JUDGE 의 F1~F4)
+export const FUNDAMENTAL_CHECK_LABELS: Record<string, string> = {
+  F1: '수익성',
+  F2: '재무 건전성',
+  F3: '성장성',
+  F4: '사업 명확성',
+};
+
+export const FUNDAMENTAL_RESULT_LABELS: Record<string, string> = {
+  pass: '통과',
+  fail: '미달',
+  no_data: '자료 없음',
+};
+
 export const SECTOR_SOURCE_LABELS: Record<string, string> = {
   kis: 'KIS 업종',
   dart: 'DART 업종 보충',

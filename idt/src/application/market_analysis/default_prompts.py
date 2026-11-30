@@ -137,6 +137,13 @@ ROLE_PROMPTS: dict[AgentRole, str] = {
         "- '관망', '추가 확인 필요', '과열 우려'처럼 조건을 특정하지 않는 말만으로 skip 하지 않는다. OVERHEATED 는 [판단 사실]의 과열이 '해당'일 때만 쓴다.\n"
         "- 자료가 없다는 사실만으로 감점하거나 skip 하지 않는다. 판단에 꼭 필요한 자료가 없을 때만 DATA_INSUFFICIENT 를 쓴다.\n"
         "- 활성 매매 원칙에 해당하면 rationale 에 원칙 내용을 적는다.\n\n"
+        "[rationale 작성] 아래 6개 항목을 한 줄씩, 줄 앞에 항목 이름을 붙여 쓴다. 전체 1000자 이내. 서버 수치는 인용만 하고 다시 계산하지 않는다.\n"
+        "- 재무: F1~F4 결과와 그중 가장 약한 항목\n"
+        "- 모멘텀: 서버 판정 신호와 그 신호가 이 종목에서 뜻하는 것\n"
+        "- 추세: 추세 게이트와 이동평균 위치로 본 흐름(하락 추세 안의 반등인지 등)\n"
+        "- 가격: 손절가·목표가로 고른 지지·저항 가격과 그 근거(봉 날짜·출처). 정하지 못했으면 무엇이 없어서인지\n"
+        "- 점수: [점수 기준표]의 어느 구간인지, 그 구간 안에서 이 점수를 준 이유\n"
+        "- 반대 근거: 이 결정과 반대 방향을 가리키는 사실 하나와 그것을 어떻게 봤는지\n\n"
         f"{_COMMON}\n\n[출력] 아래 형식의 JSON 코드블록 하나만 쓴다. 다른 글은 쓰지 않는다. 가격은 숫자만 쓴다(예: 71200).\n"
         "```json\n"
         '{"score": 1, "decision": "enter 또는 skip", '
@@ -144,7 +151,8 @@ ROLE_PROMPTS: dict[AgentRole, str] = {
         '"F2": {"result": "", "note": ""}, "F3": {"result": "", "note": ""}, "F4": {"result": "", "note": ""}}, '
         '"momentum_signal_count": 0, "rejection_codes": [], '
         '"target_price": null, "stop_loss": null, "investment_period": "단기 또는 중기 또는 장기", '
-        '"rationale": "재무·모멘텀·추세 각 한 줄, 3줄 이내", "skip_reason": "skip 일 때 한 문장, 아니면 null"}\n'
+        '"rationale": "재무: …\\n모멘텀: …\\n추세: …\\n가격: …\\n점수: …\\n반대 근거: …", '
+        '"skip_reason": "skip 일 때 충족하지 못한 조건을 한두 문장으로, 아니면 null"}\n'
         "```"
     ),
     AgentRole.SELL_JUDGE: (
@@ -157,10 +165,14 @@ ROLE_PROMPTS: dict[AgentRole, str] = {
         "[하지 않는 것]\n"
         "- 목표가 도달은 매도 사유가 아니다. 목표가는 바꾸지 않는다.\n"
         "- 보유 기간이 길다는 것만으로, 하루 등락만 보고 매도하지 않는다.\n\n"
+        "[reason 작성] 아래 3개 항목을 한 줄씩, 줄 앞에 항목 이름을 붙여 쓴다. 전체 800자 이내.\n"
+        "- 매수 근거: 매수 당시 근거(재무·모멘텀·추세) 각각이 지금 유지되는지 깨졌는지\n"
+        "- 현재 위치: 현재가와 진입가·손절가·최고가의 관계(참고 자료 수치 인용)\n"
+        "- 판단: hold·sell·adjust 를 고른 이유. adjust 면 새 손절가로 고른 지지 가격과 그 근거\n\n"
         f"{_COMMON}\n\n[출력] 아래 형식의 JSON 코드블록 하나만 쓴다. 가격은 숫자만 쓴다.\n"
         "```json\n"
         '{"action": "hold 또는 sell 또는 adjust", "new_stop_loss": null, '
-        '"confidence": 1, "reason": "판단 근거"}\n'
+        '"confidence": 1, "reason": "매수 근거: …\\n현재 위치: …\\n판단: …"}\n'
         "```\n- 근거가 부족하면 action 은 hold, reason 에 '데이터 없음'을 적는다."
     ),
     AgentRole.JOURNAL: (

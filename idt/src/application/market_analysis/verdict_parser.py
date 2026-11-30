@@ -162,7 +162,9 @@ def last_json_object(text: str) -> dict[str, Any] | None:
     candidates = [blocks[-1]] if blocks else [(text or "").strip()]
     for raw in candidates:
         try:
-            value = json.loads(raw)
+            # strict=False — 문자열 안의 실제 줄바꿈(항목별 줄 rationale)을 허용한다.
+            # 엄격 모드면 보조 LLM 추출을 한 번 더 부르게 된다.
+            value = json.loads(raw, strict=False)
         except (json.JSONDecodeError, ValueError):
             return None
         return value if isinstance(value, dict) else None

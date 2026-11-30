@@ -1,0 +1,51 @@
+// 판단 근거 상세 — 매수 판단의 재무 확인 F1~F4 · 서버 재검증 수치 · 항목별 rationale.
+// 상세 근거는 rationale 밖의 구조화 칸(gate)에 있어 화면에 안 보였다. 관심종목·리포트 판단이 같이 쓴다.
+import Badge from '@/components/ui/Badge';
+import {
+  FUNDAMENTAL_CHECK_LABELS,
+  FUNDAMENTAL_RESULT_LABELS,
+  type MarketDecision,
+} from '@/types/marketAnalysis';
+import { decisionChecks, decisionServerFacts, hasDecisionEvidence } from '@/utils/marketAnalysis';
+
+interface DecisionEvidenceProps {
+  decision: Pick<MarketDecision, 'id' | 'rationale' | 'gate'>;
+  /** 리포트 판단 카드는 rationale 을 이미 보여 주므로 끈다 */
+  showRationale?: boolean;
+}
+
+const RESULT_TONE: Record<string, 'success' | 'danger'> = { pass: 'success', fail: 'danger' };
+
+const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidenceProps) => {
+  if (!hasDecisionEvidence(decision, showRationale)) return null;
+  const checks = decisionChecks(decision.gate);
+  const facts = decisionServerFacts(decision.gate);
+  return (
+    <div data-testid={`decision-evidence-${decision.id}`} className="mt-2 space-y-2 text-sm">
+      {showRationale && decision.rationale?.trim() && (
+        <p className="whitespace-pre-wrap text-fg-secondary">{decision.rationale}</p>
+      )}
+      {checks.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-fg-subtle">재무 확인</p>
+          <ul className="mt-1 space-y-1">
+            {checks.map(([key, c]) => (
+              <li key={key} className="flex flex-wrap items-baseline gap-2">
+                <span className="font-medium text-fg">
+                  {`${key} ${FUNDAMENTAL_CHECK_LABELS[key] ?? ''}`.trim()}
+                </span>
+                <Badge tone={RESULT_TONE[c.result] ?? 'neutral'}>
+                  {FUNDAMENTAL_RESULT_LABELS[c.result] ?? c.result}
+                </Badge>
+                {c.note && <span className="text-fg-muted">{c.note}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {facts.length > 0 && <p className="text-xs text-fg-muted">{facts.join(' · ')}</p>}
+    </div>
+  );
+};
+
+export default DecisionEvidence;

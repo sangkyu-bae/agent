@@ -24,6 +24,7 @@ import {
   decisionGateNotes,
 } from '@/utils/marketAnalysis';
 import { BackButton, Card, Empty, ErrorBox, Loading } from './parts';
+import DecisionEvidence from './DecisionEvidence';
 
 interface ReportDetailProps {
   id: number;
@@ -160,6 +161,7 @@ const ReportDetail = ({ id, onBack }: ReportDetailProps) => {
                 {decisionGateNotes(d).map((n) => (
                   <p key={n} className="mt-1 text-xs text-warning">{n}</p>
                 ))}
+                <DecisionEvidence decision={d} showRationale={false} />
               </li>
             ))}
           </ul>

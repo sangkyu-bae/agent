@@ -48,6 +48,21 @@ async def test_parse_buy_from_json_normalizes_values():
     assert verdict.investment_period == "단기"
 
 
+async def test_line_breaks_inside_strings_parse_without_extractor():
+    """rationale 을 항목별 줄로 쓰면 모델이 문자열 안에 실제 줄바꿈을 넣기도 한다.
+
+    엄격 JSON 은 이를 거부해 보조 LLM 을 한 번 더 부른다 — 관대하게 읽는다.
+    """
+    answer = (
+        '```json\n{"score": 6, "decision": "skip", "rationale": "재무: 통과\n'
+        '모멘텀: 1개\n점수: 6", "skip_reason": "점수 미달"}\n```'
+    )
+    ex = FakeExtractor()
+    verdict, mode = await parse_buy(answer, ex, request_id="r")
+    assert mode == "json" and ex.calls == []
+    assert verdict.rationale == "재무: 통과\n모멘텀: 1개\n점수: 6"
+
+
 async def test_invalid_json_falls_back_to_extractor_once():
     model = BuyVerdictModel(
         score=5, decision="skip", rationale="r", skip_reason="데이터 없음"
