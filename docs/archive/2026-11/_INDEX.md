@@ -23,6 +23,7 @@
 | document-theme | completed | 96.8% (Check → Act-1, SC 5/5, PR #152 + agent_mcp #5) | 2026-11-29 | [document-theme/](document-theme/) |
 | ma-judgement-criteria | completed | 98.6% (Check 94.8% → Act-1, SC 8/8, PR #156·#157 + agent_mcp #6) | 2026-11-30 | [ma-judgement-criteria/](ma-judgement-criteria/) |
 | sidebar-agent-folders | completed | 99.8% (Check 98.8% → Minor 보완, SC 8/8, PR #163) | 2026-11-30 | [sidebar-agent-folders/](sidebar-agent-folders/) |
+| macro-sector-brief | completed | 94.2% (Check → Act-1, SC 4/9 충족·5 실측 대기, PR #166) | 2026-11-30 | [macro-sector-brief/](macro-sector-brief/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-11/`, `idt_front/docs/archive/2026-11/` 에 있다.
 
@@ -133,9 +134,15 @@
 | ma-judgement-criteria | 평일 장중 수동 회차 1회 — 실측(2026-11-29)이 일요일이라 회차 실행기 대신 같은 부품을 직접 호출했다. 회차 전체 흐름 확인 + M-7(진입일 장중 고가가 최고가에 포함되는지, 트레일링 활성 시점) 관찰 | 실측 | 평일 장중 |
 | ma-judgement-criteria | 기존 역할 에이전트 지침은 자동으로 바뀌지 않는다 — 운영에서는 설정 › 역할별 에이전트 › "기본 지침으로 바꾸기"를 역할마다 눌러야 새 기준 블록·JSON 형식을 쓴다(이전 지침이면 화면에 권고 문구) | 운영 절차 | 배포 직후 |
 | ma-judgement-criteria | 손익비 하한 2.0 조정 검토 — 실측 3종목이 모두 RR 미달로 보류(강세장 표본 없음) | 설정 조정 | 회차 데이터가 쌓인 뒤 |
-| ma-judgement-criteria | 업종별 재무 해석(금융·지주·적자 바이오), 주도·소외 섹터 매크로 판단 | 스코프 후보 | 별도 Plan |
+| ma-judgement-criteria | 업종별 재무 해석(금융·지주·적자 바이오), ~~주도·소외 섹터 매크로 판단~~ → macro-sector-brief(PR #166)에서 해결 | 스코프 후보 | 별도 Plan (재무 해석만 남음) |
 | **sidebar-agent-folders** | **V107 먼저 적용** — 미적용 시 사이드바 조회뿐 아니라 **구독 해지·PATCH 구독도 실패**(새 테이블 사용). `/wiki update` 시 `ops/migration-deploy-deps.md`에 추가 | 배포 의존 | **배포 전 필수** |
 | sidebar-agent-folders | SOT 문서(`docs/SOURCE-OF-TRUTH.md`) API·화면 목록에 사이드바 조회·즐겨찾기·폴더 엔드포인트 추가 | 문서 | `/wiki update` 시 |
 | sidebar-agent-folders | 드래그 앤 드롭 정리, 폴더·에이전트 수동 정렬(`agent_folder.sort_order` 예약됨) | 기능 확장 | 요청 시 |
 | sidebar-agent-folders | 기존 `ListMyAgentsUseCase`가 구독마다 `find_by_id`(워커·미들웨어 포함) 개별 조회 — 사이드바는 별도 경로라 영향 없음 | 기존 성능 | 스토어 탭 느려질 때 |
 | sidebar-agent-folders | ⋯ 메뉴 2종·폴더 이름 입력 전용 테스트 파일 없음(AgentList 통합 31건으로 수용, G-2) | 테스트 보강 | 해당 파일 수정 시 |
+| **macro-sector-brief** | **V108 먼저 적용 → 백엔드 → 프론트, 배포 후 설정 › 역할별 에이전트 › "기본 에이전트 만들기"로 `market_brief` 생성** — V108 은 `ma_setting` 컬럼 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. `/wiki update` 시 `ops/migration-deploy-deps.md` 에 추가 | 배포 의존 | **배포 전 필수** |
+| **macro-sector-brief** | **평일 장중 3회차 실측(module-8)** — SC-1 브리프 생성률·SC-2 강도 확정률·SC-6 브리프 단계 Perplexity 1회·SC-7 보정 분포, 판단 근거 보정 행 실브라우저 확인. 결과는 보고서에 추가 | 실측 | **다음 평일 장중** |
+| macro-sector-brief | 브리프 단계 1회 57초 — NFR 60초·시간 제한 90초에 근접. 장중 재측정 후 지수 조회 동시 수 상향·검색과 지수 조회 병렬화 검토 | 성능 | 실측 결과 보고 |
+| macro-sector-brief | live 전환 판단 — shadow `gate.macro.would_pass` 와 실제 결과 분포를 보고 결정 | 운영 판단 | 기록이 쌓인 뒤 |
+| macro-sector-brief | M-5 예외·시간 초과 시 이미 쓴 비용 유실, M-2 brief `created_at`, M-7 API 수준 테스트 2건(회차 상세 TestClient·`macro_mode` 422) | 정리·테스트 | 해당 파일 수정 시 |
+| macro-sector-brief | prism 비교의 나머지(매도 공시 점검, 같은 종목 반복 손절 차단, 매매일지 같은 종목·섹터 기억, 업종별 F 기준, 넓은 업종명 겹침) | 스코프 후보 | 별도 Plan |
