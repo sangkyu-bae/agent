@@ -22,6 +22,7 @@
 | agent-reasoning-effort | completed | 97.4% (Check 95.6% → Act-1, SC 4/5·SC-5 이월, PR #150) | 2026-11-29 | [agent-reasoning-effort/](agent-reasoning-effort/) |
 | document-theme | completed | 96.8% (Check → Act-1, SC 5/5, PR #152 + agent_mcp #5) | 2026-11-29 | [document-theme/](document-theme/) |
 | ma-judgement-criteria | completed | 98.6% (Check 94.8% → Act-1, SC 8/8, PR #156·#157 + agent_mcp #6) | 2026-11-30 | [ma-judgement-criteria/](ma-judgement-criteria/) |
+| sidebar-agent-folders | completed | 99.8% (Check 98.8% → Minor 보완, SC 8/8, PR #163) | 2026-11-30 | [sidebar-agent-folders/](sidebar-agent-folders/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-11/`, `idt_front/docs/archive/2026-11/` 에 있다.
 
@@ -40,7 +41,7 @@
 | tool-access-control | 경로별 전용 테스트(웹훅·잡·스케줄·RAGAS), 시드 동치 테스트(R13), FK CASCADE 통합 테스트, 커버리지 측정 | 테스트 보강 | 다음 접근 통제 사이클에 묶어 처리 |
 | tool-access-control | `USE_WEB_SEARCH` 권한 코드 정의만 있고 확인 코드 없음 | 기존 결함 | 별도 정리 |
 | tool-access-control | CORS 허용 출처가 5173 하드코딩 — worktree 병행 브라우저 확인 시 스크래치 런처 필요 | 개발 환경 | 소형 사이클 후보 |
-| sidebar-agent-list | 사용자 정의 폴더(폴더 생성) — 백엔드 필요 | 기능 확장 | 요청 시 |
+| ~~sidebar-agent-list~~ | ~~사용자 정의 폴더(폴더 생성) — 백엔드 필요~~ → sidebar-agent-folders(PR #163)에서 해결 | 기능 확장 | 완료 |
 | sidebar-agent-list | 에이전트 관리·필터·숨김 (참고 사이트의 관리 아이콘) | 기능 확장 | 요청 시 |
 | sidebar-agent-list | 하위 컴포넌트 props interface 위치(G5) | 스타일 | 해당 파일 수정 시 |
 | **agent-kb-quick-setup** | **V084 적용 + 관리자가 `/admin/kb-defaults`에서 기본 임베딩 모델 1회 설정** — 미설정이면 사용자 경로가 422 안내에서 멈춤 | 배포 절차 | **배포 직후 필수** |
@@ -133,3 +134,8 @@
 | ma-judgement-criteria | 기존 역할 에이전트 지침은 자동으로 바뀌지 않는다 — 운영에서는 설정 › 역할별 에이전트 › "기본 지침으로 바꾸기"를 역할마다 눌러야 새 기준 블록·JSON 형식을 쓴다(이전 지침이면 화면에 권고 문구) | 운영 절차 | 배포 직후 |
 | ma-judgement-criteria | 손익비 하한 2.0 조정 검토 — 실측 3종목이 모두 RR 미달로 보류(강세장 표본 없음) | 설정 조정 | 회차 데이터가 쌓인 뒤 |
 | ma-judgement-criteria | 업종별 재무 해석(금융·지주·적자 바이오), 주도·소외 섹터 매크로 판단 | 스코프 후보 | 별도 Plan |
+| **sidebar-agent-folders** | **V107 먼저 적용** — 미적용 시 사이드바 조회뿐 아니라 **구독 해지·PATCH 구독도 실패**(새 테이블 사용). `/wiki update` 시 `ops/migration-deploy-deps.md`에 추가 | 배포 의존 | **배포 전 필수** |
+| sidebar-agent-folders | SOT 문서(`docs/SOURCE-OF-TRUTH.md`) API·화면 목록에 사이드바 조회·즐겨찾기·폴더 엔드포인트 추가 | 문서 | `/wiki update` 시 |
+| sidebar-agent-folders | 드래그 앤 드롭 정리, 폴더·에이전트 수동 정렬(`agent_folder.sort_order` 예약됨) | 기능 확장 | 요청 시 |
+| sidebar-agent-folders | 기존 `ListMyAgentsUseCase`가 구독마다 `find_by_id`(워커·미들웨어 포함) 개별 조회 — 사이드바는 별도 경로라 영향 없음 | 기존 성능 | 스토어 탭 느려질 때 |
+| sidebar-agent-folders | ⋯ 메뉴 2종·폴더 이름 입력 전용 테스트 파일 없음(AgentList 통합 31건으로 수용, G-2) | 테스트 보강 | 해당 파일 수정 시 |
