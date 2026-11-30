@@ -12,6 +12,7 @@ import re
 from decimal import Decimal
 
 from src.domain.market_analysis.judgement_facts import JudgementParams
+from src.domain.market_analysis.macro_brief import BriefMode, StrengthBasis
 from src.domain.market_analysis.setting import (
     DEFAULT_RANKING_KINDS,
     DEFAULT_SIGNAL_RULES,
@@ -81,6 +82,7 @@ class SettingValidationPolicy:
         ):
             errors["min_stop_pct"] = "최소 손절폭이 최대 손절폭보다 큽니다"
         _judgement_errors(errors, s)
+        _macro_errors(errors, s)
         return errors
 
 
@@ -113,3 +115,14 @@ def _judgement_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     _range(errors, "trend_exit_down_days", s.trend_exit_down_days, 2, 10)
     if not _HHMM.match(s.late_exit_time):
         errors["late_exit_time"] = "HH:MM 형식이어야 합니다"
+
+
+def _macro_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
+    """macro-sector-brief §4.2 — 모드 · 강도 봉 수 · 상위/하위 N (0 이면 그 규칙 끔)."""
+    if s.macro_mode not in {m.value for m in BriefMode}:
+        errors["macro_mode"] = "off·shadow·live 중 하나여야 합니다"
+    _range(errors, "macro_bars", s.macro_bars, 5, 60)
+    _range(errors, "macro_top_n", s.macro_top_n, 0, 10)
+    _range(errors, "macro_bottom_n", s.macro_bottom_n, 0, 10)
+    if s.macro_basis not in {b.value for b in StrengthBasis}:
+        errors["macro_basis"] = "market·median 중 하나여야 합니다"

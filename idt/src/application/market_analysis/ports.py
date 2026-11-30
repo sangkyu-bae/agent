@@ -26,6 +26,7 @@ from src.domain.market_analysis.account import (
     RegimeResult,
 )
 from src.domain.market_analysis.index_chart import IndexBar
+from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.principle import (
     ClosedPosition,
     DecisionSummary,
@@ -357,6 +358,29 @@ class RegimeStore(Protocol):
         kosdaq_cum_rate: Decimal | None,
         request_id: str,
     ) -> None: ...
+
+
+class BriefStore(Protocol):
+    """ma_market_brief — 회차별 1행 (macro-sector-brief §9.2).
+
+    저장 실패는 예외로 올라온다 — 브리프 서비스가 잡아 id 없는 브리프로 계속한다.
+    """
+
+    async def save(
+        self,
+        brief: MarketBrief,
+        *,
+        run_id: str | None,
+        tokens: int,
+        cost_usd: Decimal,
+        request_id: str,
+    ) -> int:
+        """같은 회차를 다시 저장하면 덮어쓴다. 행 id 를 돌려준다."""
+        ...
+
+    async def by_round(self, round_id: int, request_id: str) -> MarketBrief | None: ...
+
+    async def latest(self, request_id: str) -> MarketBrief | None: ...
 
 
 class PrincipleReader(Protocol):

@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM 모델: ma_* 13개 (V100).
+"""SQLAlchemy ORM 모델: ma_* (V100·V102·V106·V108).
 
 Design Ref: stock-analysis-agents §3.3. 컬럼·COMMENT 는 마이그레이션과 같게 둔다
 (tests/infrastructure/market_analysis/test_models_match_migration.py 가 대조한다).
@@ -164,6 +164,31 @@ class MaSettingModel(Base):
         nullable=False,
         default="14:00",
         comment="트레일링·추세 청산을 허용하는 회차 시각 (KST HH:MM)",
+    )
+    # macro-sector-brief §3.4 (V108)
+    macro_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="시장 브리프 보정 모드 off|shadow|live",
+    )
+    macro_bars: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=20, comment="업종 강도 계산 봉 수"
+    )
+    macro_top_n: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=3,
+        comment="시장별 강도 상위 업종 수 (+1 후보)",
+    )
+    macro_bottom_n: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3, comment="시장별 강도 하위 업종 수 (-1)"
+    )
+    macro_basis: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="median",
+        comment="업종 강도 순위 기준 market|median",
     )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
@@ -725,4 +750,75 @@ class MaIndexDailyModel(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, comment="적재 시각 (UTC)"
+    )
+
+
+class MaMarketBriefModel(Base):
+    """macro-sector-brief §3.4 (V108) — 회차별 시장 브리프."""
+
+    __tablename__ = "ma_market_brief"
+    __table_args__ = (
+        UniqueConstraint("round_id", name="uq_ma_market_brief_round"),
+        Index("ix_ma_market_brief_date", "trade_date"),
+        {"comment": "시장 분석 회차별 시장 브리프 (업종 강도 + 리스크·테마)"},
+    )
+
+    id: Mapped[int] = _pk("브리프 ID")
+    round_id: Mapped[int] = mapped_column(
+        _ID, nullable=False, comment="회차 ID (ma_round.id)"
+    )
+    trade_date: Mapped[date] = mapped_column(
+        Date, nullable=False, comment="거래일 (KST)"
+    )
+    provisional: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, comment="장중 미확정 봉 기반 여부"
+    )
+    bars: Mapped[int] = mapped_column(
+        Integer, nullable=False, comment="강도 계산 봉 수"
+    )
+    basis: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="market", comment="순위 기준 market|median"
+    )
+    board_change: Mapped[dict | None] = mapped_column(
+        JSON, nullable=True, comment="시장별 N봉 수익률 (kospi·kosdaq)"
+    )
+    strengths: Mapped[list] = mapped_column(
+        JSON,
+        nullable=False,
+        comment=("업종 강도표 (시장·업종·코드·등락·시장 대비·중앙값 대비·순위·상태)"),
+    )
+    risk_events: Mapped[list | None] = mapped_column(
+        JSON, nullable=True, comment="필터를 통과한 리스크 이벤트 목록"
+    )
+    themes: Mapped[list | None] = mapped_column(
+        JSON, nullable=True, comment="필터를 통과한 수혜 테마 목록"
+    )
+    summary: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="브리프 요약 (에이전트 작성)"
+    )
+    llm_status: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        comment="LLM 보강 근거 상태 (OK·NOT_REQUESTED·SOURCE_UNAVAILABLE)",
+    )
+    research_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, comment="검색 근거 상태"
+    )
+    dropped: Mapped[dict | None] = mapped_column(
+        JSON, nullable=True, comment="필터로 버린 항목 수"
+    )
+    run_id: Mapped[str | None] = mapped_column(
+        String(36), nullable=True, comment="에이전트 실행 ID (ai_run)"
+    )
+    tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, comment="에이전트 사용 토큰"
+    )
+    cost_usd: Mapped[Decimal] = mapped_column(
+        _COST,
+        nullable=False,
+        default=Decimal("0"),
+        comment="에이전트 + 검색 추정 비용 (USD)",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, comment="생성 시각 (UTC)"
     )

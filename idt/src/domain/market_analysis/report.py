@@ -7,12 +7,14 @@ Design Ref: stock-analysis-agents
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
+from src.domain.market_analysis.macro_brief import MarketBrief
+from src.domain.market_analysis.runtime import ToolOutcome
 from src.domain.market_analysis.sector import SectorInfo
 from src.domain.market_analysis.value_objects import AgentRole
 
@@ -98,6 +100,12 @@ class AnalysisTarget:
     regime: str | None = None
     sector: SectorInfo | None = None
     """회차가 정한 섹터 (ma-judgement-criteria §2.1 ④). None 이면 조회하지 않았다."""
+    brief: MarketBrief | None = None
+    """회차 시장 브리프 (macro-sector-brief §2.1). None 이면 만들지 않았거나 실패."""
+    index_bars: dict[str, ToolOutcome] = field(
+        default_factory=dict, compare=False, hash=False
+    )
+    """브리프 단계가 받은 지수 봉 (지수 코드 → 결과). 사전 수집이 재사용한다(FR-03)."""
 
 
 @dataclass(frozen=True)

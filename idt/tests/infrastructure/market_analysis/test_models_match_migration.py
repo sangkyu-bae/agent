@@ -1,4 +1,4 @@
-"""ORM 모델 ↔ V100·V102·V106 DDL 일치 — 테이블·컬럼·COMMENT
+"""ORM 모델 ↔ V100·V102·V106·V108 DDL 일치 — 테이블·컬럼·COMMENT
 가 같아야 한다 (idt/CLAUDE.md DDL 규칙).
 
 stock-analysis-agents design §3.3, market-index-ytd-chart design §3.3,
@@ -16,8 +16,12 @@ _MIGRATION = Path(__file__).resolve().parents[3] / "db" / "migration"
 _DDLS = (
     _MIGRATION / "V100__create_market_analysis_tables.sql",
     _MIGRATION / "V102__create_ma_index_daily.sql",
+    _MIGRATION / "V108__ma_market_brief.sql",
 )
-_ALTERS = (_MIGRATION / "V106__ma_judgement_criteria.sql",)
+_ALTERS = (
+    _MIGRATION / "V106__ma_judgement_criteria.sql",
+    _MIGRATION / "V108__ma_market_brief.sql",
+)
 
 EXPECTED_TABLES = {
     "ma_index_daily",
@@ -34,6 +38,7 @@ EXPECTED_TABLES = {
     "ma_equity_snapshot",
     "ma_journal",
     "ma_principle",
+    "ma_market_brief",
 }
 
 

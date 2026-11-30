@@ -77,6 +77,13 @@ class MarketAnalysisSetting:
     trail_pct_other: Decimal = Decimal("5.00")
     trend_exit_down_days: int = 3
     late_exit_time: str = "14:00"
+    # macro-sector-brief §3.4 — 시장 브리프 보정 (기본 기록만)
+    macro_mode: str = "shadow"
+    macro_bars: int = 20
+    macro_top_n: int = 3
+    macro_bottom_n: int = 3
+    # design §12 O1 — 순위·보정 기준 market|median (둘 다 강도표에 남는다)
+    macro_basis: str = "median"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:
