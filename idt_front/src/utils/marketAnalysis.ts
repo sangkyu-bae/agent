@@ -1,6 +1,7 @@
 // stock-analysis-agents §9 — 시장 분석 화면 표시용 순수 함수.
 import { ApiError } from '@/services/api/ApiError';
 import {
+  MOMENTUM_SIGNAL_LABELS,
   SKIP_REASON_LABELS,
   type MarketAnalysisSettings,
   type MarketDecision,
@@ -203,3 +204,30 @@ export const decisionGateNotes = (d: Pick<MarketDecision, 'kind' | 'gate'>): str
   }
   return notes;
 };
+
+/** 매수 판단의 재무 확인 항목 — F1~F4 순서로 */
+export const decisionChecks = (gate: MarketDecision['gate']) =>
+  Object.entries(gate?.fundamental_check ?? {}).sort(([a], [b]) => a.localeCompare(b));
+
+/** 서버가 다시 계산한 수치 — 판정 신호 · 손절폭 · 손익비 */
+export const decisionServerFacts = (gate: MarketDecision['gate']): string[] => {
+  if (!gate) return [];
+  const out: string[] = [];
+  const signals = gate.momentum?.signals;
+  if (signals) {
+    const names = signals.map((s) => MOMENTUM_SIGNAL_LABELS[s] ?? s);
+    out.push(`서버 판정 신호: ${names.length ? names.join(', ') : '없음'}`);
+  }
+  if (gate.stop_pct) out.push(`손절폭 ${gate.stop_pct}%`);
+  if (gate.rr) out.push(`손익비 ${gate.rr}`);
+  return out;
+};
+
+/** 보여 줄 판단 근거가 하나라도 있는가 — 관심종목이 '판단 근거 보기'를 그릴지 정한다 */
+export const hasDecisionEvidence = (
+  d: Pick<MarketDecision, 'rationale' | 'gate'>,
+  showRationale = true,
+): boolean =>
+  (showRationale && !!d.rationale?.trim()) ||
+  decisionChecks(d.gate).length > 0 ||
+  decisionServerFacts(d.gate).length > 0;

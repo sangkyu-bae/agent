@@ -116,6 +116,22 @@ def test_sell_prompt_states_target_is_not_an_exit():
     assert "new_target_price" not in prompt
 
 
+def test_buy_rationale_asks_for_reasoning_not_three_lines():
+    """판단 기록이 사실 3줄로만 남던 문제 — 가격 근거·점수 이유·반대 근거를 받는다."""
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    assert "3줄 이내" not in prompt
+    for label in ("재무:", "모멘텀:", "추세:", "가격:", "점수:", "반대 근거:"):
+        assert label in prompt, label
+    assert "1000자 이내" in prompt  # 길이 상한 — 길어져 JSON 이 깨지지 않게
+
+
+def test_sell_reason_asks_for_structured_reasoning():
+    prompt = ROLE_PROMPTS[AgentRole.SELL_JUDGE]
+    for label in ("매수 근거:", "현재 위치:", "판단:"):
+        assert label in prompt, label
+    assert "800자 이내" in prompt
+
+
 def test_every_prompt_tells_to_quote_server_facts():
     for role in AgentRole:
         if role is AgentRole.JOURNAL:

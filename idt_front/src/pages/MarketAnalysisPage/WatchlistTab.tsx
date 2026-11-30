@@ -14,9 +14,11 @@ import {
   formatPrice,
   translateSkipReason,
   decisionGateNotes,
+  hasDecisionEvidence,
   withinPeriod,
 } from '@/utils/marketAnalysis';
 import { cn } from '@/utils/cn';
+import DecisionEvidence from './DecisionEvidence';
 import { Empty, ErrorBox, Loading, Pager, Table, Td, Th } from './parts';
 
 interface WatchlistTabProps {
@@ -106,6 +108,14 @@ const WatchlistTab = ({ onOpenReport }: WatchlistTabProps) => {
                       </li>
                     ))}
                   </ul>
+                  {hasDecisionEvidence(d) && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-brand-600 hover:text-brand-700">
+                        판단 근거 보기
+                      </summary>
+                      <DecisionEvidence decision={d} />
+                    </details>
+                  )}
                 </Td>
                 <Td right>{formatPrice(d.target_price)}</Td>
                 <Td right>{formatPrice(d.stop_loss)}</Td>

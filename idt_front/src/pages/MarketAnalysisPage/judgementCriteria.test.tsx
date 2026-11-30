@@ -230,3 +230,75 @@ describe('판단 재검증 표시 (Check I-2)', () => {
     expect(await screen.findByText(/이 판단 에이전트는 이전 지침입니다/)).toBeInTheDocument();
   });
 });
+
+// 판단 기록이 짧게 보이던 문제 — 재무 확인 F1~F4·서버 재검증 수치·항목별 rationale 을 보인다
+const DETAILED = {
+  rationale: '재무: F2 미달\n모멘텀: 업종 강세 1개\n점수: 5~6 구간',
+  gate: {
+    rr: '0.64',
+    stop_pct: '13.64',
+    momentum: { code: 1, model: 1, mismatch: false, signals: ['SECTOR_UP'] },
+    fundamental_check: {
+      F1: { result: 'pass', note: '영업이익 흑자' },
+      F2: { result: 'fail', note: '부채비율 약 281%' },
+      F3: { result: 'pass', note: '매출 +18.60%' },
+      F4: { result: 'no_data', note: '사업 자료 없음' },
+    },
+  },
+};
+
+describe('판단 근거 상세 — 재무 확인·서버 재검증·항목별 근거', () => {
+  it('관심종목: 판단 근거 보기를 열면 rationale 줄과 F1~F4·손절폭·손익비가 보인다', async () => {
+    const user = userEvent.setup();
+    const watch = { ...MA_WATCHLIST, items: [{ ...MA_WATCHLIST.items[0], ...DETAILED }] };
+    use(
+      MA_ACCESS_MANAGER,
+      http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_DECISIONS}`, () => HttpResponse.json(watch)),
+    );
+    renderPage('/market-analysis?tab=watchlist');
+    await user.click(await screen.findByText('판단 근거 보기'));
+    const box = screen.getByTestId('decision-evidence-21');
+    expect(within(box).getByText(/모멘텀: 업종 강세 1개/)).toBeInTheDocument();
+    expect(within(box).getByText('F2 재무 건전성')).toBeInTheDocument();
+    expect(within(box).getByText('미달')).toBeInTheDocument();
+    expect(within(box).getByText('부채비율 약 281%')).toBeInTheDocument();
+    expect(within(box).getByText('자료 없음')).toBeInTheDocument();
+    expect(within(box).getByText(/손절폭 13.64%/)).toBeInTheDocument();
+    expect(within(box).getByText(/손익비 0.64/)).toBeInTheDocument();
+    expect(within(box).getByText(/서버 판정 신호: 업종 강세/)).toBeInTheDocument();
+  });
+
+  it('리포트 판단: 재무 확인 항목을 보인다', async () => {
+    const report = {
+      ...MA_REPORT_DETAIL_V2,
+      decisions: [{ ...MA_REPORT_DETAIL_V2.decisions[0], ...DETAILED }],
+    };
+    use(MA_ACCESS_MANAGER, http.get('*/api/v1/market-analysis/reports/:id', () => HttpResponse.json(report)));
+    renderPage('/market-analysis?tab=reports&report=11');
+    expect(await screen.findByText('F1 수익성')).toBeInTheDocument();
+    expect(screen.getByText('부채비율 약 281%')).toBeInTheDocument();
+    expect(screen.getByText(/손절폭 13.64%/)).toBeInTheDocument();
+  });
+
+  it('예전 판단도 rationale 이 있으면 보이고, 근거도 기록도 없으면 상세 블록을 그리지 않는다', async () => {
+    const user = userEvent.setup();
+    const watch = {
+      ...MA_WATCHLIST,
+      items: [
+        { ...MA_WATCHLIST.items[0], id: 31, rationale: '예전 지침의 긴 판단 근거', gate: null },
+        { ...MA_WATCHLIST.items[0], id: 32, symbol: '000660', rationale: null, gate: null },
+      ],
+      total: 2,
+    };
+    use(
+      MA_ACCESS_MANAGER,
+      http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_DECISIONS}`, () => HttpResponse.json(watch)),
+    );
+    renderPage('/market-analysis?tab=watchlist');
+    const toggles = await screen.findAllByText('판단 근거 보기');
+    expect(toggles).toHaveLength(1);
+    await user.click(toggles[0]);
+    expect(screen.getByText('예전 지침의 긴 판단 근거')).toBeInTheDocument();
+    expect(screen.queryByTestId('decision-evidence-32')).not.toBeInTheDocument();
+  });
+});
