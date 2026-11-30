@@ -9,6 +9,8 @@ O4(확인: persist_conversation=False 여도 ai_run 은 남는다).
 - `persist_conversation=False`: 대화
 이력을 남기지 않는다. 실행 기록(ai_run·토큰·비용)은 남는다
 - `reference_context`: 코어 opt-in 필드. 이 파일이 유일한 호출자다 (tests/contracts)
+- `direct_answer=True`: 코어 opt-in 필드(reference-direct-answer). supervisor·워커 없이
+직답 노드 1개로 실행한다. 이 파일이 유일한 호출자다 (tests/contracts)
 - 실패는 예외가 아니라 `AgentRunOutcome(failed=True)` 로 돌려준다
 """
 
@@ -86,6 +88,9 @@ class PlatformAgentRunner:
                 session_id=None,
                 persist_conversation=False,
                 reference_context=reference_context,
+                # reference-direct-answer FR-08: 근거는 prefetch 로 다 받았다 —
+                # supervisor·도구 없이 역할 지침으로 바로 쓴다
+                direct_answer=True,
             )
         except ValidationError as e:
             return _failed(f"REQUEST_INVALID: {str(e)[:300]}")

@@ -10,7 +10,10 @@ import pytest
 from src.application.market_analysis.bootstrap_agents import (
     BootstrapAgentsUseCase,
     BootstrapStatus,
+    tool_ids_for,
 )
+from src.application.market_analysis.default_prompts import ROLE_TOOLS
+from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import AgentRole
 
@@ -86,16 +89,32 @@ async def test_tool_ids_use_configured_servers_and_skip_missing_ones():
     roles, creator = FakeRoles({}), FakeCreator()
     await _uc(roles, creator).execute(owner_user_id="7", request_id="r")
     by_name = {c["name"]: c for c in creator.created}
-    assert by_name["[시장 분석] 기술적 분석"]["tools"] == [
-        "mcp:kis-1:get_price_history",
+    assert by_name["[시장 분석] 매도 판단"]["tools"] == [
+        "mcp:kis-1:get_quote",
         "mcp:kis-1:compute_indicators",
     ]
-    # Perplexity 서버가 설정되지 않아 research 는 빠진다
-    assert by_name["[시장 분석] 기업·산업"]["tools"] == ["mcp:dart-1:find_corp"]
-    assert by_name["[시장 분석] 뉴스·촉매"]["tools"] == ["tavily_search"]
+    # reference-direct-answer FR-10: 섹션 근거는 prefetch — 섹션 에이전트는 도구 없음
+    assert by_name["[시장 분석] 기술적 분석"]["tools"] == []
     assert by_name["[시장 분석] 투자 시나리오"]["tools"] == []
     for c in creator.created:
         assert not any("order" in t for t in c["tools"])
+
+
+def test_tool_ids_skip_unconfigured_server(monkeypatch):
+    """설정에 없는 서버(Perplexity)의 도구는 빼고, Tavily 는 내장 도구 ID 로 붙인다."""
+    monkeypatch.setitem(
+        ROLE_TOOLS,
+        AgentRole.SECTION_COMPANY,
+        (
+            (ToolSource.DART, "find_corp"),
+            (ToolSource.PERPLEXITY, "research"),
+            (ToolSource.TAVILY, "tavily_search"),
+        ),
+    )
+    assert tool_ids_for(AgentRole.SECTION_COMPANY, SETTING) == [
+        "mcp:dart-1:find_corp",
+        "tavily_search",
+    ]
 
 
 async def test_failures_are_reported_per_role_and_not_mapped():
