@@ -1,6 +1,8 @@
 // stock-analysis-agents §9 — 시장 분석 화면 표시용 순수 함수.
 import { ApiError } from '@/services/api/ApiError';
 import {
+  MACRO_CODE_LABELS,
+  MACRO_MODE_LABELS,
   MOMENTUM_SIGNAL_LABELS,
   SKIP_REASON_LABELS,
   type MarketAnalysisSettings,
@@ -223,6 +225,27 @@ export const decisionServerFacts = (gate: MarketDecision['gate']): string[] => {
   return out;
 };
 
+/** macro-sector-brief §3.5 — 시장 브리프 보정 한 줄. 기록이 없으면 null */
+export const decisionMacroNote = (gate: MarketDecision['gate']): string | null => {
+  const m = gate?.macro;
+  if (!m) return null;
+  const value = m.value > 0 ? `+${m.value}` : String(m.value);
+  const codes = m.codes.map((c) => MACRO_CODE_LABELS[c] ?? c).join(', ');
+  const head = `시장 브리프 보정 ${value}${codes ? ` (${codes})` : ''}`;
+  const score = `점수 ${m.score} → ${m.effective_score} (최소 ${m.min_score})`;
+  const mode = MACRO_MODE_LABELS[m.mode] ?? m.mode;
+  const pass = (p: boolean) => (p ? '통과' : '보류');
+  const result =
+    m.would_pass === null || m.actual_pass === null
+      ? '시세 없음'
+      : `적용했다면 ${pass(m.would_pass)} · 실제 ${pass(m.actual_pass)}`;
+  return `${head} · ${score} · ${mode} — ${result}`;
+};
+
+/** 브리프 상대 강도 %p — 부호 포함 (예: +15.30%p) */
+export const formatPctPoint = (value: number | null | undefined): string =>
+  value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%p`;
+
 /** 보여 줄 판단 근거가 하나라도 있는가 — 관심종목이 '판단 근거 보기'를 그릴지 정한다 */
 export const hasDecisionEvidence = (
   d: Pick<MarketDecision, 'rationale' | 'gate'>,
@@ -230,4 +253,5 @@ export const hasDecisionEvidence = (
 ): boolean =>
   (showRationale && !!d.rationale?.trim()) ||
   decisionChecks(d.gate).length > 0 ||
-  decisionServerFacts(d.gate).length > 0;
+  decisionServerFacts(d.gate).length > 0 ||
+  decisionMacroNote(d.gate) !== null;

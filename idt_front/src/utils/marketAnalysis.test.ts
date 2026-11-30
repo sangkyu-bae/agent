@@ -12,6 +12,9 @@ import {
   withoutSwitch,
   formatSignalValues,
   signalArrow,
+  decisionMacroNote,
+  formatPctPoint,
+  hasDecisionEvidence,
 } from './marketAnalysis';
 
 describe('translateSkipReason', () => {
@@ -171,5 +174,38 @@ describe('decisionGateNotes (Check I-2)', () => {
         },
       }),
     ).toEqual([]);
+  });
+});
+
+// ── macro-sector-brief §3.5 ─────────────────────────────────────────────────
+describe('decisionMacroNote · formatPctPoint', () => {
+  const macro = {
+    mode: 'live',
+    value: 1,
+    codes: ['TOP_STRENGTH'],
+    brief_id: 1,
+    score: 6,
+    effective_score: 7,
+    min_score: 7,
+    would_pass: true,
+    actual_pass: true,
+  };
+
+  it('기록이 없으면 null, 시세가 없으면 통과 여부 대신 시세 없음', () => {
+    expect(decisionMacroNote(null)).toBeNull();
+    expect(decisionMacroNote({})).toBeNull();
+    expect(decisionMacroNote({ macro: { ...macro, would_pass: null, actual_pass: null } })).toBe(
+      '시장 브리프 보정 +1 (강도 상위) · 점수 6 → 7 (최소 7) · 적용 — 시세 없음',
+    );
+  });
+
+  it('보정 기록이 있으면 판단 근거를 보여 준다', () => {
+    expect(hasDecisionEvidence({ rationale: null, gate: { macro } })).toBe(true);
+  });
+
+  it('부호 있는 %p', () => {
+    expect(formatPctPoint(15.3)).toBe('+15.30%p');
+    expect(formatPctPoint(-2)).toBe('-2.00%p');
+    expect(formatPctPoint(null)).toBe('-');
   });
 });

@@ -19,6 +19,7 @@ import {
   rowProps,
   translateSkipReason,
 } from '@/utils/marketAnalysis';
+import MarketBriefCard from './MarketBriefCard';
 import { BackButton, Empty, ErrorBox, Loading, Pager, Table, Td, Th } from './parts';
 
 interface RoundsTabProps {
@@ -51,6 +52,8 @@ const RoundDetail = ({
         {ROUND_STATUS_LABELS[r.status] ?? r.status}
         {r.error && <span className="ml-2 text-danger">{r.error}</span>}
       </p>
+      {/* macro-sector-brief §5 — 이 회차의 시장 브리프 (전체 업종 강도표 포함) */}
+      <MarketBriefCard brief={r.brief} emptyText="이 회차에는 시장 브리프가 없습니다." />
       {r.items.length === 0 ? (
         <Empty>이 회차에서 다룬 종목이 없습니다.</Empty>
       ) : (

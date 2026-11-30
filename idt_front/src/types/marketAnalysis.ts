@@ -94,6 +94,8 @@ export interface MarketAnalysisDashboardResponse {
   last_round: MarketRound | null;
   /** ma-judgement-criteria §4.2 — 보유 포지션 섹터 분포 (표준 업종명 밖은 '미확인') */
   sector_distribution?: SectorDistributionRow[];
+  /** macro-sector-brief §4.2 — 최신 시장 브리프 (강도표 전체 없음) */
+  brief?: MarketBriefView | null;
 }
 
 export interface SectorDistributionRow {
@@ -205,6 +207,8 @@ export interface MarketDecision {
     unknown_codes?: string[];
     rejection_code_missing?: boolean;
     trend_gate?: boolean | null;
+    // macro-sector-brief §3.5 — 시장 브리프 보정 (모드 off 면 없다)
+    macro?: MacroGateRecord;
   } | null;
   principles_used: number[];
   price_at_decision: number | null;
@@ -320,6 +324,8 @@ export interface MarketRoundItem {
 
 export interface MarketRoundDetail extends MarketRound {
   items: MarketRoundItem[];
+  /** macro-sector-brief §4.2 — 그 회차의 시장 브리프 (강도표 포함) */
+  brief?: MarketBriefView | null;
 }
 
 // ── 인사이트 ──────────────────────────────────────────────────────────────
@@ -394,6 +400,12 @@ export interface MarketAnalysisSettings {
   trail_pct_other: number;
   trend_exit_down_days: number;
   late_exit_time: string;
+  // macro-sector-brief §4.2
+  macro_mode: string;
+  macro_bars: number;
+  macro_top_n: number;
+  macro_bottom_n: number;
+  macro_basis: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -677,4 +689,102 @@ export const EVIDENCE_STATUS_KEY_LABELS: Record<string, string> = {
   investor: '수급',
   sector_index: '업종지수',
   board_index: '시장지수',
+};
+
+// ── macro-sector-brief §3.5 · §4.2 · §5 ───────────────────────────────────
+
+export interface MacroGateRecord {
+  mode: string;
+  value: number;
+  codes: string[];
+  brief_id: number | null;
+  score: number;
+  effective_score: number;
+  min_score: number;
+  would_pass: boolean | null;
+  actual_pass: boolean | null;
+}
+
+export interface BriefSectorPick {
+  sector: string;
+  rank: number | null;
+  change_pct: number | null;
+  rel_pct: number | null;
+  rel_median_pct: number | null;
+}
+
+export interface SectorStrengthRow extends BriefSectorPick {
+  board: string;
+  code: string;
+  status: string;
+}
+
+export interface BriefRiskEvent {
+  title: string;
+  severity: string;
+  affected_sectors: string[];
+  source_date: string;
+  source: string | null;
+}
+
+export interface BriefTheme {
+  name: string;
+  sectors: string[];
+  source_date: string | null;
+}
+
+export interface MarketBriefView {
+  id: number | null;
+  round_id: number;
+  trade_date: string;
+  provisional: boolean;
+  bars: number;
+  basis: string;
+  mode: string;
+  board_change: Record<string, number | null>;
+  top: Record<string, BriefSectorPick[]>;
+  bottom: Record<string, BriefSectorPick[]>;
+  ranked: Record<string, number>;
+  risk_events: BriefRiskEvent[];
+  themes: BriefTheme[];
+  summary: string | null;
+  llm_status: string;
+  research_status: string;
+  dropped: Record<string, number>;
+  /** 회차 상세에만 있다 */
+  strengths?: SectorStrengthRow[];
+}
+
+export const MACRO_MODES = ['off', 'shadow', 'live'] as const;
+export const MACRO_MODE_LABELS: Record<string, string> = {
+  off: '끔',
+  shadow: '기록만',
+  live: '적용',
+};
+export const MACRO_BASES = ['median', 'market'] as const;
+export const MACRO_BASIS_LABELS: Record<string, string> = {
+  median: '업종 중앙값 대비',
+  market: '시장 지수 대비',
+};
+export const MACRO_BOARD_LABELS: Record<string, string> = { kospi: '코스피', kosdaq: '코스닥' };
+export const MACRO_SEVERITY_LABELS: Record<string, string> = {
+  high: '높음',
+  medium: '중간',
+  low: '낮음',
+};
+export const MACRO_CODE_LABELS: Record<string, string> = {
+  TOP_STRENGTH: '강도 상위',
+  BOTTOM_STRENGTH: '강도 하위',
+  RISK_HIGH: '고위험 이벤트',
+  PLUS_BLOCKED_TREND_GATE: '추세 게이트로 가점 없음',
+  SECTOR_UNKNOWN: '섹터 미확인',
+  SECTOR_NOT_RANKED: '업종 순위 없음',
+  NO_BRIEF: '브리프 없음',
+};
+export const BRIEF_STATUS_LABELS: Record<string, string> = {
+  OK: '정상',
+  NOT_REQUESTED: '역할 미지정',
+  SOURCE_UNAVAILABLE: '조회 실패',
+  NOT_IN_INPUT: '데이터 부족',
+  PROVISIONAL: '미확정',
 };
