@@ -6,6 +6,7 @@
 | ma-sell-disclosures | completed | 100% (Check 98.4% → Act-1 Minor 7건, SC 5/6·SC-5 실측 대기, PR #173) | 2026-12-01 | [ma-sell-disclosures/](ma-sell-disclosures/) |
 | macro-brief-high-scope | completed | ≈98% (Check 95% → Act-1 G-1, SC 5/7·2 부분, PR #174·#177) | 2026-12-01 | [macro-brief-high-scope/](macro-brief-high-scope/) |
 | ma-entry-gate-diagnostics | completed | 100% (Check 96.8% → Act-1 Important 2·Minor 7, SC 6/7·SC-7 실측 대기, PR #182) | 2026-12-01 | [ma-entry-gate-diagnostics/](ma-entry-gate-diagnostics/) |
+| excel-report-pivot-sources | completed | 96.6% (Check, Minor 9 중 G-1·G-7 수정, SC 8/8, 3경로 실 LLM E2E 통과, PR #183·#185·#186 + agent_mcp #8) | 2026-12-01 | [excel-report-pivot-sources/](excel-report-pivot-sources/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -33,3 +34,8 @@
 | ma-entry-gate-diagnostics | 규칙 결정(§4 후보 4 반복 손절·7 펀더 게이트·목표가·손익비 기준) — 2026-12-01 로컬 62건: 점수 미달 52, 점수 통과 6 중 손익비 단독 1, what-if 1.5/10% 진입 0. 강세장·점수 통과 표본이 쌓인 뒤 카드 수치로 판단 | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-entry-gate-diagnostics | 목표가·손절가 둘 다 비움(21건) 원인 — 진단이 쌓여 "재료 있음"이 많으면 매수 지침, "재료 없음"이 많으면 기술적 분석 섹션 쪽 별도 사이클 | 후속 후보 | 진단 표본이 쌓인 뒤 |
 | ma-entry-gate-diagnostics | `judgement._gate_and_enter` 139줄(이 기능 이전부터 40줄 규칙 초과) — 분리 리팩터링 | 기존 부채 | 해당 파일 작업 시 |
+| **excel-report-pivot-sources** | **배포 순서: agent_mcp `mcp-ledger-server`(#8) → 실제 원장 테이블을 `ledger_entry` 네 컬럼(부서·기간·계정·금액) 뷰로 노출 + `GRANT SELECT` 전용 계정 → MCP 등록·도구 동기화.** idt 쪽은 마이그레이션 없음. 로컬은 `ledger_demo`(358행)·`ledger_ro`·"데모 원장 MCP" 등록이 남아 있음 | 배포 의존 | 실 원장 연결 시 |
+| excel-report-pivot-sources | 위키 본문 상한 8,000자 — 358행 긴 표를 위키에 못 넣어 E2E 위키 경로는 넓은 표(120행)로 검증. 행이 많은 원천은 DB·첨부가 맞음 | 제약 | 상한 재검토 사이클 |
+| excel-report-pivot-sources | 여러 원천 표 합치기(union) 연산 없음 — raw 시트 하나는 원천 하나만 참조. 위키 문서를 나눠 담으면 합칠 수 없음 | 기능 확장 | 위키 상한과 함께 |
+| excel-report-pivot-sources | G-2 `formula evaluated` debug 로그, G-5 원장 MCP 조건부 통합 테스트(`ledger_demo` 있을 때만), G-8 와일드카드 뒤 column_types 명시 컬럼 존재 검사(틀리면 서식만 조용히 빠짐), G-9 코드 연산 성능 측정(360행 → 5시트 < 1초) | 경미 | 해당 파일 작업 시 |
+| excel-report-pivot-sources | 소계 행(그룹별 중간 합계)·다단 헤더 — Plan 범위 밖 | 후속 후보 | 요청 시 |
