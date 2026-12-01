@@ -135,6 +135,7 @@ class JournalWriter:
             reference_context=_context(position, decisions, path),
             run_as_user_id=setting.run_as_user_id or "",
             request_id=request_id,
+            grounding=AgentRole.JOURNAL in AgentRole.grounding_roles(),
         )
         if outcome.failed:
             self._logger.warning(

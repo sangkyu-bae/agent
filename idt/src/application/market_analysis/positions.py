@@ -367,6 +367,7 @@ class PositionManager:
                 ),
                 run_as_user_id=ctx.setting.run_as_user_id or "",
                 request_id=request_id,
+                grounding=AgentRole.SELL_JUDGE in AgentRole.grounding_roles(),
             )
         base = _replace(base, run_id=outcome.run_id, principles_used=ctx.principle_ids)
         if outcome.failed:

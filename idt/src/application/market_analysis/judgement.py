@@ -256,6 +256,7 @@ class BuyJudgement:
             ),
             run_as_user_id=setting.run_as_user_id or "",
             request_id=request_id,
+            grounding=AgentRole.BUY_JUDGE in AgentRole.grounding_roles(),
         )
         cost: JudgeCost = (outcome.tokens, outcome.cost_usd)
         base = _replace(

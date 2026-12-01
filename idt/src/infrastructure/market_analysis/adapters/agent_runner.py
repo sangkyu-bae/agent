@@ -64,6 +64,7 @@ class PlatformAgentRunner:
         reference_context: str | None,
         run_as_user_id: str,
         request_id: str,
+        grounding: bool,
     ) -> AgentRunOutcome:
         if len(query) > _QUERY_MAX:
             return _failed("QUERY_TOO_LONG")
@@ -91,6 +92,8 @@ class PlatformAgentRunner:
                 # reference-direct-answer FR-08: 근거는 prefetch 로 다 받았다 —
                 # supervisor·도구 없이 역할 지침으로 바로 쓴다
                 direct_answer=True,
+                # direct-answer-grounding-policy FR-06: 판정은 grounding_roles 만
+                direct_answer_grounding=grounding,
             )
         except ValidationError as e:
             return _failed(f"REQUEST_INVALID: {str(e)[:300]}")

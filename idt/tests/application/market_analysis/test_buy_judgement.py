@@ -668,3 +668,12 @@ async def test_legacy_is_recorded_without_a_quote_and_without_a_brief():
         "value": 0,
         "codes": ["NO_BRIEF"],
     }
+
+
+# direct-answer-grounding-policy T14: 근거 판정은 매수·매도 판단에만
+
+
+async def test_buy_judge_runs_with_grounding():
+    judge, runner, *_ = _judge(price="10000")
+    await judge(_target(), _result(), SETTING, "r")
+    assert [r["grounding"] for r in runner.runs] == [True]

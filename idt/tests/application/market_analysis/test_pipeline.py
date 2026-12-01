@@ -363,3 +363,13 @@ async def test_a10_missing_codes_are_still_fetched():
     await p.run(target, SETTING, run_slots=asyncio.Semaphore(4), request_id="r")
     fetched = [c[2]["index"] for c in tools.calls if c[1] == "get_index_history"]
     assert fetched == ["0013"]
+
+
+# direct-answer-grounding-policy T14: 근거 판정은 매수·매도 판단에만
+
+
+async def test_report_roles_run_without_grounding():
+    p, _, runner, _ = _pipeline()
+    await _run(p)
+    assert len(runner.runs) == 8
+    assert all(r["grounding"] is False for r in runner.runs)

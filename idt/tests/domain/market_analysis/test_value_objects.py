@@ -72,3 +72,17 @@ def test_enums_compare_with_plain_strings():
 def test_market_brief_role_is_not_a_section_role():
     assert AgentRole("market_brief") is AgentRole.MARKET_BRIEF
     assert AgentRole.MARKET_BRIEF not in AgentRole.section_roles()
+
+
+def test_grounding_roles_are_buy_and_sell_judges_only():
+    """direct-answer-grounding-policy FR-06: 근거 판정은 주문으로 이어지는 판단에만."""
+    from src.domain.market_analysis.value_objects import AgentRole
+
+    assert AgentRole.grounding_roles() == frozenset(
+        {AgentRole.BUY_JUDGE, AgentRole.SELL_JUDGE}
+    )
+    for role in (
+        *AgentRole.section_roles(), AgentRole.STRATEGY, AgentRole.SUMMARY,
+        AgentRole.JOURNAL, AgentRole.MARKET_BRIEF,
+    ):
+        assert role not in AgentRole.grounding_roles(), role

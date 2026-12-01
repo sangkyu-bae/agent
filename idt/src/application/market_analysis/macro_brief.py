@@ -199,6 +199,7 @@ class MacroBriefService:
             reference_context=_context(snapshot, research, setting, market_context),
             run_as_user_id=setting.run_as_user_id or "",
             request_id=request_id,
+            grounding=AgentRole.MARKET_BRIEF in AgentRole.grounding_roles(),
         )
         cost = (outcome.run_id, outcome.tokens, outcome.cost_usd)
         if outcome.failed:

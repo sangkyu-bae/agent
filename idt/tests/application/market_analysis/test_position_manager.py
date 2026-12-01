@@ -467,3 +467,13 @@ async def test_t20_one_lookup_per_position():
     lookups = [c for c in tools.calls if c[1] == "list_disclosures"]
     assert sorted(c[2]["symbol"] for c in lookups) == ["000001", "000002"]
     assert {c[2]["days"] for c in lookups} == {6}
+
+
+# direct-answer-grounding-policy T14: 근거 판정은 매수·매도 판단에만
+
+
+async def test_sell_judge_runs_with_grounding():
+    manager, positions, _, runner, _ = _manager({"000001": "10200"})
+    positions.seed(symbol="000001")
+    await _manage(manager)
+    assert runner.runs and all(r["grounding"] is True for r in runner.runs)

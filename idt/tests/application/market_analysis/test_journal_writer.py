@@ -188,3 +188,12 @@ def test_exit_reason_text_covers_the_new_exits():
 
     assert _EXIT_TEXT["trail"] == "트레일링 스톱"
     assert _EXIT_TEXT["trend"] == "추세 약화"
+
+
+# direct-answer-grounding-policy T14: 근거 판정은 매수·매도 판단에만
+
+
+async def test_journal_runs_without_grounding():
+    writer, runner, *_ = _writer()
+    await writer(9, "r")
+    assert [r["grounding"] for r in runner.runs] == [False]
