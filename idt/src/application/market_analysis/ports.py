@@ -25,6 +25,7 @@ from src.domain.market_analysis.account import (
     Position,
     RegimeResult,
 )
+from src.domain.market_analysis.entry_diagnostics import GateRow
 from src.domain.market_analysis.index_chart import IndexBar
 from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.principle import (
@@ -96,6 +97,7 @@ class AgentRunner(Protocol):
         request_id: str,
         grounding: bool,
     ) -> AgentRunOutcome: ...
+
     # grounding — direct-answer-grounding-policy §4.2: 근거 판정(gpt-4o) 여부.
     # 필수 키워드라 호출 지점이 빠뜨리면 TypeError.
     # 역할별 값은 AgentRole.grounding_roles() 가 정한다.
@@ -503,6 +505,10 @@ class QueryStore(Protocol):
     async def list_decisions(
         self, *, kind: str, decision: str | None, page: int, size: int, request_id: str
     ) -> tuple[list[dict[str, Any]], int]: ...
+
+    async def buy_gate_rows(self, *, since: datetime, request_id: str) -> list[GateRow]:
+        """ma-entry-gate-diagnostics §3.3 — since(UTC) 이후 매수 기록, 오래된 순."""
+        ...
 
     async def list_reports(
         self,

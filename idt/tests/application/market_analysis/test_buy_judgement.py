@@ -677,3 +677,90 @@ async def test_buy_judge_runs_with_grounding():
     judge, runner, *_ = _judge(price="10000")
     await judge(_target(), _result(), SETTING, "r")
     assert [r["grounding"] for r in runner.runs] == [True]
+
+
+# ── ma-entry-gate-diagnostics §2.2 · §3.2 — gate.levels (J1~J3) ──
+
+
+async def test_j1_gate_records_levels_from_price_and_facts():
+    judge, _, _, decisions, _ = _judge(answer=ENTER_V2)
+    technical = (
+        "### 지지·저항\n- 지지: 9,500원(11-20 저가)\n- 저항: 12,000원(10-01 고가)"
+    )
+    result = dataclasses.replace(_v2_result(), technical=technical)
+    await judge(_v2_target(), result, SETTING, "r")
+    (d,) = decisions.rows
+    assert d.gate["levels"] == {
+        "missing": "none",
+        "material": {"present": True, "supports": 1, "resistances": 1},
+        "required_target": "11000",
+        "required_target_pct": "10.00",
+        "target_gap_pct": "10.00",
+        "high_n": "12000",
+        "high_n_bars": 250,
+        "breakout_needed": False,
+        "near_high": False,
+        "min_rr": "2.00",
+    }
+
+
+async def test_j1_levels_do_not_change_the_decision(monkeypatch):
+    """Plan SC-1 — 진단이 있든 없든(예외로 null) 판정·사유·기록은 같다."""
+    import src.application.market_analysis.judgement as judgement_module
+
+    async def run():
+        judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+        await judge(_v2_target(regime="bear"), _v2_result(), SETTING, "r")
+        return judge, positions, decisions.rows[0]
+
+    _, pos_a, with_levels = await run()
+
+    def boom(**_kw):
+        raise RuntimeError("diagnosis broke")
+
+    monkeypatch.setattr(judgement_module, "diagnose_levels", boom)
+    judge, pos_b, without = await run()
+    assert with_levels.gate["levels"] is not None and without.gate["levels"] is None
+    for key in ("passed", "reasons", "price", "rr", "stop_pct"):
+        assert with_levels.gate[key] == without.gate[key], key
+    assert (with_levels.decision, with_levels.skip_reason) == (
+        without.decision,
+        without.skip_reason,
+    )
+    assert len(pos_a.rows) == len(pos_b.rows)
+    judge._logger.warning.assert_called_once()  # J3 — 경고 로그, 기록은 저장됨
+
+
+async def test_j2_quote_failure_records_levels_without_price_math():
+    judge, _, _, decisions, tools = _judge(answer=ENTER_V2)
+    tools.fail.add("get_quote")
+    await judge(_v2_target(), _v2_result(), SETTING, "r")
+    (d,) = decisions.rows
+    levels = d.gate["levels"]
+    assert levels["missing"] == "none"
+    assert levels["material"] == {
+        "present": False,
+        "supports": None,
+        "resistances": None,
+    }
+    assert levels["required_target"] is None and levels["breakout_needed"] is None
+    assert levels["near_high"] is False and levels["high_n"] == "12000"
+
+
+async def test_j2_without_facts_high_and_near_high_are_null():
+    judge, _, _, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(_v2_target(), _result(), SETTING, "r")
+    levels = decisions.rows[0].gate["levels"]
+    assert levels["high_n"] is None and levels["near_high"] is None
+    assert levels["required_target"] == "11000"
+
+
+async def test_m1_unreadable_material_does_not_block_the_record():
+    """analysis M-1 — 재료 판독 예외도 진단 실패로만 남고 판단 기록은 저장된다."""
+    judge, _, _, decisions, _ = _judge(answer=ENTER_V2)
+    result = dataclasses.replace(_v2_result(), technical=12345)  # 문자열이 아님
+    await judge(_v2_target(), result, SETTING, "r")
+    (d,) = decisions.rows
+    assert d.gate["levels"] is None and d.gate["passed"] in (True, False)
+    kwargs = judge._logger.warning.call_args.kwargs
+    assert kwargs["symbol"] == "000660" and kwargs["request_id"] == "r"

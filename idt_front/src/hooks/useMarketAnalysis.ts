@@ -6,6 +6,7 @@ import {
   INDEX_CHART_STALE_MS,
   MARKET_ANALYSIS_PAGE_SIZE,
   MARKET_ANALYSIS_ROUNDS_REFETCH_MS,
+  type GateStatsParams,
   type MarketAnalysisAccessResponse,
   type MarketAnalysisSettingsUpdate,
   type PrinciplePatchRequest,
@@ -88,6 +89,15 @@ export const useMarketWatchlist = (page: number) =>
         page,
         size: MARKET_ANALYSIS_PAGE_SIZE,
       }),
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+
+/** ma-entry-gate-diagnostics §4 — 매수 미진입 사유 집계·what-if */
+export const useMarketGateStats = (params: GateStatsParams) =>
+  useQuery({
+    queryKey: queryKeys.marketAnalysis.gateStats(params),
+    queryFn: () => marketAnalysisService.getGateStats(params),
     placeholderData: keepPreviousData,
     retry: false,
   });

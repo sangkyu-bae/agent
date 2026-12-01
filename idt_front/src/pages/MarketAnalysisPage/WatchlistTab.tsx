@@ -19,6 +19,7 @@ import {
 } from '@/utils/marketAnalysis';
 import { cn } from '@/utils/cn';
 import DecisionEvidence from './DecisionEvidence';
+import GateStatsCard from './GateStatsCard';
 import { Empty, ErrorBox, Loading, Pager, Table, Td, Th } from './parts';
 
 interface WatchlistTabProps {
@@ -62,6 +63,9 @@ const WatchlistTab = ({ onOpenReport }: WatchlistTabProps) => {
           </button>
         ))}
       </div>
+
+      {/* ma-entry-gate-diagnostics §5 — 같은 기간의 미진입 사유 집계 */}
+      <GateStatsCard period={period} />
 
       {items.length === 0 ? (
         <Empty>이 기간에 보류한 종목이 없습니다.</Empty>

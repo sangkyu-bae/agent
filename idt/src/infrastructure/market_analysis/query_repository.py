@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.market_analysis.entry_diagnostics import GateRow
 from src.domain.market_analysis.principle import PRIORITY_RANK
 from src.infrastructure.market_analysis.models import (
     MaDecisionModel,
@@ -330,6 +331,38 @@ class QueryRepository:
         )
         rows, total = await self._page(stmt, page, size)
         return [_decision(d) for d in rows], total
+
+    async def buy_gate_rows(self, *, since: datetime, request_id: str) -> list[GateRow]:
+        """ma-entry-gate-diagnostics §3.3 — 집계에 필요한 컬럼만 읽는다."""
+        stmt = (
+            select(
+                MaDecisionModel.created_at,
+                MaDecisionModel.regime,
+                MaDecisionModel.provisional,
+                MaDecisionModel.decision,
+                MaDecisionModel.skip_reason,
+                MaDecisionModel.gate,
+                MaDecisionModel.target_price,
+                MaDecisionModel.stop_loss,
+            )
+            .where(MaDecisionModel.kind == "buy", MaDecisionModel.created_at >= since)
+            .order_by(MaDecisionModel.created_at, MaDecisionModel.id)
+        )
+        async with self._sf() as session:
+            rows = (await session.execute(stmt)).all()
+        return [
+            GateRow(
+                created_at=r.created_at,
+                regime=r.regime,
+                provisional=bool(r.provisional),
+                decision=r.decision,
+                skip_reason=r.skip_reason,
+                gate=r.gate if isinstance(r.gate, dict) else None,
+                target=r.target_price,
+                stop=r.stop_loss,
+            )
+            for r in rows
+        ]
 
     async def list_reports(
         self,

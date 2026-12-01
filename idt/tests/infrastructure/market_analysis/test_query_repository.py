@@ -361,3 +361,16 @@ async def test_position_dict_carries_the_v106_fields(factory):
         "kis",
     )
     assert p["peak_price"] == 205000.0 and p["target_hit_at"] is None
+
+
+async def test_r1_buy_gate_rows_since_and_kind(factory):
+    """ma-entry-gate-diagnostics §3.3 — 기간 안 매수 기록만, 오래된 순."""
+    await _seed(factory)
+    q = QueryRepository(factory, MagicMock())
+    rows = await q.buy_gate_rows(since=datetime(2026, 11, 21), request_id="r")
+    assert [r.decision for r in rows] == ["skip"]
+    assert rows[0].skip_reason == "GATE: NO_SLOT" and rows[0].gate is None
+    both = await q.buy_gate_rows(since=datetime(2026, 11, 1), request_id="r")
+    assert [r.decision for r in both] == ["enter", "skip"]
+    assert both[0].gate == {"passed": True} and both[0].provisional is False
+    assert both[0].created_at == T0 and both[0].target is None

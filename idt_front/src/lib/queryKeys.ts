@@ -492,6 +492,7 @@ export const queryKeys = {
     position: (id: number) => [...queryKeys.marketAnalysis.all, 'position', id] as const,
     decisions: (params: { kind: string; decision: string; page: number }) =>
       [...queryKeys.marketAnalysis.all, 'decisions', params] as const,
+    gateStats: (params: object) => [...queryKeys.marketAnalysis.all, 'gateStats', params] as const,
     reports: (params: { symbol?: string; date?: string; page: number }) =>
       [...queryKeys.marketAnalysis.all, 'reports', params] as const,
     report: (id: number) => [...queryKeys.marketAnalysis.all, 'report', id] as const,

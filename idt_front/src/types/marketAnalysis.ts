@@ -211,6 +211,8 @@ export interface MarketDecision {
     macro?: MacroGateRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
     disclosures?: DisclosureGateRecord;
+    // ma-entry-gate-diagnostics §3.2 — 매수 가격 조건 진단 (이전 판단에는 없다)
+    levels?: LevelsGateRecord | null;
   } | null;
   principles_used: number[];
   price_at_decision: number | null;
@@ -595,6 +597,64 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   NEGATIVE_EVENT: '중대 악재',
   NO_PRICE_LEVEL: '근거 가격 없음',
   DATA_INSUFFICIENT: '판단 자료 부족',
+};
+
+// ── ma-entry-gate-diagnostics §3.2 · §4.2 — 가격 조건 진단 · 미진입 사유 집계 ──
+
+export type LevelsMissingKind = 'none' | 'both' | 'target_only' | 'stop_only';
+
+export interface LevelsGateRecord {
+  missing: LevelsMissingKind;
+  material: { present: boolean; supports: number | null; resistances: number | null };
+  required_target: string | null;
+  required_target_pct: string | null;
+  target_gap_pct: string | null;
+  high_n: string | null;
+  high_n_bars: number | null;
+  breakout_needed: boolean | null;
+  near_high: boolean | null;
+  min_rr: string;
+}
+
+export interface GateStatsParams {
+  period: WatchlistPeriod;
+  regime?: string;
+  include_provisional?: boolean;
+  min_rr?: number;
+  max_stop_pct?: number;
+}
+
+export interface GateStats {
+  period: WatchlistPeriod;
+  since: string;
+  filters: { regime: string | null; include_provisional: boolean };
+  total: number;
+  entered: number;
+  with_gate: number;
+  with_levels: number;
+  by_regime: Record<string, number>;
+  no_gate: Record<string, number>;
+  reasons: { code: string; count: number }[];
+  score_passed: number;
+  after_score: { codes: string[]; count: number }[];
+  missing: Record<LevelsMissingKind, number>;
+  missing_both_cause: { material_absent: number; material_present: number; unknown: number };
+  rr: { n: number; p25: number | null; median: number | null; p75: number | null; at_or_above_min: number };
+  thresholds: { min_rr: number; max_stop_pct: number };
+  whatif: {
+    min_rr: number;
+    max_stop_pct: number;
+    price_cleared: number;
+    would_enter: number;
+    approximate: boolean;
+  };
+}
+
+export const LEVELS_MISSING_LABELS: Record<LevelsMissingKind, string> = {
+  none: '둘 다 있음',
+  both: '둘 다 비움',
+  target_only: '목표가만 비움',
+  stop_only: '손절가만 비움',
 };
 
 export const WATCHLIST_PERIODS = ['today', '7d', '30d'] as const;

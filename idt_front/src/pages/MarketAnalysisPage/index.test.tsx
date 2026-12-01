@@ -274,10 +274,12 @@ describe('관심종목 (L2 #3)', () => {
     renderPage();
     await openTab(user, '관심종목');
     expect(await screen.findByText('거래량 부족')).toBeInTheDocument();
-    expect(screen.getByText('판단 에이전트가 보류')).toBeInTheDocument();
-    expect(screen.getByText('점수가 체제별 최소 점수보다 낮음 (6<7, bear)')).toBeInTheDocument();
-    expect(screen.getByText('6 / 7')).toBeInTheDocument();
-    expect(screen.getByText('미확정')).toBeInTheDocument();
+    // 같은 라벨이 위쪽 '미진입 사유' 카드(ma-entry-gate-diagnostics)에도 나온다 — 목록 표 안에서 찾는다
+    const list = within(screen.getByRole('table', { name: '관심종목' }));
+    expect(list.getByText('판단 에이전트가 보류')).toBeInTheDocument();
+    expect(list.getByText('점수가 체제별 최소 점수보다 낮음 (6<7, bear)')).toBeInTheDocument();
+    expect(list.getByText('6 / 7')).toBeInTheDocument();
+    expect(list.getByText('미확정')).toBeInTheDocument();
   });
 });
 
