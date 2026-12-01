@@ -88,6 +88,9 @@ from src.application.agent_builder.supervisor_nodes import (
     route_to_worker_or_final,
 )
 from src.application.agent_builder.supervisor_state import SupervisorState
+from src.application.agent_builder.tool_table_sources import (
+    table_sources_from_messages,
+)
 from src.application.agent_builder.direct_answer_node import (
     DIRECT_ANSWER_GROUNDING_RETRIES,
     DIRECT_ANSWER_NODE,
@@ -3191,6 +3194,13 @@ class WorkflowCompiler:
             summary = " / ".join(s for s in (call_summary, blocked_summary) if s)
             if summary:
                 out[STEP_OUTPUT_SUMMARY_KEY] = summary
+            # excel-report-pivot-sources Design §3.7: ToolMessage가 state로 유출되기 전
+            # 표만 raw 원천으로 건져 올린다 (messages 규약은 그대로 AIMessage 1건).
+            table_sources = table_sources_from_messages(
+                result_messages, origin=worker_id, logger=logger
+            )
+            if table_sources:
+                out["analysis_source"] = table_sources
             return out
 
         return wrapped

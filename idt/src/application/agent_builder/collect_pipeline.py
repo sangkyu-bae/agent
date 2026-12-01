@@ -28,6 +28,7 @@ from src.application.agent_builder.search_pipeline import (
     latest_user_question,
 )
 from src.application.agent_builder.supervisor_state import SupervisorState
+from src.application.agent_builder.tool_table_sources import table_sources_from_text
 from src.application.agent_run.step_tracking import STEP_OUTPUT_SUMMARY_KEY
 from src.application.agent_builder.message_content import message_text
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
@@ -269,14 +270,19 @@ async def _maybe_compress(
 class _BodyOutcome:
     """분기 판정 결과 — 본문과 관측 필드를 함께 나른다."""
 
-    __slots__ = ("body", "invoked", "compressed", "blocked_value", "llm_chars", "failed")
+    __slots__ = (
+        "body", "invoked", "compressed", "blocked_value", "llm_chars", "failed", "raw",
+    )
 
     def __init__(
         self, body: str, invoked: bool, compressed: bool,
         blocked_value: str | None = None, llm_chars: int = 0,
-        failed: bool = False,
+        failed: bool = False, raw: str = "",
     ) -> None:
         self.body = body
+        # excel-report-pivot-sources Design §3.7: 압축 전 도구 원문 — 표 추출용.
+        # 압축(LLM 요약)본은 표가 깨지므로 원천은 반드시 이것에서 뽑는다.
+        self.raw = raw
         self.invoked = invoked
         self.compressed = compressed
         self.blocked_value = blocked_value
@@ -314,10 +320,50 @@ async def _resolve_body(
     if not ok:
         return _BodyOutcome(text, True, False, failed=True)
 
+    raw = text
     text, chars, compressed = await _maybe_compress(
         llm, policy, question, text, logger, user_context=context_block,
     )
-    return _BodyOutcome(text, True, compressed, llm_chars=chars)
+    return _BodyOutcome(text, True, compressed, llm_chars=chars, raw=raw)
+
+
+def _with_table_sources(
+    out: dict, outcome: _BodyOutcome, worker_id: str, tool, logger: LoggerInterface,
+) -> dict:
+    """원천이 있을 때만 analysis_source 키를 단다 — 없으면 기존 출력 그대로."""
+    sources = _table_sources(outcome, worker_id, tool, logger)
+    if sources:
+        out["analysis_source"] = sources
+    return out
+
+
+def _table_sources(
+    outcome: _BodyOutcome, worker_id: str, tool, logger: LoggerInterface,
+) -> list[dict]:
+    """excel-report-pivot-sources Design §3.7 — 정상 수집 원문의 표만, 실패는 무시."""
+    if not outcome.raw or outcome.failed:
+        return []
+    try:
+        sources = table_sources_from_text(
+            outcome.raw,
+            origin=worker_id,
+            tool_name=getattr(tool, "name", "") or "tool",
+            logger=logger,
+        )
+    except Exception as e:  # noqa: BLE001 — 보조 단계, 그래프 비중단 (§6.1 #8)
+        logger.warning(
+            "collect_node table sources failed", worker_id=worker_id, exception=e,
+        )
+        return []
+    if sources:
+        sheets = sources[0]["excel"]["sheets"].values()
+        logger.info(
+            "tool table sources extracted", worker_id=worker_id,
+            tool_names=[sources[0]["excel"]["filename"]], table_count=len(sheets),
+            row_counts=[s["row_count"] for s in sheets],
+            truncated=any(s["truncated"] for s in sheets),
+        )
+    return sources
 
 
 def _worker_error_of(outcome: _BodyOutcome) -> str:
@@ -391,12 +437,12 @@ def create_collect_node(
             f"len={len(outcome.body)}"
         )[:_SUMMARY_MAX_CHARS]
         llm_chars = plan.llm_chars + outcome.llm_chars
-        return {
+        return _with_table_sources({
             "messages": [result_msg],
             "last_worker_id": worker_id,
             "token_usage": state["token_usage"] + (len(outcome.body) + llm_chars) // 4,
             STEP_OUTPUT_SUMMARY_KEY: summary,
             "last_worker_error": _worker_error_of(outcome),
-        }
+        }, outcome, worker_id, tool, logger)
 
     return collect_node

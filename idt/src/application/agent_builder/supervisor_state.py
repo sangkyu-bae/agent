@@ -5,6 +5,21 @@ from langgraph.graph.message import add_messages
 from typing_extensions import TypedDict
 
 
+def merge_analysis_sources(
+    left: list[dict] | None, right: list[dict] | None,
+) -> list[dict]:
+    """analysis_source reducer (excel-report-pivot-sources Design §3.8).
+
+    right에 있는 origin(워커)의 기존 항목은 전부 교체, 나머지는 유지한다 —
+    위키 워커 원천이 뒤이어 도는 분석 워커에 지워지지 않고, 같은 워커가 다시
+    돌면 그 워커 원천만 새것으로 바뀐다. 그래프는 매 실행 [] 로 시작한다.
+    """
+    incoming = list(right or [])
+    replaced = {e.get("origin") for e in incoming}
+    kept = [e for e in left or [] if e.get("origin") not in replaced]
+    return kept + incoming
+
+
 class SupervisorState(TypedDict):
     messages: Annotated[list, add_messages]
 
@@ -98,8 +113,10 @@ class SupervisorState(TypedDict):
 
     # analysis-source-preservation: 엑셀 분기 원천 데이터(파싱 dict) 전달 채널.
     # [{"origin": worker_id, "kind": "raw_source", "excel": ExcelData.to_dict()}]
-    # charts 채널 동형(replace 시맨틱) — run_agent_use_case가 스냅샷 캡처에 소비.
-    analysis_source: list[dict]
+    # run_agent_use_case가 스냅샷 캡처에 소비.
+    # excel-report-pivot-sources Design §3.8: replace → 워커 단위 누적 reducer.
+    # 도구 결과 표 항목은 "source_type": "tool_table" (§3.7).
+    analysis_source: Annotated[list[dict], merge_analysis_sources]
 
     # image-generation-tool Design §3.2 / D-03: 이번 턴 생성 이미지 메타(바이트 없음).
     # [{file_id, filename, mime, width, height, prompt, mode}] — replace 시맨틱.

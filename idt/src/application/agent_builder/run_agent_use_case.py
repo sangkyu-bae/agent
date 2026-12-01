@@ -23,6 +23,7 @@ from langgraph.errors import GraphRecursionError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.agent_builder.schemas import RunAgentRequest, RunAgentResponse
+from src.application.agent_builder.supervisor_state import merge_analysis_sources
 from src.application.agent_builder.search_pipeline import (
     format_draft_output,
     format_search_result,
@@ -1666,8 +1667,12 @@ class RunAgentUseCase:
         if isinstance(output, dict) and output.get("charts"):
             state.charts = list(output["charts"])
         # analysis-source-preservation: analysis_node output의 원천 데이터 캡처.
+        # excel-report-pivot-sources Design §3.8: 그래프 reducer와 같은 규칙으로 병합 —
+        # 노드 델타(워커별)와 top-level 최종 상태 어느 쪽이 와도 결과가 같다.
         if isinstance(output, dict) and output.get("analysis_source"):
-            state.analysis_source = list(output["analysis_source"])
+            state.analysis_source = merge_analysis_sources(
+                state.analysis_source, output["analysis_source"]
+            )
         # image-generation-tool D-03: 생성 이미지 채널 캡처 (charts 동형, truthy 만).
         if isinstance(output, dict) and output.get("generated_images"):
             state.generated_images = list(output["generated_images"])
