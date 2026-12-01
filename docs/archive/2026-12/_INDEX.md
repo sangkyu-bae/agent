@@ -7,6 +7,7 @@
 | macro-brief-high-scope | completed | ≈98% (Check 95% → Act-1 G-1, SC 5/7·2 부분, PR #174·#177) | 2026-12-01 | [macro-brief-high-scope/](macro-brief-high-scope/) |
 | ma-entry-gate-diagnostics | completed | 100% (Check 96.8% → Act-1 Important 2·Minor 7, SC 6/7·SC-7 실측 대기, PR #182) | 2026-12-01 | [ma-entry-gate-diagnostics/](ma-entry-gate-diagnostics/) |
 | excel-report-pivot-sources | completed | 96.6% (Check, Minor 9 중 G-1·G-7 수정, SC 8/8, 3경로 실 LLM E2E 통과, PR #183·#185·#186 + agent_mcp #8) | 2026-12-01 | [excel-report-pivot-sources/](excel-report-pivot-sources/) |
+| ma-industry-f2 | completed | 100% (Check 97.6% → Act-1 Important 1·Minor 7, SC 6/7·SC-7 실측 대기, PR #188) | 2026-12-01 | [ma-industry-f2/](ma-industry-f2/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -39,3 +40,8 @@
 | excel-report-pivot-sources | 여러 원천 표 합치기(union) 연산 없음 — raw 시트 하나는 원천 하나만 참조. 위키 문서를 나눠 담으면 합칠 수 없음 | 기능 확장 | 위키 상한과 함께 |
 | excel-report-pivot-sources | G-2 `formula evaluated` debug 로그, G-5 원장 MCP 조건부 통합 테스트(`ledger_demo` 있을 때만), G-8 와일드카드 뒤 column_types 명시 컬럼 존재 검사(틀리면 서식만 조용히 빠짐), G-9 코드 연산 성능 측정(360행 → 5시트 < 1초) | 경미 | 해당 파일 작업 시 |
 | excel-report-pivot-sources | 소계 행(그룹별 중간 합계)·다단 헤더 — Plan 범위 밖 | 후속 후보 | 요청 시 |
+| **ma-industry-f2** | **배포 순서: V110 → 백엔드 → 프론트 → 매수 지침 "기본 지침으로 바꾸기"**(reset 응답 `prompt_chars` 2957). V110 은 `ma_setting.industry_f2_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| ma-industry-f2 | SC-7 평일 장중 회차 1회 — 새 매수 기록의 `gate.fundamental_server`, 서버 F2 vs LLM F2 불일치(`mismatch`) 수 | 실측 | 평일 장중 |
+| ma-industry-f2 | live 전환 판단 — shadow 불일치 표본으로 결정. live 면 [판단 사실] F2 줄 + `fundamental_check.F2` 덮어쓰기로 점수 분포가 바뀜 | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-industry-f2 | 금융 연결 지주(다우기술, KSIC 631) — 재무상태표에 유동/비유동 구분이 있어 금융으로 못 잡음(1006.86% fail). 지주회사 별도(OFS) 재무 판정 | 후속 후보 | prism §4 다음 후보 검토 시 |
+| ma-industry-f2 | 수주산업(삼성중공업 265%)·적자 바이오 업종 기준 — Plan 범위 밖 | 후속 후보 | 요청 시 |
