@@ -52,6 +52,10 @@ from src.application.agent_builder.message_content import (
 from src.domain.agent_attachment.policies import ImageAttachmentPolicy
 from src.domain.deep_search.policies import DeepSearchBudgetPolicy
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
+from src.domain.tabular_source.table_summary_policy import TableSummaryPolicy
+from src.application.agent_builder.large_table_summary_middleware import (
+    LargeTableSummaryMiddleware,
+)
 from src.domain.agent_builder.rag_tool_config import clamp_llm_name
 from src.domain.agent_builder.action_tool_config import ActionToolConfig
 from src.domain.agent_builder.policies import (
@@ -595,6 +599,8 @@ class WorkflowCompiler:
         pipeline_llm_model: LlmModel | None = None,
         search_compress_threshold: int | None = None,
         search_pipeline_mode: str | None = None,
+        # agent-stream-noise-fix §4.6: None 이면 큰 표 요약(워커·collect) 비활성.
+        table_summary_policy: TableSummaryPolicy | None = None,
         document_template_repository=None,
         document_composer=None,
         document_generation_type_repository=None,
@@ -658,6 +664,7 @@ class WorkflowCompiler:
         # None이면 per-run 에이전트 LLM 사용 (하위호환).
         self._pipeline_llm_model = pipeline_llm_model
         self._search_compress_threshold = search_compress_threshold
+        self._table_summary_policy = table_summary_policy
         # deep-search-pipeline FR-13: 미주입(None)은 하위호환 legacy — 경고 없음.
         # 알 수 없는 값은 생성 시점에 1회 경고하고 legacy로 폴백한다.
         self._search_pipeline_mode = self._normalize_search_mode(search_pipeline_mode)
@@ -1183,6 +1190,7 @@ class WorkflowCompiler:
                                     gate_settings=gate_settings,
                                     gated_tool_ids=gated_tool_ids,
                                 )
+                                + self._table_summary_middleware()
                             ),
                         )
                     else:
@@ -1221,6 +1229,7 @@ class WorkflowCompiler:
                                     gate_settings=gate_settings,
                                     gated_tool_ids=gated_tool_ids,
                                 )
+                                + self._table_summary_middleware()
                             ),
                             **worker_kwargs,
                         )
@@ -1808,6 +1817,7 @@ class WorkflowCompiler:
                 pipeline_llm=self._resolve_pipeline_llm(llm),
                 policy=CollectPipelinePolicy(self._search_compress_threshold),
                 logger=self._logger,
+                table_policy=self._table_summary_policy,
                 user_context_block=user_context_block,
                 datetime_block=datetime_block,
                 worker_context_block=worker_context_block,
@@ -2270,6 +2280,20 @@ class WorkflowCompiler:
         if isinstance(run_llm, GuardedLlm):
             return GuardedLlm(llm, self._pii_masker, run_llm.scope)
         return llm
+
+    def _table_summary_middleware(self) -> list:
+        """agent-stream-noise-fix §4.3 — 워커 체인 맨 끝(도구에 가장 가까운 자리).
+
+        승인 게이트 뒤에 둬서 도구 원문을 받고, 바깥 미들웨어·워커 LLM은 요약본을
+        본다. 정책 미주입이면 빈 목록(기존 체인 그대로). 워커마다 새 인스턴스.
+        """
+        if self._table_summary_policy is None:
+            return []
+        return [
+            LargeTableSummaryMiddleware(
+                policy=self._table_summary_policy, logger=self._logger,
+            )
+        ]
 
     def _pii_middleware(self, pii_scope: PiiRunScope | None) -> list:
         """FR-03 — create_agent 체인 맨 앞에 붙일 PII 미들웨어(해제면 빈 목록)."""

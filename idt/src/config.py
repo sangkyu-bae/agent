@@ -224,6 +224,10 @@ class Settings(BaseSettings):
     search_pipeline_mode: str = "legacy"
     # 검색결과 압축 발동 임계 길이(자). 이하면 원문 그대로 전달.
     search_compress_threshold: int = 4000
+    # agent-stream-noise-fix §4.6: 도구 결과 표가 이 행 수를 넘으면 워커 LLM·collect
+    # 근거 본문에는 앞 N행 요약만 보인다(엑셀 원천은 원문 전체).
+    tool_table_summary_min_rows: int = 50
+    tool_table_summary_sample_rows: int = 5
 
     # Tool Selector (tool-recommender Design §10.3)
     # 바인딩 직전 유저 질의 기준으로 도구를 좁히는 경량 LLM 셀렉터.
