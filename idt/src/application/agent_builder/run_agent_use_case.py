@@ -1140,6 +1140,13 @@ class RunAgentUseCase:
                 {"direct_answer": True}
                 if getattr(request, "direct_answer", False) is True else {}
             ),
+            # direct-answer-grounding-policy §4.2: 판정을 끈 직답만 인자를 넘긴다.
+            **(
+                {"direct_answer_grounding": False}
+                if getattr(request, "direct_answer", False) is True
+                and getattr(request, "direct_answer_grounding", True) is False
+                else {}
+            ),
             # tool-access-control §0 F1: auth_ctx 있으면 그것으로, 없으면(스케줄·RAGAS)
             # request.user_id 로 판정. 조회 실패는 도구 없이 실행(Fail-Closed).
             tool_access=await self._resolve_tool_access(

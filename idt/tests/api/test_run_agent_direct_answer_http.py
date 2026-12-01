@@ -59,3 +59,19 @@ def test_openapi_body_does_not_expose_direct_answer():
     body_ref = schema["paths"]["/api/v1/agents/{agent_id}/run"]["post"]["requestBody"]
     name = body_ref["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
     assert "direct_answer" not in schema["components"]["schemas"][name]["properties"]
+
+
+def test_direct_answer_grounding_in_body_is_dropped():
+    """direct-answer-grounding-policy T11: 판정 끄기도 HTTP 로는 못 한다."""
+    uc = _uc()
+    resp = TestClient(_app(uc)).post(
+        "/api/v1/agents/ag/run",
+        json={"query": "q", "user_id": "7", "direct_answer_grounding": False},
+    )
+    assert resp.status_code == 200
+    assert uc.execute.call_args.args[1].direct_answer_grounding is True
+    schema = _app(_uc()).openapi()
+    body_ref = schema["paths"]["/api/v1/agents/{agent_id}/run"]["post"]["requestBody"]
+    name = body_ref["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
+    props = schema["components"]["schemas"][name]["properties"]
+    assert "direct_answer_grounding" not in props
