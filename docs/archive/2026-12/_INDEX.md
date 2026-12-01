@@ -5,6 +5,7 @@
 | sector-broad-overlap | completed | 100% (Check, I-1 설계 전제 수정, SC 7/7, PR #172) | 2026-12-01 | [sector-broad-overlap/](sector-broad-overlap/) |
 | ma-sell-disclosures | completed | 100% (Check 98.4% → Act-1 Minor 7건, SC 5/6·SC-5 실측 대기, PR #173) | 2026-12-01 | [ma-sell-disclosures/](ma-sell-disclosures/) |
 | macro-brief-high-scope | completed | ≈98% (Check 95% → Act-1 G-1, SC 5/7·2 부분, PR #174·#177) | 2026-12-01 | [macro-brief-high-scope/](macro-brief-high-scope/) |
+| ma-entry-gate-diagnostics | completed | 100% (Check 96.8% → Act-1 Important 2·Minor 7, SC 6/7·SC-7 실측 대기, PR #182) | 2026-12-01 | [ma-entry-gate-diagnostics/](ma-entry-gate-diagnostics/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -28,3 +29,7 @@
 | macro-brief-high-scope | 장중 첫 회차(#273)에서 브리프 단계 90초 제한(`MACRO_TIMEOUT_S`) 초과 — 검색·지수 조회만 67초. 이 기능이 바꾼 구간은 아님 | 성능 | 반복되면 단계별 시간 측정 후 제한 조정 |
 | macro-brief-high-scope | live 전환 판단 — 강등 분포·`gate.macro.legacy` 와 값이 다른 판단 수 표본 필요. 별칭 넓은 부분 일치(유통·장비) 오탐도 표본에서 확인 | 설정 결정 | 표본이 쌓인 뒤 |
 | macro-brief-high-scope | (범위 밖) 회차 #301 매수 판단 run `4f9c5707…`(삼성중공업)이 `direct_answer` 노드(#178)에서 멈춰 회차가 끝나지 않음 | 타 기능 결함 | direct-answer-grounding-policy 쪽 확인 |
+| ma-entry-gate-diagnostics | SC-7 평일 장중 회차 1회 — 새 매수 기록에 `gate.levels`, 관심종목 '미진입 사유' 카드의 "가격 조건 진단이 있는 기록" 증가. 마이그레이션·지침 변경 없음 | 실측 | 평일 장중 |
+| ma-entry-gate-diagnostics | 규칙 결정(§4 후보 4 반복 손절·7 펀더 게이트·목표가·손익비 기준) — 2026-12-01 로컬 62건: 점수 미달 52, 점수 통과 6 중 손익비 단독 1, what-if 1.5/10% 진입 0. 강세장·점수 통과 표본이 쌓인 뒤 카드 수치로 판단 | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-entry-gate-diagnostics | 목표가·손절가 둘 다 비움(21건) 원인 — 진단이 쌓여 "재료 있음"이 많으면 매수 지침, "재료 없음"이 많으면 기술적 분석 섹션 쪽 별도 사이클 | 후속 후보 | 진단 표본이 쌓인 뒤 |
+| ma-entry-gate-diagnostics | `judgement._gate_and_enter` 139줄(이 기능 이전부터 40줄 규칙 초과) — 분리 리팩터링 | 기존 부채 | 해당 파일 작업 시 |
