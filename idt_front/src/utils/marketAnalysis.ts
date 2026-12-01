@@ -262,6 +262,33 @@ export const decisionF2Note = (gate: MarketDecision['gate']): string | null => {
   return `서버 F2 ${result} — ${s.reason}${basis} · ${mode}${llm}`;
 };
 
+/** ma-reentry-guard §5 — 판단 임계값의 냉각 일수 (없으면 기본 14) */
+export const reentryDays = (params: Record<string, unknown> | null | undefined): number => {
+  const days = Number(params?.reentry_cooldown_days);
+  return Number.isFinite(days) && days > 0 ? days : 14;
+};
+
+/** 서버의 naive UTC ISO(오프셋 없음)도 UTC 로 읽어 서울 날짜 YYYY-MM-DD 로 (Analysis G-1) */
+export const kstDay = (iso: string): string => {
+  const utc = /[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`;
+  const d = new Date(utc);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+};
+
+/** ma-reentry-guard §5 — 재진입 냉각 한 줄 (기록 없으면 null) */
+export const decisionReentryNote = (gate: MarketDecision['gate']): string | null => {
+  const r = gate?.reentry;
+  if (!r) return null;
+  const mode = MACRO_MODE_LABELS[r.mode] ?? r.mode;
+  if (r.error) return `재진입 냉각 — ${r.error} · ${mode}`;
+  if (!r.losses) return `재진입 냉각 — 기간 안 손실 청산 없음 · ${mode}`;
+  const last = r.last_loss_at ? ` (마지막 ${kstDay(r.last_loss_at)})` : '';
+  const left = r.would_block ? ` · ${r.days_left}일 남음` : '';
+  const verdict = r.would_block ? '막힘 대상' : '기준 미만';
+  return `재진입 냉각 — 손실 청산 ${r.losses}회${last}${left} · ${mode} · ${verdict}`;
+};
+
 /** 브리프 상대 강도 %p — 부호 포함 (예: +15.30%p) */
 export const formatPctPoint = (value: number | null | undefined): string =>
   value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%p`;
@@ -275,4 +302,5 @@ export const hasDecisionEvidence = (
   decisionChecks(d.gate).length > 0 ||
   decisionServerFacts(d.gate).length > 0 ||
   decisionMacroNote(d.gate) !== null ||
-  decisionF2Note(d.gate) !== null;
+  decisionF2Note(d.gate) !== null ||
+  decisionReentryNote(d.gate) !== null;

@@ -9,6 +9,7 @@ import {
 import {
   decisionChecks,
   decisionF2Note,
+  decisionReentryNote,
   decisionMacroNote,
   decisionServerFacts,
   hasDecisionEvidence,
@@ -28,6 +29,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
   const facts = decisionServerFacts(decision.gate);
   const macro = decisionMacroNote(decision.gate);
   const f2 = decisionF2Note(decision.gate);
+  const reentry = decisionReentryNote(decision.gate);
   return (
     <div data-testid={`decision-evidence-${decision.id}`} className="mt-2 space-y-2 text-sm">
       {showRationale && decision.rationale?.trim() && (
@@ -55,6 +57,8 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
       {macro && <p className="text-xs text-fg-muted">{macro}</p>}
       {/* ma-industry-f2 §5 — 재무 건전성 서버 판정 */}
       {f2 && <p className="text-xs text-fg-muted">{f2}</p>}
+      {/* ma-reentry-guard §5 — 손실 청산 후 재진입 냉각 */}
+      {reentry && <p className="text-xs text-fg-muted">{reentry}</p>}
     </div>
   );
 };

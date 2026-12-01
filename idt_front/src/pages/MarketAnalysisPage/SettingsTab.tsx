@@ -18,7 +18,12 @@ import {
   SIGNAL_RULES,
   type MarketAnalysisSettings,
 } from '@/types/marketAnalysis';
-import { marketAnalysisErrorMessage, settingFieldErrors, withoutSwitch } from '@/utils/marketAnalysis';
+import {
+  marketAnalysisErrorMessage,
+  reentryDays,
+  settingFieldErrors,
+  withoutSwitch,
+} from '@/utils/marketAnalysis';
 import RoleAgentTable from './RoleAgentTable';
 import { Card, ErrorBox, Loading } from './parts';
 
@@ -348,6 +353,29 @@ const SettingsForm = ({
               aria-label="재무 건전성 서버 판정 모드"
               value={form.industry_f2_mode}
               onChange={(e) => set('industry_f2_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
+      {/* ma-reentry-guard §5 — 손실 청산 후 재진입 냉각 */}
+      <Card title="손실 청산 후 재진입 냉각">
+        <p className="mb-3 text-xs text-fg-subtle">
+          손실로 청산한 종목을 냉각 기간({reentryDays(form.judgement_params)}일) 안에 다시 사지 않습니다. 기록만이면 판단 근거에만 남기고, 적용이면 진입하지 않습니다. 기간·횟수는 판단 임계값(reentry_cooldown_days·reentry_max_losses)으로 바꿉니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.reentry_mode}>
+            <select
+              aria-label="재진입 냉각 모드"
+              value={form.reentry_mode}
+              onChange={(e) => set('reentry_mode', e.target.value)}
               className={inputClass}
             >
               {MACRO_MODES.map((m) => (
