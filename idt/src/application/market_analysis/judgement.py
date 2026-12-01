@@ -43,6 +43,10 @@ from src.domain.market_analysis.account import (
     Position,
     effective_score,
 )
+from src.domain.market_analysis.entry_diagnostics import (
+    diagnose_levels,
+    read_material,
+)
 from src.domain.market_analysis.judgement_facts import (
     JudgementFacts,
     JudgementParams,
@@ -284,7 +288,15 @@ class BuyJudgement:
         checked = reconcile(
             verdict, getattr(result, "facts", None), judgement_params(setting)
         )
-        await self._gate_and_enter(target, checked, base, setting, regime, request_id)
+        await self._gate_and_enter(
+            target,
+            checked,
+            base,
+            setting,
+            regime,
+            request_id,
+            _level_input(target, result),
+        )
         return cost
 
     async def _gate_and_enter(
@@ -295,6 +307,7 @@ class BuyJudgement:
         setting: MarketAnalysisSetting,
         regime: Regime,
         request_id: str,
+        level_input: _LevelInput | None = None,
     ) -> None:
         verdict = checked.verdict
         sector = target.sector
@@ -321,6 +334,7 @@ class BuyJudgement:
                 request_id=request_id,
             )
             price = None if quote.is_error else quote_price(quote.payload)
+            levels = self._levels(verdict, price, setting, level_input, request_id)
             if price is None:
                 held = await self._positions.open_positions(request_id)
                 _, sector_record = sector_check(sector, held, setting)
@@ -333,6 +347,7 @@ class BuyJudgement:
                         **_macro_gate(
                             macro, setting, verdict.score, regime, legacy=legacy
                         ),
+                        "levels": levels,
                     },
                 )
                 await self._record(
@@ -379,6 +394,7 @@ class BuyJudgement:
                         gate.passed,
                         legacy=legacy,
                     ),
+                    "levels": levels,
                 },
                 price_at_decision=price,
             )
@@ -458,6 +474,43 @@ class BuyJudgement:
         ]
         return "\n\n".join(p for p in parts if p)
 
+    def _levels(
+        self,
+        verdict: BuyVerdict,
+        price: Decimal | None,
+        setting: MarketAnalysisSetting,
+        level_input: _LevelInput | None,
+        request_id: str,
+    ) -> dict | None:
+        """ma-entry-gate-diagnostics §3.2 — 판정과 무관한 shadow 진단.
+
+        실패해도 기록은 남긴다(levels=None).
+        """
+        li = level_input or _LevelInput(None, None, None)
+        facts = li.facts
+        try:
+            # analysis M-1 — 재료 판독도 try 안에서 (판독 실패가 기록을 막지 않게)
+            material = read_material(li.technical)
+            return diagnose_levels(
+                target=verdict.target_price,
+                stop=verdict.stop_loss,
+                price=price,
+                min_rr=setting.min_rr,
+                high_n=facts.high_n if facts else None,
+                high_n_bars=facts.high_n_bars if facts else None,
+                near_high_pct=facts.near_high_pct if facts else None,
+                near_high_threshold=judgement_params(setting).near_high_pct,
+                material=material,
+            )
+        except Exception as e:  # noqa: BLE001 — 진단 실패가 판단 기록을 막지 않는다
+            self._logger.warning(
+                "market_analysis level diagnosis failed",
+                exception=e,
+                symbol=li.symbol,
+                request_id=request_id,
+            )
+            return None
+
     async def _record(
         self, draft: DecisionDraft, *, skip_reason: str, request_id: str
     ) -> None:
@@ -529,6 +582,23 @@ def _macro_gate(
 def _fundamentals_block(text: str | None) -> str:
     """재무 확인(F1~F4) 재료 — 재무·기업 섹션 본문. 없으면 데이터 없음."""
     return f"[재무·기업 섹션 — 재무 확인 재료]\n{text or '데이터 없음'}"
+
+
+@dataclass(frozen=True)
+class _LevelInput:
+    """가격 조건 진단 재료 — 판단이 받은 기술적 분석 섹션과 판단 사실."""
+
+    technical: Any
+    facts: JudgementFacts | None
+    symbol: str | None
+
+
+def _level_input(target: AnalysisTarget, result: Any) -> _LevelInput:
+    return _LevelInput(
+        technical=getattr(result, "technical", None),
+        facts=getattr(result, "facts", None),
+        symbol=target.symbol,
+    )
 
 
 def _technical_block(text: str | None) -> str:

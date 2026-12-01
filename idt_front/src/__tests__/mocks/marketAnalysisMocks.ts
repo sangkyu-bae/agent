@@ -2,6 +2,7 @@
 import { http, HttpResponse } from 'msw';
 import { API_ENDPOINTS } from '@/constants/api';
 import type {
+  GateStats,
   IndexChartResponse,
   MarketAnalysisAccessResponse,
   MarketAnalysisDashboardResponse,
@@ -362,6 +363,38 @@ export const MA_INDEX_CHART: IndexChartResponse = {
   as_of: '2026-11-27T02:00:00Z',
 };
 
+// ma-entry-gate-diagnostics §4.2 — 2026-12-01 로컬 62건 집계와 같은 모양
+export const MA_GATE_STATS: GateStats = {
+  period: '7d',
+  since: '2026-11-24T03:00:00+00:00',
+  filters: { regime: null, include_provisional: true },
+  total: 62,
+  entered: 1,
+  with_gate: 58,
+  with_levels: 0,
+  by_regime: { neutral: 17, strong_bear: 45 },
+  no_gate: { JUDGE_FAILED: 0, PARSE_FAILED: 4, QUOTE_UNAVAILABLE: 0, OTHER: 0 },
+  reasons: [
+    { code: 'DECISION_SKIP', count: 55 },
+    { code: 'SCORE_BELOW_MIN', count: 52 },
+    { code: 'RR_BELOW_MIN', count: 30 },
+    { code: 'PRICE_LEVELS_MISSING', count: 23 },
+  ],
+  score_passed: 6,
+  after_score: [
+    { codes: ['RR_BELOW_MIN', 'STOP_TOO_WIDE'], count: 2 },
+    { codes: [], count: 1 },
+    { codes: ['LEVELS_INVALID'], count: 1 },
+    { codes: ['PRICE_LEVELS_MISSING'], count: 1 },
+    { codes: ['RR_BELOW_MIN'], count: 1 },
+  ],
+  missing: { none: 35, both: 21, target_only: 1, stop_only: 1 },
+  missing_both_cause: { material_absent: 0, material_present: 0, unknown: 21 },
+  rr: { n: 34, p25: 0.2, median: 0.64, p75: 1.27, at_or_above_min: 4 },
+  thresholds: { min_rr: 2, max_stop_pct: 7 },
+  whatif: { min_rr: 2, max_stop_pct: 7, price_cleared: 0, would_enter: 0, approximate: true },
+};
+
 /** 페이지 전체를 그릴 때 쓰는 기본 핸들러 묶음 — 테스트가 필요한 것만 server.use 로 덮어쓴다 */
 export const marketAnalysisHandlers = (access: MarketAnalysisAccessResponse = MA_ACCESS_MANAGER) => [
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_ACCESS}`, () => HttpResponse.json(access)),
@@ -376,6 +409,7 @@ export const marketAnalysisHandlers = (access: MarketAnalysisAccessResponse = MA
   ),
   http.get(`*/api/v1/market-analysis/positions/:id`, () => HttpResponse.json(MA_POSITION_DETAIL)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_DECISIONS}`, () => HttpResponse.json(MA_WATCHLIST)),
+  http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_GATE_STATS}`, () => HttpResponse.json(MA_GATE_STATS)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_REPORTS}`, () => HttpResponse.json(MA_REPORTS)),
   http.get(`*/api/v1/market-analysis/reports/:id`, () => HttpResponse.json(MA_REPORT_DETAIL)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_INSIGHTS}`, () => HttpResponse.json(MA_INSIGHTS)),

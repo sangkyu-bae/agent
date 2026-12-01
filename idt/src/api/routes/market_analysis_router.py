@@ -351,6 +351,27 @@ async def list_decisions(
     )
 
 
+@router.get("/decisions/gate-stats")
+async def entry_gate_stats(
+    period: Literal["today", "7d", "30d"] = "7d",
+    regime: str | None = None,
+    include_provisional: bool = True,
+    min_rr: Decimal | None = Query(None, gt=0, le=100),
+    max_stop_pct: Decimal | None = Query(None, gt=0, le=100),
+    _user: User = Depends(require_view),
+    api: Any = Depends(get_market_analysis_api),
+) -> dict[str, Any]:
+    """ma-entry-gate-diagnostics §4 — 매수 미진입 사유 집계·what-if (진입 판정 불변)."""
+    return await _api(api).queries.entry_gate_stats(
+        period=period,
+        regime=regime or None,
+        include_provisional=include_provisional,
+        min_rr=min_rr,
+        max_stop_pct=max_stop_pct,
+        request_id=_rid(),
+    )
+
+
 @router.get("/reports")
 async def list_reports(
     symbol: str | None = None,

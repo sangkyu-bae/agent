@@ -10,8 +10,9 @@ Design Ref: stock-analysis-agents §5.1 · §5.2 GET /dashboard, §6 Performance
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -25,6 +26,7 @@ from src.application.market_analysis.ports import (
 from src.application.market_analysis.quotes import fetch_quotes
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import PerformancePolicy
+from src.domain.market_analysis.entry_diagnostics import summarize_gates
 from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.round import RoundSchedulePolicy
 from src.domain.market_analysis.sector import sector_distribution
@@ -199,6 +201,54 @@ class MarketAnalysisQueries:
             kind=kind, decision=decision, page=page, size=size, request_id=request_id
         )
         return {"items": items, "total": total, "page": page, "size": size}
+
+    async def entry_gate_stats(
+        self,
+        *,
+        period: str = "7d",
+        regime: str | None = None,
+        include_provisional: bool = True,
+        min_rr: Decimal | None = None,
+        max_stop_pct: Decimal | None = None,
+        request_id: str,
+    ) -> dict[str, Any]:
+        """ma-entry-gate-diagnostics §4 — 미진입 사유 집계·what-if (진입 판정 불변)."""
+        setting = await self._settings.get(request_id)
+        since = self._period_since(period)
+        rows = await self._store.buy_gate_rows(since=since, request_id=request_id)
+        if not include_provisional:
+            rows = [r for r in rows if not r.provisional]
+        by_regime = Counter(r.regime or "unknown" for r in rows)
+        # analysis M-2 — 체제 없는 행은 by_regime 과 같이 "unknown" 으로 맞춘다
+        picked = [
+            r for r in rows if regime is None or (r.regime or "unknown") == regime
+        ]
+        summary = summarize_gates(
+            picked,
+            min_rr=setting.min_rr,
+            max_stop_pct=setting.max_stop_pct,
+            whatif_min_rr=setting.min_rr if min_rr is None else min_rr,
+            whatif_max_stop_pct=(
+                setting.max_stop_pct if max_stop_pct is None else max_stop_pct
+            ),
+        )
+        return {
+            "period": period,
+            "since": since.replace(tzinfo=UTC).isoformat(),
+            "filters": {"regime": regime, "include_provisional": include_provisional},
+            **summary,
+            # 체제 선택지 — 체제 필터 전 기간 전체 기준 (미확정 제외는 반영)
+            "by_regime": dict(sorted(by_regime.items())),
+        }
+
+    def _period_since(self, period: str) -> datetime:
+        """관심종목 탭과 같은 기준 — today 는 서울 오늘 00:00, 7d·30d 는 지금부터."""
+        now = self._now_utc()
+        if period == "today":
+            kst = RoundSchedulePolicy.to_kst(now)
+            midnight = kst.replace(hour=0, minute=0, second=0, microsecond=0)
+            return now - (kst - midnight)
+        return now - timedelta(days=30 if period == "30d" else 7)
 
     async def reports(
         self,

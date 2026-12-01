@@ -276,3 +276,73 @@ async def test_m3_brief_lookup_failure_keeps_the_page():
     assert (await q.round(213, "r"))["brief"] is None
     assert (await q.dashboard("r"))["brief"] is None
     assert q._logger.warning.called
+
+
+# ── ma-entry-gate-diagnostics §4 — 미진입 사유 집계 (Q1) ──
+
+from datetime import timedelta  # noqa: E402
+from decimal import Decimal  # noqa: E402
+
+from src.domain.market_analysis.entry_diagnostics import GateRow  # noqa: E402
+
+
+def _gate_row(regime, reasons, *, provisional=False, rr="1.6", stop_pct="5"):
+    return GateRow(
+        created_at=NOW,
+        regime=regime,
+        provisional=provisional,
+        decision="skip",
+        skip_reason=None,
+        gate={"passed": False, "reasons": reasons, "rr": rr, "stop_pct": stop_pct},
+    )
+
+
+GATE_ROWS = [
+    _gate_row("strong_bear", ["DECISION_SKIP", "SCORE_BELOW_MIN(3<8, x)"]),
+    _gate_row("neutral", ["RR_BELOW_MIN(1.6<2.00)"]),
+    _gate_row("neutral", ["RR_BELOW_MIN(1.6<2.00)"], provisional=True),
+]
+
+
+async def test_q1_period_since_follows_the_watchlist_rules():
+    q, store = _queries()
+    store.buy_gate_rows.return_value = []
+    out = await q.entry_gate_stats(period="7d", request_id="r")
+    assert store.buy_gate_rows.call_args.kwargs["since"] == NOW - timedelta(days=7)
+    assert out["period"] == "7d" and out["since"] == "2026-11-19T01:05:00+00:00"
+    await q.entry_gate_stats(period="today", request_id="r")
+    # 서울 11-26 00:00 = UTC 11-25 15:00
+    assert store.buy_gate_rows.call_args.kwargs["since"] == datetime(2026, 11, 25, 15)
+    await q.entry_gate_stats(period="30d", request_id="r")
+    assert store.buy_gate_rows.call_args.kwargs["since"] == NOW - timedelta(days=30)
+
+
+async def test_q1_filters_and_whatif_defaults_from_settings():
+    q, store = _queries()
+    store.buy_gate_rows.return_value = GATE_ROWS
+    out = await q.entry_gate_stats(period="7d", request_id="r")
+    assert out["total"] == 3
+    assert out["thresholds"] == {"min_rr": 2.0, "max_stop_pct": 7.0}
+    assert out["whatif"]["min_rr"] == 2.0 and out["whatif"]["price_cleared"] == 0
+
+    only = await q.entry_gate_stats(
+        period="7d",
+        regime="neutral",
+        include_provisional=False,
+        min_rr=Decimal("1.5"),
+        request_id="r",
+    )
+    assert only["total"] == 1 and only["whatif"]["would_enter"] == 1
+    # 체제 선택지는 필터 전 기간 전체 기준 (미확정 제외는 반영)
+    assert only["by_regime"] == {"neutral": 1, "strong_bear": 1}
+    assert only["filters"] == {"regime": "neutral", "include_provisional": False}
+
+
+async def test_m2_unknown_regime_matches_rows_without_regime():
+    q, store = _queries()
+    store.buy_gate_rows.return_value = [
+        *GATE_ROWS,
+        _gate_row(None, ["DECISION_SKIP"]),
+    ]
+    out = await q.entry_gate_stats(period="7d", regime="unknown", request_id="r")
+    assert out["by_regime"]["unknown"] == 1 and out["total"] == 1

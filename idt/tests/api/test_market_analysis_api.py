@@ -43,6 +43,7 @@ VIEW_GETS = [
     "/positions",
     "/positions/1",
     "/decisions",
+    "/decisions/gate-stats",
     "/reports",
     "/reports/1",
     "/insights",
@@ -123,6 +124,7 @@ def _api():
         positions=AsyncMock(return_value=PAGE),
         position=AsyncMock(return_value={"id": 1}),
         decisions=AsyncMock(return_value=PAGE),
+        entry_gate_stats=AsyncMock(return_value={"total": 0}),
         reports=AsyncMock(return_value=PAGE),
         report=AsyncMock(return_value={"id": 1}),
         insights=AsyncMock(return_value={"principles": []}),
@@ -439,3 +441,31 @@ def test_an_old_settings_body_keeps_the_macro_defaults():
     client.put(f"{BASE}/settings", json=SETTINGS_BODY)
     passed = api.update_settings.execute.call_args.args[0]
     assert (passed.macro_mode, passed.macro_basis) == ("shadow", "median")
+
+
+def test_a1_gate_stats_args_and_validation():
+    """ma-entry-gate-diagnostics §4.1 — 기간·체제·미확정·what-if 전달과 범위 검증."""
+    client, api = _client()
+    res = client.get(
+        f"{BASE}/decisions/gate-stats?period=30d&regime=neutral"
+        "&include_provisional=false&min_rr=1.5&max_stop_pct=10"
+    )
+    assert res.status_code == 200 and res.json() == {"total": 0}
+    kw = api.queries.entry_gate_stats.call_args.kwargs
+    assert (kw["period"], kw["regime"], kw["include_provisional"]) == (
+        "30d",
+        "neutral",
+        False,
+    )
+    assert (kw["min_rr"], kw["max_stop_pct"]) == (Decimal("1.5"), Decimal("10"))
+    client.get(f"{BASE}/decisions/gate-stats")
+    kw = api.queries.entry_gate_stats.call_args.kwargs
+    assert (kw["period"], kw["min_rr"], kw["max_stop_pct"]) == ("7d", None, None)
+
+
+@pytest.mark.parametrize(
+    "query", ["period=1y", "min_rr=0", "min_rr=-1", "max_stop_pct=101"]
+)
+def test_a2_gate_stats_rejects_out_of_range(query):
+    client, _ = _client()
+    assert client.get(f"{BASE}/decisions/gate-stats?{query}").status_code == 422

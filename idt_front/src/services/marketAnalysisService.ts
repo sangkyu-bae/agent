@@ -2,6 +2,8 @@ import authApiClient from '@/services/api/authClient';
 import { API_ENDPOINTS } from '@/constants/api';
 import type {
   BootstrapResponse,
+  GateStats,
+  GateStatsParams,
   ResetPromptResponse,
   IndexChartResponse,
   MarketAnalysisAccessResponse,
@@ -53,6 +55,10 @@ export const marketAnalysisService = {
       .get<MarketAnalysisPage<MarketDecision>>(API_ENDPOINTS.MARKET_ANALYSIS_DECISIONS, {
         params,
       })
+      .then((r) => r.data),
+  getGateStats: (params: GateStatsParams) =>
+    authApiClient
+      .get<GateStats>(API_ENDPOINTS.MARKET_ANALYSIS_GATE_STATS, { params })
       .then((r) => r.data),
   listReports: (params: { symbol?: string; date?: string; page: number; size: number }) =>
     authApiClient

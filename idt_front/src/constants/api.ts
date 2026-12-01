@@ -451,6 +451,7 @@ export const API_ENDPOINTS = {
   MARKET_ANALYSIS_POSITIONS: '/api/v1/market-analysis/positions',
   MARKET_ANALYSIS_POSITION: (id: number) => `/api/v1/market-analysis/positions/${id}`,
   MARKET_ANALYSIS_DECISIONS: '/api/v1/market-analysis/decisions',
+  MARKET_ANALYSIS_GATE_STATS: '/api/v1/market-analysis/decisions/gate-stats',
   MARKET_ANALYSIS_REPORTS: '/api/v1/market-analysis/reports',
   MARKET_ANALYSIS_REPORT: (id: number) => `/api/v1/market-analysis/reports/${id}`,
   MARKET_ANALYSIS_INSIGHTS: '/api/v1/market-analysis/insights',
