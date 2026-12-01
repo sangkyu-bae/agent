@@ -299,6 +299,7 @@ class BuyJudgement:
         sector = target.sector
         # macro-sector-brief §3.3 — 보정은 off 가 아니면 늘 계산해 기록한다
         macro = _macro_adjustment(target, checked, setting)
+        legacy = _macro_adjustment(target, checked, setting, legacy=True)
         draft = _replace(
             base,
             score=verdict.score,
@@ -328,7 +329,9 @@ class BuyJudgement:
                     gate={
                         **checked.evidence,
                         "sector": sector_record,
-                        **_macro_gate(macro, setting, verdict.score, regime),
+                        **_macro_gate(
+                            macro, setting, verdict.score, regime, legacy=legacy
+                        ),
                     },
                 )
                 await self._record(
@@ -367,7 +370,13 @@ class BuyJudgement:
                     **checked.evidence,
                     "sector": sector_record,
                     **_macro_gate(
-                        macro, setting, verdict.score, regime, would, gate.passed
+                        macro,
+                        setting,
+                        verdict.score,
+                        regime,
+                        would,
+                        gate.passed,
+                        legacy=legacy,
                     ),
                 },
                 price_at_decision=price,
@@ -457,12 +466,20 @@ class BuyJudgement:
 
 
 def _macro_adjustment(
-    target: AnalysisTarget, checked: _Reconciled, setting: MarketAnalysisSetting
+    target: AnalysisTarget,
+    checked: _Reconciled,
+    setting: MarketAnalysisSetting,
+    *,
+    legacy: bool = False,
 ) -> MacroAdjustment | None:
-    """시장 브리프 보정 (macro-sector-brief §3.2). 모드 off 면 None(기록 안 함)."""
+    """시장 브리프 보정 (macro-sector-brief §3.2). 모드 off 면 None(기록 안 함).
+
+    legacy 면 high 검증 이전 규칙 결과 — 기록만 한다 (macro-brief-high-scope FR-08).
+    """
     if setting.macro_mode == BriefMode.OFF:
         return None
-    return MacroAdjustmentPolicy.decide(
+    policy = MacroAdjustmentPolicy.legacy if legacy else MacroAdjustmentPolicy.decide
+    return policy(
         target.sector,
         target.brief,
         top_n=setting.macro_top_n,
@@ -478,14 +495,27 @@ def _macro_gate(
     regime: Regime,
     would_pass: bool | None = None,
     actual_pass: bool | None = None,
+    *,
+    legacy: MacroAdjustment | None = None,
 ) -> dict[str, Any]:
-    """ma_decision.gate 의 macro 키 (design §3.5). 시세가 없으면 통과 여부는 None."""
+    """ma_decision.gate 의 macro 키 (design §3.5). 시세가 없으면 통과 여부는 None.
+
+    legacy: 기존 규칙 결과 {value, codes} — 판정에는 쓰지 않는다 (Plan SC-3).
+    """
     if macro is None:
         return {}
+    old = (
+        {}
+        if legacy is None
+        else {
+            "legacy": {"value": legacy.value, "codes": [str(c) for c in legacy.codes]}
+        }
+    )
     return {
         "macro": {
             "mode": setting.macro_mode,
             **macro.to_dict(),
+            **old,
             "score": score,
             "effective_score": effective_score(score, macro.value),
             "min_score": setting.min_score_by_regime.get(regime.value, 10),

@@ -166,3 +166,66 @@ async def test_save_failure_is_logged_and_raised(factory):
             _brief(), run_id=None, tokens=0, cost_usd=D("0"), request_id="r"
         )
     assert logger.error.called
+
+
+# ── macro-brief-high-scope §3.2·§3.4 ──────────────────────────────────────
+
+
+async def test_verified_event_fields_and_research_text_round_trip(factory):
+    repo = _repo(factory)
+    event = RiskEvent(
+        title="금리 인상",
+        severity="medium",
+        affected_sectors=("금융", "보험", "부동산"),
+        source_date=date(2026, 11, 30),
+        source="연합",
+        raw_severity="high",
+        downgrade="TOO_MANY_SECTORS",
+        evidence="기준금리를 3.25%로 인상했다",
+        confirmed_sectors=(),
+    )
+    brief = _brief(risk_events=(event,))
+    brief_id = await repo.save(
+        brief,
+        run_id=None,
+        tokens=0,
+        cost_usd=D("0"),
+        request_id="r",
+        research_text="검색 원문 " * 10,
+    )
+    assert await repo.by_round(213, "r") == replace(brief, id=brief_id)
+    async with factory() as session:
+        row = await session.get(MaMarketBriefModel, brief_id)
+    assert row.research_text == "검색 원문 " * 10
+
+
+async def test_research_text_defaults_to_null(factory):
+    brief_id = await _repo(factory).save(
+        _brief(), run_id=None, tokens=0, cost_usd=D("0"), request_id="r"
+    )
+    async with factory() as session:
+        row = await session.get(MaMarketBriefModel, brief_id)
+    assert row.research_text is None
+
+
+async def test_rows_written_before_verification_restore_with_old_meaning(factory):
+    """V109 이전 행 — 이벤트 JSON 에 새 키가 없다."""
+    repo = _repo(factory)
+    brief_id = await repo.save(
+        _brief(), run_id=None, tokens=0, cost_usd=D("0"), request_id="r"
+    )
+    async with factory() as session, session.begin():
+        row = await session.get(MaMarketBriefModel, brief_id)
+        row.risk_events = [
+            {
+                "title": "화학 규제",
+                "severity": "high",
+                "affected_sectors": ["화학"],
+                "source_date": "2026-11-30",
+                "source": None,
+            }
+        ]
+    (event,) = (await repo.by_round(213, "r")).risk_events
+    assert (event.raw_severity, event.downgrade, event.evidence) == (None, None, None)
+    assert event.confirmed_sectors is None
+    assert event.penalized_sectors == ("화학",)

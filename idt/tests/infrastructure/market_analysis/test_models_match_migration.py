@@ -1,4 +1,4 @@
-"""ORM 모델 ↔ V100·V102·V106·V108 DDL 일치 — 테이블·컬럼·COMMENT
+"""ORM 모델 ↔ V100·V102·V106·V108·V109 DDL 일치 — 테이블·컬럼·COMMENT
 가 같아야 한다 (idt/CLAUDE.md DDL 규칙).
 
 stock-analysis-agents design §3.3, market-index-ytd-chart design §3.3,
@@ -21,6 +21,7 @@ _DDLS = (
 _ALTERS = (
     _MIGRATION / "V106__ma_judgement_criteria.sql",
     _MIGRATION / "V108__ma_market_brief.sql",
+    _MIGRATION / "V109__ma_market_brief_research_text.sql",
 )
 
 EXPECTED_TABLES = {

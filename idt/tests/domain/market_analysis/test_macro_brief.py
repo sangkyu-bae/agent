@@ -258,7 +258,7 @@ def _filter(events=(), themes=()):
 
 
 def test_d8_valid_event_passes():
-    events, _, dropped = _filter([_event()])
+    events, _, dropped = _filter([_event(evidence="2026-11-30 화학 업종 규제 발표")])
     assert events == (
         RiskEvent(
             title="화학 규제",
@@ -266,9 +266,114 @@ def test_d8_valid_event_passes():
             affected_sectors=("화학",),
             source_date=date(2026, 11, 30),
             source="연합",
+            raw_severity="high",
+            downgrade=None,
+            evidence="2026-11-30 화학 업종 규제 발표",
+            confirmed_sectors=("화학",),
         ),
     )
     assert dropped == {"sector": 0, "severity": 0, "date": 0}
+
+
+# ── macro-brief-high-scope §3.2·§3.3 (D-13 ~ D-15) ─────────────────────────
+
+
+def test_high_without_evidence_is_kept_as_medium_with_the_reason():
+    """Design §6: 강등된 이벤트는 버리지 않는다 — 화면·요약에 남는다."""
+    (event,), _, dropped = _filter([_event()])
+    assert (event.severity, event.raw_severity) == ("medium", "high")
+    assert event.downgrade == "EVIDENCE_MISSING"
+    assert event.confirmed_sectors == ()
+    assert dropped == {"sector": 0, "severity": 0, "date": 0}
+
+
+def test_evidence_is_clipped():
+    (event,), _, _ = _filter([_event(evidence="가" * 400)])
+    assert len(event.evidence) == 300
+
+
+RATE_QUOTE = "한국은행은 기준금리를 3.25%로 인상했다"
+CHIP_QUOTE = "S. Korea's chip export boom increasingly reliant on U.S.-led supply chain"
+FUND_QUOTE = "금융당국, 증안펀드 10조7,600억원 납입 요청 논의"
+SAMPLE_RESEARCH = (
+    f"2026-11-29 {RATE_QUOTE}. 2026-11-30 {CHIP_QUOTE}. 2026-11-29 {FUND_QUOTE}."
+)
+RATE = ["금융", "보험", "부동산", "건설", "유통"]
+NOV29, NOV30 = "2026-11-29", "2026-11-30"
+SAMPLE_EVENTS = [  # 2026-11-30 브리프 id 2·3 의 high 이벤트 4건
+    _event(title="금리", affected_sectors=RATE, source_date=NOV29,
+           evidence=RATE_QUOTE),
+    _event(title="반도체", affected_sectors=["전기·전자", "제조"], source_date=NOV30,
+           evidence=CHIP_QUOTE),
+    _event(title="금리2", affected_sectors=RATE, source_date=NOV29,
+           evidence=RATE_QUOTE),
+    _event(title="증안펀드", affected_sectors=["증권", "금융"], source_date=NOV29,
+           evidence=FUND_QUOTE),
+]  # fmt: skip
+
+
+def test_d13_sample_high_events_four_to_one():
+    """Plan SC-1: 표본 high 4건 중 감점에 쓰이는 것은 반도체 1건(전기·전자)뿐."""
+    events, _, _ = BriefFilterPolicy.filter(
+        SAMPLE_EVENTS, [], trade_date=DAY, research_text=SAMPLE_RESEARCH
+    )
+    assert [e.raw_severity for e in events] == ["high"] * 4
+    kept = [(e.title, e.confirmed_sectors) for e in events if e.severity == "high"]
+    assert kept == [("반도체", ("전기·전자",))]
+    assert [e.downgrade for e in events] == [
+        "TOO_MANY_SECTORS",
+        None,
+        "TOO_MANY_SECTORS",
+        "SECTOR_NOT_IN_EVIDENCE",
+    ]
+
+
+def test_d14_legacy_rule_still_sees_the_downgraded_event():
+    events, _, _ = BriefFilterPolicy.filter(
+        SAMPLE_EVENTS[:1], [], trade_date=DAY, research_text=SAMPLE_RESEARCH
+    )
+    brief = _brief(KOSPI, events)
+    new = _decide(_sector("건설"), brief, top=0, bottom=0)
+    old = MacroAdjustmentPolicy.legacy(
+        _sector("건설"), brief, top_n=0, bottom_n=0, trend_gate_hit=False
+    )
+    assert (new.value, new.codes) == (0, ())
+    assert (old.value, old.codes) == (-1, (AdjustmentCode.RISK_HIGH,))
+
+
+def test_high_applies_only_to_confirmed_sectors():
+    event = replace(
+        _risk("건설", "부동산"), raw_severity="high", confirmed_sectors=("건설",)
+    )
+    brief = _brief(KOSPI, [event])
+    assert _decide(_sector("건설"), brief, top=0, bottom=0).value == -1
+    assert _decide(_sector("부동산"), brief, top=0, bottom=0).value == 0
+
+
+def test_d15_old_rows_without_new_fields_keep_the_old_meaning():
+    brief = _brief(KOSPI, [_risk("건설")])
+    assert _decide(_sector("건설"), brief, top=0, bottom=0).value == -1
+    legacy = MacroAdjustmentPolicy.legacy(
+        _sector("건설"), brief, top_n=0, bottom_n=0, trend_gate_hit=False
+    )
+    assert legacy.value == -1
+
+
+def test_risk_event_to_dict_carries_the_new_fields():
+    event = replace(_risk("건설"), raw_severity="high", downgrade="TOO_MANY_SECTORS",
+                    evidence="인용", confirmed_sectors=())  # fmt: skip
+    assert event.to_dict() == {
+        "title": "규제",
+        "severity": "high",
+        "affected_sectors": ["건설"],
+        "source_date": DAY.isoformat(),
+        "source": None,
+        "raw_severity": "high",
+        "downgrade": "TOO_MANY_SECTORS",
+        "evidence": "인용",
+        "confirmed_sectors": [],
+    }
+    assert _risk("건설").to_dict()["confirmed_sectors"] is None
 
 
 def test_d8_unknown_sector_names_are_dropped_one_by_one():

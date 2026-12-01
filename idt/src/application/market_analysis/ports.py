@@ -374,8 +374,12 @@ class BriefStore(Protocol):
         tokens: int,
         cost_usd: Decimal,
         request_id: str,
+        research_text: str | None = None,
     ) -> int:
-        """같은 회차를 다시 저장하면 덮어쓴다. 행 id 를 돌려준다."""
+        """같은 회차를 다시 저장하면 덮어쓴다. 행 id 를 돌려준다.
+
+        research_text: 검색 원문 (macro-brief-high-scope §3.4, 규칙 재검증용).
+        """
         ...
 
     async def by_round(self, round_id: int, request_id: str) -> MarketBrief | None: ...

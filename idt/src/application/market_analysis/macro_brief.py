@@ -219,6 +219,7 @@ class MacroBriefService:
                 tokens=llm.tokens,
                 cost_usd=llm.cost_usd + research.cost_usd,
                 request_id=request_id,
+                research_text=research.text or None,  # Plan FR-07
             )
         except Exception as e:  # noqa: BLE001 — 저장 실패여도 보정은 이 브리프로 계속
             self._logger.warning(
@@ -283,10 +284,20 @@ def brief_view(
         "llm_status": str(brief.llm_status),
         "research_status": str(brief.research_status),
         "dropped": dict(brief.dropped),
+        "downgraded": _downgraded(brief),
     }
     if not compact:
         view["strengths"] = [s.to_dict() for s in brief.strengths]
     return view
+
+
+def _downgraded(brief: MarketBrief) -> dict[str, int]:
+    """high 강등 사유별 건수 — 저장하지 않고 이벤트에서 센다 (design §3.4 O4)."""
+    counts: dict[str, int] = {}
+    for event in brief.risk_events:
+        if event.downgrade:
+            counts[event.downgrade] = counts.get(event.downgrade, 0) + 1
+    return counts
 
 
 def _context(

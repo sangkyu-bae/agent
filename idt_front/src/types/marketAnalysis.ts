@@ -705,6 +705,8 @@ export interface MacroGateRecord {
   min_score: number;
   would_pass: boolean | null;
   actual_pass: boolean | null;
+  /** macro-brief-high-scope §4.2 — high 검증 이전 규칙 결과 (기록만, 판정에 쓰지 않음) */
+  legacy?: { value: number; codes: string[] };
 }
 
 // ── ma-sell-disclosures §3.3 · §4 ─────────────────────────────────────────
@@ -746,6 +748,15 @@ export interface BriefRiskEvent {
   affected_sectors: string[];
   source_date: string;
   source: string | null;
+  // macro-brief-high-scope §4.1 — 검증 이전 브리프에는 없다
+  /** LLM 이 낸 원래 심각도 */
+  raw_severity?: string | null;
+  /** 강등 사유 코드 (MACRO_DOWNGRADE_LABELS) */
+  downgrade?: string | null;
+  /** 검색 원문 인용 */
+  evidence?: string | null;
+  /** high 감점 대상 업종 (인용에서 확인) */
+  confirmed_sectors?: string[] | null;
 }
 
 export interface BriefTheme {
@@ -772,6 +783,8 @@ export interface MarketBriefView {
   llm_status: string;
   research_status: string;
   dropped: Record<string, number>;
+  /** macro-brief-high-scope — high 강등 사유별 건수 */
+  downgraded?: Record<string, number>;
   /** 회차 상세에만 있다 */
   strengths?: SectorStrengthRow[];
 }
@@ -792,6 +805,13 @@ export const MACRO_SEVERITY_LABELS: Record<string, string> = {
   high: '높음',
   medium: '중간',
   low: '낮음',
+};
+/** macro-brief-high-scope §5.1 — high 강등 사유 (서버 DowngradeCode) */
+export const MACRO_DOWNGRADE_LABELS: Record<string, string> = {
+  TOO_MANY_SECTORS: '업종 범위가 넓음',
+  EVIDENCE_MISSING: '근거 인용 없음',
+  EVIDENCE_NOT_FOUND: '인용이 검색 원문에 없음',
+  SECTOR_NOT_IN_EVIDENCE: '인용에 업종 언급 없음',
 };
 export const MACRO_CODE_LABELS: Record<string, string> = {
   TOP_STRENGTH: '강도 상위',

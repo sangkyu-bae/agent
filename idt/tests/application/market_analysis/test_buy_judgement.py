@@ -558,6 +558,7 @@ async def test_a8_shadow_records_but_does_not_change_the_decision():
         "value": -1,
         "codes": ["BOTTOM_STRENGTH"],
         "brief_id": 7,
+        "legacy": {"value": -1, "codes": ["BOTTOM_STRENGTH"]},
         "score": 7,
         "effective_score": 6,
         "min_score": 7,
@@ -622,3 +623,48 @@ async def test_a9_quote_failure_still_records_the_adjustment():
     macro = decisions.rows[0].gate["macro"]
     assert macro["value"] == -1
     assert macro["would_pass"] is None and macro["actual_pass"] is None
+
+
+# ── macro-brief-high-scope §3.3·§4.2 — 기존 규칙 결과를 함께 기록 (FR-08) ──
+
+from src.domain.market_analysis.macro_brief import RiskEvent  # noqa: E402
+
+DOWNGRADED_RATE = RiskEvent(
+    title="기준금리 인상",
+    severity="medium",
+    affected_sectors=("금융", "보험", "부동산", "건설", "유통"),
+    source_date=date(2026, 11, 26),
+    source=None,
+    raw_severity="high",
+    downgrade="TOO_MANY_SECTORS",
+    evidence="한국은행은 기준금리를 3.25%로 인상했다",
+    confirmed_sectors=(),
+)
+
+
+async def test_legacy_records_what_the_old_high_rule_would_have_given():
+    """Plan SC-3: 강등된 high 는 새 규칙 0, 기존 규칙 −1 — 둘 다 남는다."""
+    brief = dataclasses.replace(BRIEF, risk_events=(DOWNGRADED_RATE,))
+    judge, _, positions, decisions, _ = _judge(answer=_score_answer(7))
+    await judge(_macro_target("건설", brief=brief), _result(), _mode("shadow"), "r")
+    d = decisions.rows[0]
+    assert d.decision == "enter" and len(positions.rows) == 1  # SC-5 진입 불변
+    macro = d.gate["macro"]
+    assert (macro["value"], macro["codes"]) == (0, [])
+    assert macro["legacy"] == {"value": -1, "codes": ["RISK_HIGH"]}
+    assert macro["would_pass"] is True
+
+
+async def test_legacy_is_recorded_without_a_quote_and_without_a_brief():
+    brief = dataclasses.replace(BRIEF, risk_events=(DOWNGRADED_RATE,))
+    judge, _, _, decisions, tools = _judge(answer=_score_answer(7))
+    tools.fail = {"get_quote"}
+    await judge(_macro_target("건설", brief=brief), _result(), _mode("shadow"), "r")
+    assert decisions.rows[0].gate["macro"]["legacy"]["value"] == -1
+
+    judge, _, _, decisions, _ = _judge(answer=_score_answer(7))
+    await judge(_macro_target("건설", brief=None), _result(), _mode("shadow"), "r")
+    assert decisions.rows[0].gate["macro"]["legacy"] == {
+        "value": 0,
+        "codes": ["NO_BRIEF"],
+    }

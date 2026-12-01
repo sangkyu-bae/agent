@@ -807,6 +807,11 @@ class MaMarketBriefModel(Base):
     dropped: Mapped[dict | None] = mapped_column(
         JSON, nullable=True, comment="필터로 버린 항목 수"
     )
+    research_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="브리프 검색 원문 (최대 12000자, high 리스크 검증 재현용)",
+    )
     run_id: Mapped[str | None] = mapped_column(
         String(36), nullable=True, comment="에이전트 실행 ID (ai_run)"
     )
