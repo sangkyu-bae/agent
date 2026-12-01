@@ -4,6 +4,7 @@
 |---------|-------|:----------:|-------------|------|
 | sector-broad-overlap | completed | 100% (Check, I-1 설계 전제 수정, SC 7/7, PR #172) | 2026-12-01 | [sector-broad-overlap/](sector-broad-overlap/) |
 | ma-sell-disclosures | completed | 100% (Check 98.4% → Act-1 Minor 7건, SC 5/6·SC-5 실측 대기, PR #173) | 2026-12-01 | [ma-sell-disclosures/](ma-sell-disclosures/) |
+| macro-brief-high-scope | completed | ≈98% (Check 95% → Act-1 G-1, SC 5/7·2 부분, PR #174·#177) | 2026-12-01 | [macro-brief-high-scope/](macro-brief-high-scope/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -22,3 +23,8 @@
 | ma-sell-disclosures | DART 실응답에 거래소 공시(I 유형, 비고 `유`·`코`)가 들어오는지 — 로컬 8011 MCP 직접 호출은 `Session terminated` 로 확인 못 함. 빠지면 매매거래정지·관리종목을 놓치므로 별도 소스 검토 | 실측 | SC-5 와 함께 |
 | ma-sell-disclosures | 판별 키워드·해제어 보정(표본 기반, 테스트 표와 함께), 중대 공시 자동 청산 여부 재결정 | 설정 조정 | 표본이 쌓인 뒤 |
 | ma-sell-disclosures | 결정론 청산 gate 의 `peak` 키가 프론트 `MarketDecision.gate` 타입에 없음(이 기능 이전부터), 판단 기록 화면에 공시 표시 UI 없음 | 경미·스코프 후보 | 판단 기록 화면 작업 시 |
+| **macro-brief-high-scope** | **배포 순서: V109 → 백엔드 → 프론트 → `market_brief` 지침 "기본 지침으로 바꾸기"**(reset 응답 `prompt_chars` 1409). V109 는 `ma_market_brief.research_text` 추가라 미적용 시 브리프 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| macro-brief-high-scope | 강등 실사례·SC-6 화면 — 장중 실측 브리프(#301)에 high 0건이라 코드 강등 경로가 실데이터에서 아직 안 쓰임. `scripts/replay_macro_brief_risk.py` 로 원문 저장 브리프 재검증 가능 | 실측 | high 가 나오는 회차(로컬 자동 회차 스위치 꺼져 있음 → 수동 run-now) |
+| macro-brief-high-scope | 장중 첫 회차(#273)에서 브리프 단계 90초 제한(`MACRO_TIMEOUT_S`) 초과 — 검색·지수 조회만 67초. 이 기능이 바꾼 구간은 아님 | 성능 | 반복되면 단계별 시간 측정 후 제한 조정 |
+| macro-brief-high-scope | live 전환 판단 — 강등 분포·`gate.macro.legacy` 와 값이 다른 판단 수 표본 필요. 별칭 넓은 부분 일치(유통·장비) 오탐도 표본에서 확인 | 설정 결정 | 표본이 쌓인 뒤 |
+| macro-brief-high-scope | (범위 밖) 회차 #301 매수 판단 run `4f9c5707…`(삼성중공업)이 `direct_answer` 노드(#178)에서 멈춰 회차가 끝나지 않음 | 타 기능 결함 | direct-answer-grounding-policy 쪽 확인 |
