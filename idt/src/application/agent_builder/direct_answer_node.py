@@ -19,7 +19,13 @@ from src.application.agent_builder.message_normalization import ensure_user_tail
 from src.application.agent_builder.reference_context import REFERENCE_HEADER
 from src.application.agent_builder.search_pipeline import latest_user_question
 from src.application.agent_builder.supervisor_nodes import _set_purpose_if_context
+from src.application.agent_run.step_tracking import (
+    _OUTPUT_SUMMARY_MAX_CHARS,
+    STEP_OUTPUT_SUMMARY_KEY,
+    _summarize_state_output,
+)
 from src.domain.agent_run.value_objects import RunPurpose
+from src.domain.hallucination.grounding_outcome import GroundingOutcome
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
 DIRECT_ANSWER_NODE = "direct_answer"
@@ -27,8 +33,10 @@ DIRECT_ANSWER_NODE = "direct_answer"
 DIRECT_ANSWER_GROUNDING_RETRIES = 0
 _TAIL_INSTRUCTION = "지침과 참고 자료로 요청에 답하세요."
 
-GenerateAnswer = Callable[[Any, list, str, str], Awaitable[Any]]
-"""(llm, llm_messages, sources, question) → AIMessage."""
+GenerateAnswer = Callable[
+    [Any, list, str, str], Awaitable[tuple[Any, GroundingOutcome]]
+]
+"""(llm, llm_messages, sources, question) → (AIMessage, 판정 결과)."""
 
 
 def direct_question(messages: list) -> str:
@@ -60,16 +68,25 @@ def create_direct_answer_node(
             {"role": "system", "content": system_prompt},
             *ensure_user_tail(messages, instruction=_TAIL_INSTRUCTION),
         ]
-        response = await generate_answer(
+        response, outcome = await generate_answer(
             llm, llm_messages, sources, direct_question(messages)
         )
-        return {
+        out = {
             "messages": [response],
             "last_worker_id": DIRECT_ANSWER_NODE,
             "token_usage": state["token_usage"] + len(message_text(response)) // 4,
         }
+        # direct-answer-grounding-policy FR-05: 판정 결과를 step 요약 앞줄에 —
+        # 요약은 1024자에서 잘리므로 앞에 둬야 남는다.
+        out[STEP_OUTPUT_SUMMARY_KEY] = _step_summary(outcome, out)
+        return out
 
     return direct_answer_node
+
+
+def _step_summary(outcome: GroundingOutcome, out: dict) -> str:
+    body = _summarize_state_output(out) or ""
+    return f"{outcome.render()} | {body}"[:_OUTPUT_SUMMARY_MAX_CHARS]
 
 
 def _log_inputs(

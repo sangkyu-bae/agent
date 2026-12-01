@@ -26,6 +26,15 @@ class AgentRole(StrEnum):
     """회차별 시장 브리프 (macro-sector-brief §11.1). 필수 역할 아님."""
 
     @classmethod
+    def grounding_roles(cls) -> frozenset[AgentRole]:
+        """근거 판정(gpt-4o)을 켜는 역할 — 가상 계좌 주문으로 이어지는 판단만.
+
+        direct-answer-grounding-policy FR-06 (사용자 결정 2026-11-30): 회차 270 에서
+        판정이 회차 비용의 53% 였다. 나머지 역할은 판정 없이 지침 규칙에 맡긴다.
+        """
+        return frozenset({cls.BUY_JUDGE, cls.SELL_JUDGE})
+
+    @classmethod
     def section_roles(cls) -> tuple[AgentRole, ...]:
         """리포트 본문 6섹션 — 서로 독립이라 병렬로 돌릴 수 있다 (design §2.3)."""
         return (

@@ -405,3 +405,12 @@ def test_brief_view_counts_downgrades_and_carries_the_new_event_keys():
     assert (first["raw_severity"], first["downgrade"]) == ("high", "TOO_MANY_SECTORS")
     assert view["risk_events"][3]["confirmed_sectors"] == ["건설"]
     assert "research_text" not in view
+
+
+# direct-answer-grounding-policy T14: 근거 판정은 매수·매도 판단에만
+
+
+async def test_market_brief_runs_without_grounding():
+    service, _, runner, _ = _service()
+    await _build(service)
+    assert [r["grounding"] for r in runner.runs] == [False]

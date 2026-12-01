@@ -87,7 +87,8 @@ class FakeRunner:
         self.max_active = 0
 
     async def run(
-        self, *, agent_id, query, reference_context, run_as_user_id, request_id
+        self, *, agent_id, query, reference_context, run_as_user_id, request_id,
+        grounding,
     ):
         self.active += 1
         self.max_active = max(self.max_active, self.active)
@@ -99,6 +100,7 @@ class FakeRunner:
                 "query": query,
                 "reference_context": reference_context,
                 "user": run_as_user_id,
+                "grounding": grounding,
             }
         )
         if agent_id in self.fail_agents:

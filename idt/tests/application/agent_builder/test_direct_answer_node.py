@@ -35,7 +35,12 @@ def _make_node(generate: AsyncMock, *, corpus_max_chars: int | None = None):
 
 
 def _generate(answer: str = "## 재무\n요지: 흑자") -> AsyncMock:
-    return AsyncMock(return_value=AIMessage(content=answer))
+    # direct-answer-grounding-policy: 생성 함수는 (답, 판정 결과)를 돌려준다
+    from src.domain.hallucination.grounding_outcome import GroundingOutcome
+
+    return AsyncMock(
+        return_value=(AIMessage(content=answer), GroundingOutcome.skipped("off"))
+    )
 
 
 class TestDirectAnswerPrompt:

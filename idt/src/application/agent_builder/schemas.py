@@ -369,9 +369,16 @@ class RunAgentRequest(BaseModel):
     # 않는다 — 넘기는 곳은 시장 분석 어댑터뿐
     # (tests/contracts/test_direct_answer_callers).
     direct_answer: bool = False
+    # direct-answer-grounding-policy §3: 직답의 근거 판정 여부(내부 전용). 기본 True 는
+    # 기존 동작. 끄는 곳은 시장 분석 어댑터뿐(판정 대상 역할 외) — 계약 테스트로 고정.
+    direct_answer_grounding: bool = True
 
 
-_INTERNAL_ONLY_FIELDS = ("reference_context", "direct_answer")
+_INTERNAL_ONLY_FIELDS = (
+    "reference_context",
+    "direct_answer",
+    "direct_answer_grounding",
+)
 
 
 class RunAgentHttpRequest(RunAgentRequest):
@@ -385,6 +392,7 @@ class RunAgentHttpRequest(RunAgentRequest):
     reference_context: SkipJsonSchema[None] = None
     # reference-direct-answer §7: 직답 플래그도 같은 방식으로 버린다
     direct_answer: SkipJsonSchema[bool] = False
+    direct_answer_grounding: SkipJsonSchema[bool] = True
 
     @model_validator(mode="before")
     @classmethod

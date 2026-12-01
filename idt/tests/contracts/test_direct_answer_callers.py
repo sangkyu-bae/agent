@@ -49,3 +49,30 @@ def test_prepare_graph_passes_it_to_compile():
         if isinstance(n, ast.AsyncFunctionDef) and n.name == "_prepare_graph"
     )
     assert "direct_answer" in ast.unparse(prepare)
+
+
+def _request_callers_with(field: str) -> set[str]:
+    found = set()
+    for path in _SRC.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", "")
+            if name == "RunAgentRequest" and any(
+                kw.arg == field for kw in node.keywords
+            ):
+                found.add(path.relative_to(_SRC).as_posix())
+    return found
+
+
+def test_only_market_analysis_adapter_sets_grounding():
+    """direct-answer-grounding-policy T12: 판정 끄기도 어댑터 1곳만."""
+    assert _request_callers_with("direct_answer_grounding") == _ALLOWED
+
+
+def test_http_routes_never_set_grounding():
+    for rel in ("api/routes/agent_builder_router.py", "api/routes/ws_router.py"):
+        text = (_SRC / rel).read_text(encoding="utf-8")
+        assert "direct_answer_grounding" not in text, rel

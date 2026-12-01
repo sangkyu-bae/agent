@@ -90,6 +90,7 @@ async def _run(runner, **kw):
         "reference_context": "근거",
         "run_as_user_id": "7",
         "request_id": "r",
+        "grounding": False,
     }
     args.update(kw)
     return await runner.run(**args)
@@ -188,3 +189,13 @@ async def test_runs_in_direct_answer_mode():
     runner, _ = _runner(uc)
     await _run(runner)
     assert uc.calls[0]["request"].direct_answer is True
+
+
+
+async def test_grounding_flag_is_moved_to_the_request():
+    """direct-answer-grounding-policy T13: 포트 grounding → 요청 필드."""
+    for grounding in (True, False):
+        uc = FakeUseCase()
+        runner, _ = _runner(uc)
+        await _run(runner, grounding=grounding)
+        assert uc.calls[0]["request"].direct_answer_grounding is grounding

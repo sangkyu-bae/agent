@@ -94,7 +94,11 @@ class AgentRunner(Protocol):
         reference_context: str | None,
         run_as_user_id: str,
         request_id: str,
+        grounding: bool,
     ) -> AgentRunOutcome: ...
+    # grounding — direct-answer-grounding-policy §4.2: 근거 판정(gpt-4o) 여부.
+    # 필수 키워드라 호출 지점이 빠뜨리면 TypeError.
+    # 역할별 값은 AgentRole.grounding_roles() 가 정한다.
 
 
 class MarketTools(Protocol):

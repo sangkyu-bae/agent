@@ -72,3 +72,25 @@ async def test_default_does_not_pass_the_argument():
     request = RunAgentRequest(query="q", user_id="7")
     assert request.direct_answer is False
     assert "direct_answer" not in await _compile_kwargs(request)
+
+
+@pytest.mark.asyncio
+async def test_grounding_off_is_passed_only_when_false():
+    """direct-answer-grounding-policy T10: 판정을 끈 직답만 인자를 넘긴다."""
+    off = RunAgentRequest(
+        query="q", user_id="7", reference_context="자료",
+        direct_answer=True, direct_answer_grounding=False,
+    )
+    assert (await _compile_kwargs(off))["direct_answer_grounding"] is False
+    on = RunAgentRequest(
+        query="q", user_id="7", reference_context="자료", direct_answer=True,
+    )
+    assert on.direct_answer_grounding is True
+    assert "direct_answer_grounding" not in await _compile_kwargs(on)
+
+
+@pytest.mark.asyncio
+async def test_grounding_off_without_direct_answer_is_not_passed():
+    """Analysis G1: 직답이 아니면 판정 옵션을 넘기지 않는다(Design §4.2)."""
+    request = RunAgentRequest(query="q", user_id="7", direct_answer_grounding=False)
+    assert "direct_answer_grounding" not in await _compile_kwargs(request)

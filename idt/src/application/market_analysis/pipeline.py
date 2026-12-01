@@ -377,6 +377,7 @@ class StockAnalysisPipeline:
                 reference_context=context,
                 run_as_user_id=run_as,
                 request_id=request_id,
+                grounding=role in AgentRole.grounding_roles(),
             )
         status, error = _section_status(outcome, query)
         return SectionResult(

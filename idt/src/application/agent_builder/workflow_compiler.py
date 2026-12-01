@@ -27,7 +27,10 @@ from src.application.agent_builder.search_pipeline import (
     latest_user_question,
 )
 from src.application.deep_search.workflow import create_deep_search_node
-from src.application.hallucination.grounded_generation import GroundedGenerator
+from src.application.hallucination.grounded_generation import (
+    GroundedGenerator,
+    GroundedResult,
+)
 from src.application.agent_run.context import get_current_run_context
 from src.application.image_generation.answer_links import render_image_summary
 from src.domain.image_generation.exceptions import ImageGenerationError
@@ -150,6 +153,7 @@ from src.domain.agent_builder.policies import (
 from src.domain.agent_builder.schemas import SupervisorConfig, WorkerDefinition, WorkflowDefinition
 from src.domain.agent_builder.tool_registry import get_tool_meta
 from src.domain.agent_run.value_objects import NodeType, RunId, RunPurpose
+from src.domain.hallucination.grounding_outcome import GroundingOutcome
 from src.domain.llm.interfaces import LLMFactoryInterface
 from src.domain.llm_model.entity import LlmModel
 from src.domain.llm_model.interfaces import LlmModelRepositoryInterface
@@ -525,6 +529,19 @@ _LIMIT_NOTICE_CAUSES = {
 }
 
 
+def _grounding_outcome(result: GroundedResult) -> GroundingOutcome:
+    """근거 루프 결과 → 실행 기록용 요약 (direct-answer-grounding-policy §2.2).
+
+    stripped 는 문장 제거가 일어났을 때 제거 대상 지적 수 — 로그 removed_count 와 같다.
+    """
+    if not result.judged:
+        return GroundingOutcome.skipped("judge_failed")
+    high = len(result.verdict.high_claims) if result.verdict is not None else 0
+    return GroundingOutcome(
+        judged=True, high=high, stripped=high if result.stripped else 0,
+    )
+
+
 def _no_worker_block(state: SupervisorState) -> str:
     """워커 산출이 0건일 때의 결과 블록.
 
@@ -706,10 +723,13 @@ class WorkflowCompiler:
         supplemental_grant: SupplementalGrant | None = None,
         reasoning_effort: str | None = None,
         direct_answer: bool = False,
+        direct_answer_grounding: bool = True,
     ):
         # direct_answer — reference-direct-answer §4.2: 내부 호출자 opt-in. depth 0 이면
         # 워커·supervisor 없이 direct_answer 노드 1개 그래프를 돌려준다. 서브에이전트
         # 재귀에는 넘기지 않는다(depth>0 이면 무시).
+        # direct_answer_grounding — direct-answer-grounding-policy §4.2: 직답의 근거
+        # 판정 여부. 기본 True(기존 동작). 직답이 아니면 쓰지 않는다.
         # reasoning_effort — agent-reasoning-effort §2.2: 호출자가 이 그래프의 모델
         # 기준으로 이미 판정한 값. None 이면 LLM 생성 호출 형태가 변경 전과 같다.
         # 서브에이전트에는 넘기지 않는다 — 서브는 자기 저장값을 자기 모델로 판정.
@@ -800,6 +820,7 @@ class WorkflowCompiler:
                 return self._compile_direct(
                     llm, effective_supervisor_prompt, request_id,
                     self._step_wrapper(tracker, callback, run_id),
+                    grounding=direct_answer_grounding,
                 )
 
             # ToolFactory가 bind_auth_ctx를 지원하면 현재 auth_ctx 주입.
@@ -1833,18 +1854,18 @@ class WorkflowCompiler:
 
         return wrap_step
 
-    def _compile_direct(self, llm, system_prompt: str, request_id: str, wrap_step):
+    def _compile_direct(
+        self, llm, system_prompt: str, request_id: str, wrap_step, *, grounding: bool,
+    ):
         """START → direct_answer → END (reference-direct-answer §2.1).
 
-        생성·근거 판정은 final_answer 와 같은 _generate_final_answer 를 쓴다.
+        판정은 final_answer 와 같은 근거 루프(_run_grounded)를 1회만 쓴다.
         """
 
         async def generate(llm_, llm_messages, sources, question):
-            # module-3 실측(E1): 재작성 루프가 토큰을 14.5k → 23.0k 로 늘렸다.
-            # 직답은 판정 1회 + 문장 제거만 한다 (사용자 결정 2026-11-30).
-            return await self._generate_final_answer(
+            return await self._generate_direct_answer(
                 llm_, llm_messages, sources, question, request_id,
-                max_retries=DIRECT_ANSWER_GROUNDING_RETRIES,
+                grounding=grounding,
             )
 
         node = create_direct_answer_node(
@@ -2090,9 +2111,39 @@ class WorkflowCompiler:
         )
         return _with_content(response, final)
 
+    async def _generate_direct_answer(
+        self, llm, llm_messages: list, sources: str, question: str, request_id: str,
+        *, grounding: bool,
+    ) -> tuple[Any, GroundingOutcome]:
+        """직답 생성 + 판정 결과 (direct-answer-grounding-policy §2.2).
+
+        판정은 1회·재작성 없음 — reference-direct-answer module-3 실측(재작성 시
+        토큰 14.5k → 23.0k). 결과는 step 요약에 남겨 판정 효용을 잰다.
+        """
+        skip = self._direct_grounding_skip(grounding, sources)
+        if skip is not None:
+            return await llm.ainvoke(llm_messages), skip
+        response, result = await self._run_grounded(
+            llm, llm_messages, sources, question, request_id,
+            DIRECT_ANSWER_GROUNDING_RETRIES,
+        )
+        return response, _grounding_outcome(result)
+
+    def _direct_grounding_skip(
+        self, grounding: bool, sources: str,
+    ) -> GroundingOutcome | None:
+        if not grounding:
+            return GroundingOutcome.skipped("off")
+        if self._grounded is None or not self._grounded.active:
+            return GroundingOutcome.skipped("disabled")
+        # Analysis G2: 판정기(_skip_reason)와 같은 기준 — 공백뿐이면 근거 없음
+        if not sources.strip():
+            return GroundingOutcome.skipped("no_sources")
+        return None
+
     async def _generate_final_answer(
         self, llm, llm_messages: list, sources: str, question: str, request_id: str,
-        citation_run=None, max_retries: int | None = None,
+        citation_run=None,
     ):
         """최종 답변 생성 — 근거 루프 활성이면 판정·재작성 (draft-grounding-check §5.3).
 
@@ -2106,6 +2157,17 @@ class WorkflowCompiler:
             )
         if self._grounded is None or not self._grounded.active or not sources:
             return await llm.ainvoke(llm_messages)
+        response, _ = await self._run_grounded(
+            llm, llm_messages, sources, question, request_id,
+            self._answer_grounding_max_retries,
+        )
+        return response
+
+    async def _run_grounded(
+        self, llm, llm_messages: list, sources: str, question: str, request_id: str,
+        max_retries: int,
+    ) -> tuple[Any, GroundedResult]:
+        """근거 루프 1회 실행 → (답 메시지, 판정 결과). final_answer·직답 공용."""
         last: dict = {}
 
         async def generate(feedback: str) -> str:
@@ -2118,19 +2180,15 @@ class WorkflowCompiler:
 
         result = await self._grounded.run(
             generate=generate, question=question, sources=sources,
-            max_retries=(
-                self._answer_grounding_max_retries
-                if max_retries is None else max_retries
-            ),
-            target="answer", request_id=request_id,
+            max_retries=max_retries, target="answer", request_id=request_id,
         )
         response = last["response"]
         if message_text(response) == result.text:
-            return response
+            return response, result
         # Analysis G-5: 문장 제거로 본문만 바뀐다 — usage·response_metadata 는 보존.
         if isinstance(response, AIMessage):
-            return response.model_copy(update={"content": result.text})
-        return AIMessage(content=result.text)
+            return response.model_copy(update={"content": result.text}), result
+        return AIMessage(content=result.text), result
 
     def _normalize_search_mode(self, mode: str | None) -> str:
         """search 파이프라인 모드 정규화 (deep-search-pipeline FR-13).
