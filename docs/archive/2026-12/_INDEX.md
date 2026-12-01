@@ -8,6 +8,7 @@
 | ma-entry-gate-diagnostics | completed | 100% (Check 96.8% → Act-1 Important 2·Minor 7, SC 6/7·SC-7 실측 대기, PR #182) | 2026-12-01 | [ma-entry-gate-diagnostics/](ma-entry-gate-diagnostics/) |
 | excel-report-pivot-sources | completed | 96.6% (Check, Minor 9 중 G-1·G-7 수정, SC 8/8, 3경로 실 LLM E2E 통과, PR #183·#185·#186 + agent_mcp #8) | 2026-12-01 | [excel-report-pivot-sources/](excel-report-pivot-sources/) |
 | ma-industry-f2 | completed | 100% (Check 97.6% → Act-1 Important 1·Minor 7, SC 6/7·SC-7 실측 대기, PR #188) | 2026-12-01 | [ma-industry-f2/](ma-industry-f2/) |
+| ma-reentry-guard | completed | 100% (Check 97.6% → Act-1 Minor 5, SC 6/7·SC-7 실측 대기, PR #191) | 2026-12-01 | [ma-reentry-guard/](ma-reentry-guard/) |
 | agent-stream-noise-fix | completed | 99% (Check 94% → Act-1 Minor 5건, SC 7/7, E2E 3경로·화면 확인, PR #190) | 2026-12-01 | [agent-stream-noise-fix/](agent-stream-noise-fix/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
@@ -48,3 +49,8 @@
 | ma-industry-f2 | 수주산업(삼성중공업 265%)·적자 바이오 업종 기준 — Plan 범위 밖 | 후속 후보 | 요청 시 |
 | agent-stream-noise-fix | 배포: idt만 변경, 마이그레이션 없음. 설정 `tool_table_summary_min_rows`(50)·`tool_table_summary_sample_rows`(5) 기본값으로 켜짐 | 배포 의존 | 다음 배포 |
 | agent-stream-noise-fix | G-2 엑셀 분석 `_invoke_llm` 무태그를 AST로만 확인, G-6 domain 요약 정책이 추출 정책의 비공개 함수 3개 공유, G-7 변환 테스트가 OpenAI·Anthropic 비공개 함수 사용(라이브러리 업그레이드 시 확인) | 경미 | 해당 파일 작업 시 |
+| **ma-reentry-guard** | **배포 순서: V111 → 백엔드 → 프론트 → 매수 지침 "기본 지침으로 바꾸기"**(reset 응답 `prompt_chars` 3024). V111 은 `ma_setting.reentry_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| ma-reentry-guard | SC-7 장중 shadow 실측 — 손실 청산 종목이 후보에 다시 오른 회차의 매수 기록 `gate.reentry.would_block`. 로컬 손실 청산은 HC홈센타(11-26 손절, 12-10 11:15 까지 냉각)·[E2E] 삼성전자뿐 | 실측 | 손실 청산 종목이 후보에 오를 때 |
+| ma-reentry-guard | live 전환 판단 — `would_block` 표본(막혔을 진입 수·그 뒤 수익률)으로 결정. 기간·횟수는 `judgement_params` 로 조정 | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-reentry-guard | `judgement._gate_and_enter` 147줄·`__call__` 92줄(이 기능 이전부터 40줄 초과, 이번 +4줄씩) — 분리 리팩터링 | 기존 부채 | 해당 파일 작업 시 |
+| ma-reentry-guard | 섹터 단위 냉각·이익 청산 후 재진입 제한 — Plan 범위 밖 | 후속 후보 | 요청 시 |
