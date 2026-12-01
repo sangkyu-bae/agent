@@ -8,6 +8,7 @@ import {
 } from '@/types/marketAnalysis';
 import {
   decisionChecks,
+  decisionF2Note,
   decisionMacroNote,
   decisionServerFacts,
   hasDecisionEvidence,
@@ -26,6 +27,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
   const checks = decisionChecks(decision.gate);
   const facts = decisionServerFacts(decision.gate);
   const macro = decisionMacroNote(decision.gate);
+  const f2 = decisionF2Note(decision.gate);
   return (
     <div data-testid={`decision-evidence-${decision.id}`} className="mt-2 space-y-2 text-sm">
       {showRationale && decision.rationale?.trim() && (
@@ -51,6 +53,8 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
       )}
       {facts.length > 0 && <p className="text-xs text-fg-muted">{facts.join(' · ')}</p>}
       {macro && <p className="text-xs text-fg-muted">{macro}</p>}
+      {/* ma-industry-f2 §5 — 재무 건전성 서버 판정 */}
+      {f2 && <p className="text-xs text-fg-muted">{f2}</p>}
     </div>
   );
 };
