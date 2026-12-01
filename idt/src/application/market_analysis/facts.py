@@ -13,6 +13,13 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
+from src.application.market_analysis.evidence import amount
+from src.domain.market_analysis.financial_health import (
+    FinancialHealth,
+    assess,
+    is_missing,
+    period_label,
+)
 from src.domain.market_analysis.judgement_facts import (
     EvidenceStatus,
     JudgementFacts,
@@ -256,7 +263,55 @@ def compute_facts(
         sector_above_ma20=_above_ma20(sector),
         provisional=provisional or daily_provisional,
         status=_statuses(outcomes, enough, daily_provisional),
+        health=_health(outcomes),
     )
+
+
+# ── ma-industry-f2 §3.3 — 금융업 판별·부채비율 (DART 추가 호출 없음) ──
+
+_FIN_SOURCES = (
+    (EvidenceKey.DART_FINANCIALS_LATEST, "dart_financials_latest"),
+    (EvidenceKey.DART_FINANCIALS, "dart_financials"),
+)
+
+
+def _health(outcomes: dict[EvidenceKey, ToolOutcome]) -> FinancialHealth | None:
+    """최신 정기보고서 재무상태표, 없거나 총계가 빠지면 연간.
+
+    실패해도 판단 사실은 계속 계산한다.
+    """
+    try:
+        code = _payload(outcomes.get(EvidenceKey.DART_CORP)).get("industry_code")
+        first: FinancialHealth | None = None
+        for key, source in _FIN_SOURCES:
+            payload = _payload(outcomes.get(key))
+            bs = _balance_sheet(payload)
+            if not bs:
+                continue
+            period = period_label(
+                payload.get("year"), payload.get("report"), payload.get("fs")
+            )
+            health = assess(code, bs, period=period, source=source)
+            if not is_missing(health):
+                return health
+            first = first or health
+        return first or assess(code, {}, period=None, source=None)
+    except Exception:  # noqa: BLE001 — 재무 판정 실패가 다른 사실 계산을 막지 않는다
+        return None
+
+
+def _payload(outcome: ToolOutcome | None) -> dict[str, Any]:
+    if outcome is None or outcome.is_error or not isinstance(outcome.payload, dict):
+        return {}
+    return outcome.payload
+
+
+def _balance_sheet(payload: dict[str, Any]) -> dict[str, int | None]:
+    return {
+        str(item.get("account")): amount(item.get("current_amount"))
+        for item in payload.get("items") or []
+        if isinstance(item, dict) and item.get("statement") == "BS"
+    }
 
 
 def judgement_params(setting: MarketAnalysisSetting) -> JudgementParams:

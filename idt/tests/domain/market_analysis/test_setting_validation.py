@@ -102,3 +102,19 @@ def test_macro_brief_values_are_checked(changes, field):
 @pytest.mark.parametrize("mode", ["off", "shadow", "live"])
 def test_macro_modes_are_valid(mode):
     assert _errors(macro_mode=mode, macro_top_n=0, macro_bottom_n=10) == {}
+
+
+# ma-industry-f2 §3.5 — 재무 건전성 서버 판정 모드
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_industry_f2_modes_are_valid(mode):
+    assert _errors(industry_f2_mode=mode) == {}
+
+
+def test_unknown_industry_f2_mode_is_rejected():
+    assert "industry_f2_mode" in _errors(industry_f2_mode="on")
+
+
+def test_max_debt_ratio_is_a_known_judgement_param():
+    assert _errors(judgement_params={"max_debt_ratio_pct": 250}) == {}

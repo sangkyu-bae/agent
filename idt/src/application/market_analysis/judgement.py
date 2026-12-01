@@ -47,6 +47,11 @@ from src.domain.market_analysis.entry_diagnostics import (
     diagnose_levels,
     read_material,
 )
+from src.domain.market_analysis.financial_health import (
+    F2Mode,
+    plain_number,
+    server_f2,
+)
 from src.domain.market_analysis.judgement_facts import (
     JudgementFacts,
     JudgementParams,
@@ -129,9 +134,13 @@ class _Reconciled:
 
 
 def reconcile(
-    verdict: BuyVerdict, facts: JudgementFacts | None, params: JudgementParams
+    verdict: BuyVerdict,
+    facts: JudgementFacts | None,
+    params: JudgementParams,
+    f2_mode: str = F2Mode.OFF,
 ) -> _Reconciled:
     """서버 신호 수로 덮어쓰고, 추세 게이트에 걸리면 점수를 4점으로 묶는다."""
+    verdict, f2_record = _server_f2(verdict, facts, params, f2_mode)
     hits = None if facts is None else momentum_signals(facts, params)
     gate_hit = None if facts is None else trend_gate(facts, params)
     applied = min(verdict.score, TREND_GATE_MAX_SCORE) if gate_hit else verdict.score
@@ -156,7 +165,42 @@ def reconcile(
         "rejection_code_missing": verdict.decision == "skip"
         and not verdict.rejection_codes,
     }
+    if f2_record is not None:
+        evidence["fundamental_server"] = f2_record
     return _Reconciled(_replace(verdict, score=applied), count, gate_hit, evidence)
+
+
+def _server_f2(
+    verdict: BuyVerdict,
+    facts: JudgementFacts | None,
+    params: JudgementParams,
+    mode: str,
+) -> tuple[BuyVerdict, dict[str, Any] | None]:
+    """ma-industry-f2 §4.1 — shadow 는 기록만, live 는 F2 를 서버 값으로 덮어쓴다."""
+    if mode == F2Mode.OFF:
+        return verdict, None
+    health = facts.health if facts is not None else None
+    if health is None:
+        return verdict, {"mode": mode, "f2": None, "reason": "판단 사실 없음"}
+    f2 = server_f2(health, params.max_debt_ratio_pct)
+    llm = ((verdict.fundamental_check or {}).get("F2") or {}).get("result")
+    record = {
+        "mode": mode,
+        "financial": health.financial,
+        "basis": health.basis,
+        "debt_ratio": None if health.debt_ratio is None else str(health.debt_ratio),
+        "threshold": plain_number(params.max_debt_ratio_pct),
+        "period": health.period,
+        "f2": f2.result,
+        "reason": f2.reason,
+        "llm_f2": llm,
+        "mismatch": llm is not None and llm != f2.result,
+    }
+    if mode != F2Mode.LIVE:
+        return verdict, record
+    check = {**(verdict.fundamental_check or {})}
+    check["F2"] = {"result": f2.result, "note": f"서버 판정 — {f2.reason}"}
+    return _replace(verdict, fundamental_check=check), record
 
 
 def sector_check(
@@ -286,7 +330,10 @@ class BuyJudgement:
             )
             return cost
         checked = reconcile(
-            verdict, getattr(result, "facts", None), judgement_params(setting)
+            verdict,
+            getattr(result, "facts", None),
+            judgement_params(setting),
+            setting.industry_f2_mode,
         )
         await self._gate_and_enter(
             target,

@@ -184,6 +184,8 @@ class SettingsBody(BaseModel):
     macro_top_n: int = _DEFAULTS.macro_top_n
     macro_bottom_n: int = _DEFAULTS.macro_bottom_n
     macro_basis: str = _DEFAULTS.macro_basis
+    # ma-industry-f2 §5 — 재무 건전성(F2) 서버 판정 모드
+    industry_f2_mode: Literal["off", "shadow", "live"] = "shadow"
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -225,6 +227,7 @@ class SettingsBody(BaseModel):
             macro_top_n=self.macro_top_n,
             macro_bottom_n=self.macro_bottom_n,
             macro_basis=self.macro_basis,
+            industry_f2_mode=self.industry_f2_mode,
         )
 
 
@@ -268,6 +271,7 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "macro_top_n": s.macro_top_n,
         "macro_bottom_n": s.macro_bottom_n,
         "macro_basis": s.macro_basis,
+        "industry_f2_mode": s.industry_f2_mode,
     }
 
 

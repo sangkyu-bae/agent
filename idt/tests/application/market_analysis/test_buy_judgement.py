@@ -764,3 +764,121 @@ async def test_m1_unreadable_material_does_not_block_the_record():
     assert d.gate["levels"] is None and d.gate["passed"] in (True, False)
     kwargs = judge._logger.warning.call_args.kwargs
     assert kwargs["symbol"] == "000660" and kwargs["request_id"] == "r"
+
+
+# ── ma-industry-f2 §4 — 재무 건전성(F2) 서버 판정 (J1~J4) ──
+
+from src.domain.market_analysis.financial_health import FinancialHealth  # noqa: E402
+
+HEALTH = FinancialHealth(
+    financial=False,
+    basis="KSIC 303",
+    debt_ratio=D("208.58"),
+    period="2025 연간, 연결",
+    source="dart_financials",
+    missing_reason=None,
+)
+F2_LINE = "F2 재무 건전성(서버 판정):"
+ENTER_F2 = ENTER_V2.replace(
+    '"fundamental_check": {"F1": {"result": "pass", "note": "흑자"}}',
+    '"fundamental_check": {"F1": {"result": "pass", "note": "흑자"}, '
+    '"F2": {"result": "pass", "note": "LLM 판단"}}',
+)
+
+
+async def _run_f2(mode, health=HEALTH):
+    setting = dataclasses.replace(SETTING, industry_f2_mode=mode)
+    judge, runner, positions, decisions, tools = _judge(answer=ENTER_F2)
+    facts = dataclasses.replace(_facts(), health=health)
+    await judge(_v2_target(), _v2_result(facts), setting, "r")
+    return runner.runs[0]["reference_context"], decisions.rows[0], tools
+
+
+async def test_j1_off_records_nothing_and_adds_no_line():
+    ctx, d, _ = await _run_f2("off")
+    assert "fundamental_server" not in d.gate
+    assert F2_LINE not in ctx
+    assert d.gate["fundamental_check"]["F2"]["result"] == "pass"
+
+
+async def test_j2_shadow_only_adds_the_gate_record():
+    off_ctx, off_d, _ = await _run_f2("off")
+    ctx, d, _ = await _run_f2("shadow")
+    assert ctx == off_ctx
+    assert d.gate["fundamental_check"] == off_d.gate["fundamental_check"]
+    assert (d.score, d.decision, d.skip_reason) == (
+        off_d.score,
+        off_d.decision,
+        off_d.skip_reason,
+    )
+    for key in ("passed", "reasons", "price", "rr", "stop_pct"):
+        assert d.gate[key] == off_d.gate[key], key
+    assert d.gate["fundamental_server"] == {
+        "mode": "shadow",
+        "financial": False,
+        "basis": "KSIC 303",
+        "debt_ratio": "208.58",
+        "threshold": "200",
+        "period": "2025 연간, 연결",
+        "f2": "fail",
+        "reason": "부채비율 208.58% ≥ 200% (2025 연간, 연결)",
+        "llm_f2": "pass",
+        "mismatch": True,
+    }
+
+
+async def test_j3_live_puts_the_line_and_overrides_f2():
+    off_ctx, off_d, _ = await _run_f2("off")
+    ctx, d, _ = await _run_f2("live")
+    assert (
+        "F2 재무 건전성(서버 판정): fail — 부채비율 208.58% ≥ 200% "
+        "(2025 연간, 연결) · KSIC 303" in ctx
+    )
+    assert d.gate["fundamental_check"]["F2"] == {
+        "result": "fail",
+        "note": "서버 판정 — 부채비율 208.58% ≥ 200% (2025 연간, 연결)",
+    }
+    assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
+    assert d.gate["fundamental_server"]["mismatch"] is True
+    # 진입 게이트는 그대로
+    for key in ("passed", "reasons", "price", "rr", "stop_pct"):
+        assert d.gate[key] == off_d.gate[key], key
+
+
+async def test_j4_live_without_health_keeps_the_llm_value():
+    ctx, d, _ = await _run_f2("live", health=None)
+    assert F2_LINE not in ctx
+    assert d.gate["fundamental_check"]["F2"]["result"] == "pass"
+    assert d.gate["fundamental_server"] == {
+        "mode": "live",
+        "f2": None,
+        "reason": "판단 사실 없음",
+    }
+
+
+async def test_j_threshold_comes_from_judgement_params():
+    setting = dataclasses.replace(
+        SETTING,
+        industry_f2_mode="shadow",
+        judgement_params={"max_debt_ratio_pct": 250},
+    )
+    judge, _, _, decisions, _ = _judge(answer=ENTER_F2)
+    facts = dataclasses.replace(_facts(), health=HEALTH)
+    await judge(_v2_target(), _v2_result(facts), setting, "r")
+    server = decisions.rows[0].gate["fundamental_server"]
+    assert (server["f2"], server["threshold"]) == ("pass", "250")
+
+
+async def test_j_threshold_is_written_like_the_reason():
+    """Analysis M-3 — '250.0' 도 reason 과 같은 '250' 으로 기록한다."""
+    setting = dataclasses.replace(
+        SETTING,
+        industry_f2_mode="shadow",
+        judgement_params={"max_debt_ratio_pct": "250.0"},
+    )
+    judge, _, _, decisions, _ = _judge(answer=ENTER_F2)
+    facts = dataclasses.replace(_facts(), health=HEALTH)
+    await judge(_v2_target(), _v2_result(facts), setting, "r")
+    server = decisions.rows[0].gate["fundamental_server"]
+    assert server["threshold"] == "250"
+    assert "< 250%" in server["reason"]

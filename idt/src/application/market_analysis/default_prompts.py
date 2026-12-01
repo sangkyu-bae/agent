@@ -131,7 +131,8 @@ ROLE_PROMPTS: dict[AgentRole, str] = {
         "[판단 순서]\n"
         "1. 재무 확인 — 4항목을 pass·fail·no_data 중 하나로 판정하고 한 줄 근거를 적는다.\n"
         "   F1 수익성: 최근 보고 기간(최신 정기보고서 누적, 없으면 연간) 영업이익이 흑자인가\n"
-        "   F2 재무 건전성: 부채비율이 200% 미만인가 (금융업은 no_data)\n"
+        "   F2 재무 건전성: [판단 사실]에 'F2 재무 건전성(서버 판정)' 줄이 있으면 그 결과를 그대로 옮긴다. "
+        "없으면 부채비율이 200% 미만인가 (금융업은 no_data)\n"
         "   F3 성장성: 매출이 전년 같은 기간보다 늘었거나 연간 ROE가 5% 이상인가 (ROE 는 연간 근거로만)\n"
         "   F4 사업 명확성: 주요 사업과 매출원이 확인되는가\n"
         "   F1·F3 note 에는 기준 기간을 적는다(예: 2026 1~9월 누적).\n"
@@ -288,7 +289,10 @@ ROLE_TOKEN_LIMITS: dict[AgentRole, int] = {
 # low, 판단이 필요한 매수·매도·시나리오·복기는 medium. 기본 모델이 받지 않으면
 # 생성 어댑터가 effort 없이 만든다(PlatformAgentCreator).
 _MEDIUM_EFFORT_ROLES = (
-    AgentRole.STRATEGY, AgentRole.BUY_JUDGE, AgentRole.SELL_JUDGE, AgentRole.JOURNAL,
+    AgentRole.STRATEGY,
+    AgentRole.BUY_JUDGE,
+    AgentRole.SELL_JUDGE,
+    AgentRole.JOURNAL,
 )
 ROLE_REASONING_EFFORTS: dict[AgentRole, str] = {
     role: ("medium" if role in _MEDIUM_EFFORT_ROLES else "low") for role in AgentRole

@@ -15,6 +15,8 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any
 
+from src.domain.market_analysis.financial_health import FinancialHealth
+
 
 class EvidenceStatus(StrEnum):
     OK = "OK"
@@ -63,6 +65,8 @@ class JudgementParams:
     trend_gate_gap_pct: Decimal = Decimal("-5")
     overheat_rsi: Decimal = Decimal("80")
     overheat_gap_pct: Decimal = Decimal("20")
+    # ma-industry-f2 §3.2 — 재무 건전성(F2) 서버 판정 기준
+    max_debt_ratio_pct: Decimal = Decimal("200")
 
     @classmethod
     def keys(cls) -> frozenset[str]:
@@ -88,6 +92,8 @@ class JudgementParams:
                 )
             except (InvalidOperation, ValueError, TypeError) as exc:
                 raise ValueError(f"{f.name} 값이 숫자가 아닙니다") from exc
+            if isinstance(values[f.name], Decimal) and not values[f.name].is_finite():
+                raise ValueError(f"{f.name} 값이 숫자가 아닙니다")
         return cls(**values)
 
 
@@ -121,11 +127,14 @@ class JudgementFacts:
     sector_above_ma20: bool | None
     provisional: bool
     status: dict[str, EvidenceStatus] = field(default_factory=dict)
+    # ma-industry-f2 §3.2 — 금융업 판별·부채비율 (pass/fail 은 판단 시점 기준값으로)
+    health: FinancialHealth | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data = {f.name: _s(getattr(self, f.name)) for f in fields(self)}
         data["ma"] = {str(k): _s(v) for k, v in self.ma.items()}
         data["status"] = {k: str(v) for k, v in self.status.items()}
+        data["health"] = self.health.to_dict() if self.health else None
         return data
 
 

@@ -77,6 +77,8 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         "macro_top_n": row.macro_top_n,
         "macro_bottom_n": row.macro_bottom_n,
         "macro_basis": row.macro_basis or defaults.macro_basis,
+        # ma-industry-f2 §3.5 (V110)
+        "industry_f2_mode": row.industry_f2_mode or defaults.industry_f2_mode,
     }
 
 
@@ -144,6 +146,7 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "macro_top_n": s.macro_top_n,
         "macro_bottom_n": s.macro_bottom_n,
         "macro_basis": s.macro_basis,
+        "industry_f2_mode": s.industry_f2_mode,
     }
 
 

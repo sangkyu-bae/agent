@@ -469,3 +469,15 @@ def test_a1_gate_stats_args_and_validation():
 def test_a2_gate_stats_rejects_out_of_range(query):
     client, _ = _client()
     assert client.get(f"{BASE}/decisions/gate-stats?{query}").status_code == 422
+
+
+def test_industry_f2_mode_in_settings():
+    """ma-industry-f2 §5 — 설정 응답·저장에 모드, 잘못된 값은 422."""
+    client, api = _client()
+    assert client.get(f"{BASE}/settings").json()["industry_f2_mode"] == "shadow"
+    client.put(f"{BASE}/settings", json={**SETTINGS_BODY, "industry_f2_mode": "live"})
+    assert api.update_settings.execute.call_args.args[0].industry_f2_mode == "live"
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "industry_f2_mode": "on"}
+    )
+    assert res.status_code == 422

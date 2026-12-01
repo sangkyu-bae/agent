@@ -281,7 +281,8 @@ def _body(outcome: ToolOutcome) -> str:
     return outcome.text
 
 
-def _amount(value: Any) -> int | None:
+def amount(value: Any) -> int | None:
+    """DART 금액 — 정수·쉼표 문자열만 읽는다 (facts 의 재무상태표도 같이 쓴다)."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -318,12 +319,12 @@ def _amount_pair(
     사업보고서·재무상태는 current vs previous(전기·전년 말). 분기·반기 손익은
     연초부터 누적 vs 전년 같은 기간 누적 — 1분기는 3개월이 곧 누적이다.
     """
-    current = _amount(item.get("current_amount"))
-    previous = _amount(item.get("previous_amount"))
+    current = amount(item.get("current_amount"))
+    previous = amount(item.get("previous_amount"))
     if filing is None or not filing.is_interim or item.get("statement") != "IS":
         return current, previous
-    cumulative = _amount(item.get("current_cumulative_amount"))
-    previous_cumulative = _amount(item.get("previous_cumulative_amount"))
+    cumulative = amount(item.get("current_cumulative_amount"))
+    previous_cumulative = amount(item.get("previous_cumulative_amount"))
     if cumulative is not None and previous_cumulative is not None:
         return cumulative, previous_cumulative
     if filing.kind is FilingKind.Q1:
