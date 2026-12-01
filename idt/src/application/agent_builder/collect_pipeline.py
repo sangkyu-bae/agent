@@ -348,7 +348,15 @@ def _table_summary(
     except Exception as e:  # noqa: BLE001 — 보조 단계, 그래프 비중단
         logger.warning("collect_node table summary failed", exception=e)
         return None
-    return result.text if result.summarized else None
+    if not result.summarized:
+        return None
+    # Analysis G-4 (Design §10): 미들웨어와 같은 관측 필드 — 금액 값은 쓰지 않는다.
+    logger.info(
+        "collect_node tables summarized", tables=result.tables,
+        rows_total=result.rows_total,
+        chars_before=len(text), chars_after=len(result.text),
+    )
+    return result.text
 
 
 def _with_table_sources(

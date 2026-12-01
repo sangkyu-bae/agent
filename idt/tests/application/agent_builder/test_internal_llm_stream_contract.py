@@ -154,9 +154,13 @@ def test_user_facing_calls_are_not_tagged(rel: str, func_name: str):
     assert not _references_internal_tag(_func(SRC / rel, func_name))
 
 
-def test_rule3_detects_missing_tag():
-    """메타: 태그 참조를 지운 함수는 검사에 걸린다 (빈 검사로 통과하지 않게)."""
-    rel, func_name = INTERNAL_CALL_SITES[0]
+@pytest.mark.parametrize("rel, func_name", INTERNAL_CALL_SITES)
+def test_rule3_detects_missing_tag(rel: str, func_name: str):
+    """메타: 태그 참조를 지운 함수는 검사에 걸린다 (빈 검사로 통과하지 않게).
+
+    Analysis G-3: 4곳 모두 — 원본에서는 참조가 있고, 지우면 없어야 한다.
+    """
+    assert _references_internal_tag(_func(SRC / rel, func_name))
     source = (SRC / rel).read_text(encoding="utf-8")
     stripped = source.replace("INTERNAL_LLM_TAG", "OTHER_TAG")
     tree = ast.parse(stripped)

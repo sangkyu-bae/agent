@@ -280,13 +280,13 @@ class _LLM:
         return AIMessage(content="압축된 요약")
 
 
-async def _collect(result: str, llm: _LLM, table_policy) -> dict:
+async def _collect(result: str, llm: _LLM, table_policy, logger=None) -> dict:
     node = create_collect_node(
         worker_id="db_worker",
         tool=_Tool(result),
         pipeline_llm=llm,
         policy=CollectPipelinePolicy(10),
-        logger=MagicMock(),
+        logger=logger or MagicMock(),
         table_policy=table_policy,
     )
     state = {"messages": [HumanMessage(content="원장 조회")], "token_usage": 0}
@@ -319,3 +319,27 @@ class TestCollectSummary:
         out = await _collect(_ledger(358), llm, None)
         assert llm.compress_calls == 1
         assert "압축된 요약" in _body(out)
+
+    @pytest.mark.asyncio
+    async def test_summary_failure_falls_back_to_compression(self):  # G-5 / E-1
+        llm = _LLM()
+        with patch(
+            "src.application.agent_builder.collect_pipeline.summarize_large_tables",
+            side_effect=RuntimeError("boom"),
+        ):
+            out = await _collect(_ledger(358), llm, POLICY)
+        assert llm.compress_calls == 1
+        sheet = next(iter(out["analysis_source"][0]["excel"]["sheets"].values()))
+        assert sheet["row_count"] == 358
+
+    @pytest.mark.asyncio
+    async def test_summary_logged_with_counts_not_values(self):  # G-4
+        logger = MagicMock()
+        await _collect(_ledger(358), _LLM(), POLICY, logger=logger)
+        calls = [
+            c for c in logger.info.call_args_list
+            if c.args and c.args[0] == "collect_node tables summarized"
+        ]
+        assert len(calls) == 1
+        assert calls[0].kwargs["rows_total"] == 358
+        assert "팀1" not in json.dumps(calls[0].kwargs, ensure_ascii=False)

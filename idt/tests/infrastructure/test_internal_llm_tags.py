@@ -6,17 +6,26 @@ Design Ref: agent-stream-noise-fix §4.1 (T-1~T-4) — 채팅 스트림은 이 �
 """
 from __future__ import annotations
 
+import json
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.search_decision.schemas import WebSearchDecision
-from src.infrastructure.document_extractor.composer import DocumentComposer
-from src.infrastructure.document_extractor.slot_extractor import SlotExtractor
 from src.infrastructure.excel_generator.generator import ExcelGenerator
 from src.infrastructure.search_decision.adapter import LLMSearchDecisionAdapter
 
-from tests.infrastructure.document_extractor.test_composer import _template
+from tests.infrastructure.document_extractor.test_composer import (
+    FakeLLM as FakeComposeLLM,
+)
+from tests.infrastructure.document_extractor.test_composer import (
+    _compose,
+    _composer,
+)
+from tests.infrastructure.document_extractor.test_slot_extractor import (
+    VALID_SLOTS_JSON,
+    _extractor,
+)
 
 
 class _CapturingLLM:
@@ -39,19 +48,25 @@ async def test_excel_generator_plan_call_is_internal():
     assert config["metadata"] == {"request_id": "rid-1"}
 
 
-def test_document_composer_trace_config_is_internal():
-    config = DocumentComposer._build_trace_config(_template(), "rid-1")
+@pytest.mark.asyncio
+async def test_document_composer_llm_call_is_internal():
+    # Analysis G-1: 반환값이 아니라 실제 ainvoke 로 넘어간 config 를 본다.
+    llm = FakeComposeLLM([json.dumps(
+        {"loan_amount": "5억 원", "opinion": "소견"}, ensure_ascii=False,
+    )])
+    composer, _ = _composer()
+    await _compose(composer, llm)
+    config = llm.configs[0]
     assert INTERNAL_LLM_TAG in config["tags"]
     assert "compose" in config["tags"]
 
 
-def test_slot_extractor_trace_config_is_internal():
-    extractor = SlotExtractor(
-        llm_factory=MagicMock(), llm_model_repository=MagicMock(), logger=MagicMock(),
-    )
-    config = extractor._build_trace_config("slot_extract", "rid-1")
+@pytest.mark.asyncio
+async def test_slot_extractor_llm_call_is_internal():
+    extractor, llm = _extractor([VALID_SLOTS_JSON])
+    await extractor.extract("<p>양식</p>", "rid-1")
+    config = llm.configs[0]
     assert INTERNAL_LLM_TAG in config["tags"]
-    assert "slot_extract" in config["tags"]
 
 
 @pytest.mark.asyncio
