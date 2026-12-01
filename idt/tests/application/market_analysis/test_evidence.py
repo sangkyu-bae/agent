@@ -299,3 +299,201 @@ def test_daily_evidence_shows_the_most_recent_bars_compactly():
 def test_daily_evidence_without_bars_falls_back_to_raw():
     outcomes = {EvidenceKey.DAILY: _ok("get_price_history", {"weird": 1})}
     assert '"weird":1' in render_evidence((EvidenceKey.DAILY,), outcomes)
+
+
+# ── dart-latest-financials §3.2·§8.3: 최신 정기보고서 근거 ──
+
+
+def _dart_calls(today):
+    calls = plan_prefetch(
+        symbol="005930", name="삼성전자", setting=SETTING, today=today
+    )
+    return {c.key: c for c in calls if c.source is ToolSource.DART}
+
+
+def test_plan_fetches_latest_filing_with_one_step_fallback():
+    by_key = _dart_calls(date(2026, 12, 1))
+    annual = by_key[EvidenceKey.DART_FINANCIALS]
+    assert annual.args == {"symbol": "005930", "year": 2025, "report": "annual"}
+    assert annual.fallback_args == {
+        "symbol": "005930",
+        "year": 2024,
+        "report": "annual",
+    }
+    latest = by_key[EvidenceKey.DART_FINANCIALS_LATEST]
+    assert latest.tool == "get_financials"
+    assert latest.args == {"symbol": "005930", "year": 2026, "report": "q3"}
+    assert latest.fallback_args == {"symbol": "005930", "year": 2026, "report": "half"}
+
+
+def test_plan_skips_latest_when_it_is_the_annual_report():
+    # 4/1~5/15: 최신 = 전년 사업보고서 — 같은 걸 두 번 부르지 않는다
+    assert EvidenceKey.DART_FINANCIALS_LATEST not in _dart_calls(date(2026, 4, 20))
+
+
+def test_plan_has_no_fallback_when_previous_is_the_annual():
+    latest = _dart_calls(date(2026, 6, 1))[EvidenceKey.DART_FINANCIALS_LATEST]
+    assert latest.args["report"] == "q1"
+    assert latest.fallback_args is None
+
+
+def test_financial_section_reads_latest_before_annual():
+    from src.domain.market_analysis.report import SECTION_EVIDENCE
+    from src.domain.market_analysis.value_objects import AgentRole
+
+    keys = SECTION_EVIDENCE[AgentRole.SECTION_FINANCIAL]
+    assert keys.index(EvidenceKey.DART_FINANCIALS_LATEST) < keys.index(
+        EvidenceKey.DART_FINANCIALS
+    )
+
+
+def _fin_call(fallback=True):
+    from src.application.market_analysis.evidence import PrefetchCall
+
+    return PrefetchCall(
+        EvidenceKey.DART_FINANCIALS_LATEST,
+        ToolSource.DART,
+        "get_financials",
+        {"symbol": "005930", "year": 2026, "report": "q3"},
+        fallback_args=(
+            {"symbol": "005930", "year": 2026, "report": "half"} if fallback else None
+        ),
+    )
+
+
+async def test_run_prefetch_retries_empty_result_with_fallback_args():
+    tools = FakeTools()
+    tools.payloads["get_financials"] = lambda args: {
+        "year": args["year"],
+        "report": args["report"],
+        "items": [] if args["report"] == "q3" else [_fin_item("매출액", 1, 1)],
+    }
+    outcomes = await run_prefetch(
+        tools, [_fin_call()], setting=SETTING, run_as_user_id="7", request_id="r"
+    )
+    assert [c[2]["report"] for c in tools.calls] == ["q3", "half"]
+    assert outcomes[EvidenceKey.DART_FINANCIALS_LATEST].payload["report"] == "half"
+
+
+async def test_run_prefetch_does_not_retry_errors_or_without_fallback():
+    tools = FakeTools()
+    tools.fail.add("get_financials")
+    await run_prefetch(
+        tools, [_fin_call()], setting=SETTING, run_as_user_id="7", request_id="r"
+    )
+    assert len(tools.calls) == 1  # 오류는 재호출하지 않는다
+
+    tools = FakeTools()
+    tools.payloads["get_financials"] = {"items": []}
+    await run_prefetch(
+        tools,
+        [_fin_call(fallback=False)],
+        setting=SETTING,
+        run_as_user_id="7",
+        request_id="r",
+    )
+    assert len(tools.calls) == 1
+
+
+def _q_item(account, statement, current, previous, cum=None, prev_cum=None, period=""):
+    return {
+        "statement": statement,
+        "account": account,
+        "current_period": period,
+        "current_amount": current,
+        "previous_amount": previous,
+        "current_cumulative_amount": cum,
+        "previous_cumulative_amount": prev_cum,
+    }
+
+
+def test_interim_changes_use_cumulative_for_income_and_year_end_for_balance():
+    from src.application.market_analysis.evidence import financial_changes
+
+    rows = financial_changes(
+        {
+            "year": 2026,
+            "report": "q3",
+            "items": [
+                # 실호출(삼성전자 3분기): 3개월 195,253
+                # 누적 500,626 vs 전년 누적 239,768
+                _q_item("매출액", "IS", 195_253, 86_061, 500_626, 239_768),
+                _q_item("자산총계", "BS", 791_841, 566_942, period="2026.09.30 현재"),
+            ],
+        }
+    )
+    by = {r["account"]: r for r in rows}
+    assert (by["매출액"]["current"], by["매출액"]["previous"]) == (500_626, 239_768)
+    assert by["매출액"]["change"] == 260_858
+    assert by["자산총계"]["previous"] == 566_942  # 재무상태는 전년 말
+
+
+def test_interim_income_without_cumulative_is_skipped_except_q1():
+    from src.application.market_analysis.evidence import financial_changes
+
+    half = financial_changes(
+        {"year": 2026, "report": "half", "items": [_q_item("매출액", "IS", 10, 8)]}
+    )
+    assert half == []  # 누적이 없으면 3개월 값을 누적처럼 쓰지 않는다
+    q1 = financial_changes(
+        {"year": 2026, "report": "q1", "items": [_q_item("매출액", "IS", 10, 8)]}
+    )
+    assert (q1[0]["current"], q1[0]["previous"]) == (10, 8)  # 1분기는 3개월 = 누적
+
+
+def _latest_text(payload):
+    return render_evidence(
+        (EvidenceKey.DART_FINANCIALS_LATEST,),
+        {
+            EvidenceKey.DART_FINANCIALS_LATEST: _ok(
+                "get_financials", payload, ToolSource.DART
+            )
+        },
+    )
+
+
+def test_render_titles_latest_block_with_report_and_period():
+    text = _latest_text(
+        {
+            "year": 2026,
+            "report": "q3",
+            "items": [
+                _q_item("매출액", "IS", 3, 2, 12, 10),
+                _q_item("자산총계", "BS", 5, 4, period="2026.09.30 현재"),
+            ],
+        }
+    )
+    head = text.splitlines()[0]
+    assert head.startswith(
+        "[계산 dart_financials_latest · 2026 3분기보고서 (1~9월 누적)]"
+    )
+    assert "전년 같은 기간 누적" in head and "2025-12-31" in head
+    assert "누적 12" in text and "전년 같은 기간 10" in text
+    assert "[근거 dart_financials_latest · dart:get_financials]" in text
+
+
+def test_render_annual_block_names_the_year():
+    payload = {"year": 2025, "report": "annual", "items": [_fin_item("매출액", 12, 10)]}
+    text = render_evidence(
+        (EvidenceKey.DART_FINANCIALS,),
+        {EvidenceKey.DART_FINANCIALS: _ok("get_financials", payload, ToolSource.DART)},
+    )
+    assert "[계산 dart_financials · 2025 사업보고서 (연간)]" in text
+    assert "당기 12 · 전기 10" in text
+
+
+def test_render_drops_latest_when_fiscal_year_is_not_december():
+    text = _latest_text(
+        {
+            "year": 2026,
+            "report": "q3",
+            "items": [_q_item("자산총계", "BS", 5, 4, period="2026.06.30 현재")],
+        }
+    )
+    assert "결산월이 12월이 아니어서 제외" in text
+    assert "[계산" not in text and '"items"' not in text
+
+
+def test_render_marks_unfiled_latest_report():
+    text = _latest_text({"year": 2026, "report": "half", "items": []})
+    assert "[근거 dart_financials_latest] 데이터 없음 (보고서 미제출)" in text
