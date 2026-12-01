@@ -27,7 +27,10 @@ from src.config import settings  # noqa: E402
 from src.domain.market_analysis.macro_risk import HighRiskPolicy  # noqa: E402
 from src.infrastructure.market_analysis.models import MaMarketBriefModel  # noqa: E402
 
-_COLUMNS = ("brief", "round", "title", "raw", "stored", "now", "stored_why", "now_why")
+_COLUMNS = (
+    "brief", "round", "title", "raw", "stored", "now",
+    "stored_why", "now_why", "stored_sectors", "now_sectors",
+)  # fmt: skip
 
 
 def replay_event(event: dict[str, Any], research_text: str) -> dict[str, Any]:
@@ -46,7 +49,9 @@ def replay_event(event: dict[str, Any], research_text: str) -> dict[str, Any]:
         "now": verdict.severity,
         "stored_why": event.get("downgrade"),
         "now_why": None if verdict.downgrade is None else str(verdict.downgrade),
-        "now_sectors": list(verdict.confirmed_sectors),
+        # 감점 대상 업종 — 별칭·제외어를 바꾼 효과는 심각도보다 여기서 먼저 보인다
+        "stored_sectors": ",".join(event.get("confirmed_sectors") or ()),
+        "now_sectors": ",".join(verdict.confirmed_sectors),
     }
 
 
@@ -71,7 +76,8 @@ def _lines(rows: list[Any]) -> tuple[list[str], Counter]:
     for row in rows:
         for event in row.risk_events or ():
             r = replay_event(event, row.research_text or "")
-            changed["changed" if r["now"] != r["stored"] else "same"] += 1
+            same = (r["now"], r["now_sectors"]) == (r["stored"], r["stored_sectors"])
+            changed["same" if same else "changed"] += 1
             values = (row.id, row.round_id, *(r[k] for k in _COLUMNS[2:]))
             lines.append("\t".join("" if v is None else str(v) for v in values))
     return lines, changed
