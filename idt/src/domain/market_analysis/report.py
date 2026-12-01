@@ -41,6 +41,8 @@ class EvidenceKey(StrEnum):
     INVESTOR = "investor"
     DART_CORP = "dart_corp"
     DART_FINANCIALS = "dart_financials"
+    # dart-latest-financials §3.3 — 전년 사업보고서 다음에 나온 최신 정기보고서
+    DART_FINANCIALS_LATEST = "dart_financials_latest"
     DART_DISCLOSURES = "dart_disclosures"
     NEWS = "news"
     RESEARCH = "research"
@@ -57,6 +59,7 @@ SECTION_EVIDENCE: dict[AgentRole, tuple[EvidenceKey, ...]] = {
     ),
     AgentRole.SECTION_FLOW: (EvidenceKey.QUOTE, EvidenceKey.INVESTOR),
     AgentRole.SECTION_FINANCIAL: (
+        EvidenceKey.DART_FINANCIALS_LATEST,
         EvidenceKey.DART_FINANCIALS,
         EvidenceKey.DART_DISCLOSURES,
     ),

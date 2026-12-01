@@ -242,3 +242,25 @@ def test_t22_sell_judge_gets_no_dart_tool():
     assert all(
         src is not ToolSource.DART for src, _ in ROLE_TOOLS[AgentRole.SELL_JUDGE]
     )
+
+
+# ── dart-latest-financials module-5: 최신 정기보고서와 기간 표기 ──
+
+
+def test_financial_section_uses_latest_filing_and_states_periods():
+    prompt = ROLE_PROMPTS[AgentRole.SECTION_FINANCIAL]
+    assert "dart_financials_latest" in prompt
+    assert "전년 같은 기간" in prompt
+    assert "근거마다 보고서와 기간을 밝힌다" in prompt
+    assert "다른 보고서를 확인하라는 문장은 쓰지 않는다" in prompt
+    # 예전 문장이 "분기보고서에서 확인해야 합니다"를 낳았다
+    assert "연간 자료 기준임을 밝힌다" not in prompt
+
+
+def test_buy_judge_fundamentals_use_latest_period_and_annual_roe():
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    assert "최근 연간 영업이익" not in prompt
+    assert "F1 수익성: 최근 보고 기간" in prompt
+    assert "전년 같은 기간보다 늘었거나 연간 ROE" in prompt
+    assert "ROE 는 연간 근거로만" in prompt
+    assert "note 에는 기준 기간을 적는다" in prompt
