@@ -22,6 +22,7 @@ AGGREGATE_SECTORS = frozenset({"제조"})
 
 _QUOTES = re.compile(r"[\"'‘’“”「」『』`]")
 _SPACES = re.compile(r"\s+")
+_ESCAPES = re.compile(r"\\([\"\\/nrtbf])")
 _EDGES = " .,;:!?·-–—()[]"
 _ASCII = re.compile(r"[a-z0-9 .&-]+")
 
@@ -111,6 +112,22 @@ SECTOR_EXCLUSIONS: dict[str, tuple[str, ...]] = {
 }  # fmt: skip
 
 
+def _unescape(match: re.Match[str]) -> str:
+    char = match.group(1)
+    return " " if char in "nrtbf" else char
+
+
+def unescape_research(text: str | None) -> str:
+    """검색 원문의 JSON 이스케이프를 푼다 (analysis G-1).
+
+    검색 결과가 payload 면 원문은 json.dumps 문자열이라 기사 속 따옴표·줄바꿈이
+    백슬래시 이스케이프로 남는다. 한 번에 풀어야 이스케이프된 백슬래시 뒤의 글자를
+    줄바꿈으로 잘못 읽지 않는다. 인용(evidence)은 LLM JSON 을 파서가 이미 풀었으므로
+    원문에만 쓴다.
+    """
+    return _ESCAPES.sub(_unescape, text or "")
+
+
 def normalize(text: str | None) -> str:
     """NFKC → 소문자 → 따옴표 제거 → 공백 한 칸 (말줄임 '…' 은 NFKC 로 '...')."""
     folded = unicodedata.normalize("NFKC", text or "").lower()
@@ -174,7 +191,7 @@ class HighRiskPolicy:
         pieces = quote_pieces(evidence)
         if not pieces or any(len(p) < HighRiskPolicy.MIN_QUOTE_CHARS for p in pieces):
             return _downgraded(DowngradeCode.EVIDENCE_MISSING)
-        source = normalize(research_text)
+        source = normalize(unescape_research(research_text))
         if not all(p in source for p in pieces):
             return _downgraded(DowngradeCode.EVIDENCE_NOT_FOUND)
         confirmed = mentioned_sectors(sectors, evidence)

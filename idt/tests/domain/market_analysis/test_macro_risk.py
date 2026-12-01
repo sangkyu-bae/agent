@@ -7,6 +7,8 @@ Design Ref: macro-brief-high-scope §3.1, §8.2 (D-1~D-12).
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from src.domain.market_analysis.macro_risk import (
     SECTOR_ALIASES,
@@ -174,3 +176,48 @@ def test_d12_alias_table_covers_exactly_the_kis_sectors():
 def test_evidence_limit_is_shared():
     assert HighRiskPolicy.EVIDENCE_MAX == 300
     assert HighRiskPolicy.MAX_HIGH_SECTORS == 2
+
+
+# ── analysis G-1 — 검색 결과가 payload 면 원문은 json.dumps 문자열이다 ─────
+
+ARTICLE = (
+    '정부는 "화학 업종 배출 규제"를 내년부터 강화한다고 밝혔다.\n'
+    "화학 업체들의 비용 부담이 커질 전망이다.\t업계는 반발했다. 파일은 C:\\new 폴더"
+)
+# evidence._body 와 같은 방식 (ensure_ascii=False, 공백 없는 구분자)
+JSON_RESEARCH = json.dumps(
+    {"results": [{"title": "화학 규제", "snippet": ARTICLE}]},
+    ensure_ascii=False,
+    separators=(",", ":"),
+)
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        '정부는 "화학 업종 배출 규제"를 내년부터 강화한다고 밝혔다',
+        "강화한다고 밝혔다. 화학 업체들의 비용 부담이 커질 전망이다",
+        "화학 업체들의 비용 부담이 커질 전망이다. 업계는 반발했다",
+    ],
+)
+def test_g1_quote_matches_json_escaped_research(evidence):
+    """원문의 따옴표·줄바꿈·탭 이스케이프가 정당한 인용을 막지 않는다."""
+    verdict = _verify(("화학",), evidence, research=JSON_RESEARCH)
+    assert verdict == HighRiskVerdict("high", None, ("화학",))
+
+
+def test_g1_escaped_backslash_is_not_read_as_a_newline():
+    """원문의 백슬래시+n 은 JSON 에서 백슬래시 두 개 + n — 줄바꿈으로 풀면 안 된다."""
+    quote = (
+        "화학 업체들의 비용 부담이 커질 전망이다. 업계는 반발했다. 파일은 C:\\new 폴더"
+    )
+    assert "\\" in quote and "\n" not in quote  # 인용 값에 실제 백슬래시가 있다
+    verdict = _verify(("화학",), quote, research=JSON_RESEARCH)
+    assert verdict == HighRiskVerdict("high", None, ("화학",))
+
+
+def test_d10_full_width_characters_are_normalized():
+    verdict = _verify(
+        ("건설",), "건설사와 부동산 개발 업체의 자금 부담이 커질 수 있다．"
+    )
+    assert verdict.severity == "high"

@@ -114,7 +114,7 @@
 | 재현성 | 같은 LLM 출력·원문이면 강등 결과가 항상 같다 (순수 함수) | 도메인 단위 테스트 |
 | 지연 | 브리프 단계 시간 증가 1초 이내 (문자열 대조만 추가) | 장중 회차 브리프 단계 시간 (기준 32.8초) |
 | 비용 | 출력 토큰 증가로 브리프 비용 +20% 이내 (기준 $0.060) | ma_market_brief.cost_usd |
-| 저장 | research_text 회차당 수십 KB 수준 — MEDIUMTEXT | 실측 길이 확인 |
+| 저장 | research_text 최대 12,000자(한글 약 36KB) — TEXT (Design §3.4) | 실측 길이 확인 |
 | 호환 | 기존 브리프 행(evidence·raw_severity 없음)을 오류 없이 복원 | 저장소 테스트 |
 
 ---
@@ -161,7 +161,7 @@
 | `RiskEvent`, `BriefFilterPolicy`, `_risk_codes`, `MacroAdjustmentPolicy` | Domain | high 검증·강등, 원래 심각도 기준 legacy 계산 |
 | `BriefEventModel` | LLM 출력 스키마 | `evidence` 필드 추가 |
 | `market_brief` 지침 (`default_prompts.py`) | Prompt | high 기준·악재만·인용 필수 |
-| `ma_market_brief` | DB (V109) | `research_text MEDIUMTEXT NULL` |
+| `ma_market_brief` | DB (V109) | `research_text TEXT NULL` |
 | `ma_market_brief.risk_events` JSON | DB JSON | 이벤트에 `raw_severity`·`downgrade`·`evidence` 키 추가 (컬럼 변경 없음) |
 | `ma_market_brief.dropped` JSON 또는 새 키 | DB JSON | `downgraded` 사유별 건수 |
 | `ma_decision.gate.macro` JSON | DB JSON | `legacy` 키 추가 |
@@ -243,3 +243,4 @@ Enterprise 계층 구조(domain / application / infrastructure / interfaces) 유
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-11-30 | 초안 — 사용자 결정(인용 대조·업종 수 상한·지침 강화, medium 강등, 전후 기록, V109 원문 저장) 반영 | 배상규 |
+| 0.2 | 2026-12-01 | research_text 를 TEXT 로 정정 (Design §3.4, analysis G-7) | 배상규 |

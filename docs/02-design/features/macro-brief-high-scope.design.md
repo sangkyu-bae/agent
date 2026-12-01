@@ -127,11 +127,13 @@ class HighRiskPolicy:
 | 3 | 정규화한 evidence 의 모든 조각이 정규화한 원문에 들어 있음 | `EVIDENCE_NOT_FOUND` |
 | 4 | 인용에 업종명·별칭이 나온 업종이 1개 이상 → `confirmed_sectors` | `SECTOR_NOT_IN_EVIDENCE` |
 
-**정규화 (O3 결정)**: NFKC → 소문자 → 따옴표류(`"'‘’“”「」『』`) 제거 → 공백 연속을 한 칸으로. 말줄임(`…`, `...`)으로 나눈 조각은 각각 원문에 있어야 한다(중간 생략 인용 허용).
+**정규화 (O3 결정)**: NFKC → 소문자 → 따옴표류(`"'‘’“”「」『』` 와 백틱) 제거 → 공백 연속을 한 칸으로. 말줄임(`…`, `...`)으로 나눈 조각은 각각 원문에 있어야 한다(중간 생략 인용 허용). 조각 양끝 구두점은 지운다.
 
-**업종 언급 판정**: 업종마다 (1) 제외어를 인용에서 먼저 지우고 (2) 별칭 중 하나가 남은 인용에 있으면 언급으로 본다. 한글 별칭은 부분 문자열, 영문 별칭은 단어 경계(`\b`) 대소문자 무시.
+**원문 이스케이프 (analysis G-1, v0.2)**: 검색 결과가 payload 면 원문은 `json.dumps` 문자열이라 기사 속 따옴표·줄바꿈이 `\"`·`\n` 으로 남는다. 원문만 정규화 전에 `\"` `\\` `\/` → 그 글자, `\n` `\r` `\t` `\b` `\f` → 공백으로 **한 번에** 푼다(`unescape_research`). 인용은 LLM JSON 을 파서가 이미 풀었으므로 풀지 않는다 — 양쪽을 다 풀면 원문의 실제 백슬래시(`C:\new`)가 인용 쪽에서만 바뀐다.
 
-**별칭 표 (O2 결정 — 한국어 + 영문)** — 업종명 자체(가운뎃점 유무 모두)는 자동 포함. 아래는 초안이며 Do 에서 테스트로 고정한다.
+**업종 언급 판정**: 업종마다 (1) 제외어를 인용에서 먼저 지우고 (2) 별칭 중 하나가 남은 인용에 있으면 언급으로 본다. 한글 별칭은 부분 문자열, 영문 별칭은 앞뒤가 영숫자가 아닐 때(`(?<![a-z0-9])…(?![a-z0-9])`) 대소문자 무시 — `\b` 와 달리 한글이 바로 붙어도("chip수출") 잡는다.
+
+**별칭 표 (O2 결정 — 한국어 + 영문)** — 업종명 자체(가운뎃점·공백을 뺀 표기 포함)는 자동 포함. 아래는 초안이고, 코드(`macro_risk.SECTOR_ALIASES`)가 기준이다. Do 에서 더한 것: 영문 복수형(chemicals, chipmakers, automakers 등), `2차전지`, `steelmaker`, 운송장비·부품의 `운송장비`(업종명 변형으로는 생기지 않음).
 
 | 업종 | 별칭 | 제외어 |
 |---|---|---|
@@ -190,8 +192,11 @@ def _risk_codes(sector, brief, *, legacy=False):
         if legacy:   # 기존 규칙 — LLM 원래 심각도 + 피해 업종 전체
             hit = (e.raw_severity or e.severity) == "high" and sector.name in e.affected_sectors
         else:        # 새 규칙 — 최종 심각도 + 확인된 업종
-            hit = e.severity == "high" and sector.name in (e.confirmed_sectors or e.affected_sectors)
+            confirmed = e.affected_sectors if e.confirmed_sectors is None else e.confirmed_sectors
+            hit = e.severity == "high" and sector.name in confirmed
 ```
+
+`confirmed_sectors` 가 `None`(검증 이전 행)일 때만 피해 업종 전체로 돌아간다. 빈 튜플은 "확인된 업종 없음"이다(v0.2, analysis G-4).
 
 `MacroAdjustmentPolicy.decide(..., legacy=False)` 에 키워드 인자를 두고 `legacy()` 는 `decide(..., legacy=True)` 를 부르는 얇은 함수다. 강도 규칙(+1·하위 −1·추세 게이트)은 두 규칙에서 같다.
 
@@ -289,7 +294,8 @@ ALTER TABLE ma_market_brief
 | 상황 | 처리 |
 |---|---|
 | evidence 가 문자열이 아님·너무 김 | `BriefEventModel` 이 문자열로 바꾸고 300자로 자른다(거부하지 않음 — 거부하면 이벤트 전체가 버려짐, 기존 M-6 교훈) |
-| 검색 실패로 원문 빈 문자열 | high 는 모두 `EVIDENCE_NOT_FOUND` 로 강등 (원문 없이는 확인 불가) |
+| 검색 실패로 원문 빈 문자열 | 날짜 대조(`_written_in`)에서 이벤트가 먼저 버려진다. high 검증까지 오면 §3.1 순서대로 판정되고 인용 대조에서 `EVIDENCE_NOT_FOUND` (v0.2, analysis G-5) |
+| 원문이 JSON 문자열(payload) | 원문만 이스케이프를 풀고 대조 (§3.1, analysis G-1) |
 | 원문 저장 실패 | 기존처럼 브리프 저장 실패로 경고 로그만, 회차 계속 |
 | 옛 브리프 복원 | 새 키 없으면 기본값(raw=severity, confirmed=affected) |
 
@@ -464,3 +470,4 @@ idt_front/src/
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-11-30 | 초안 — C안 선택, O1 확인 업종에만 −1, O2 한국어+영문 별칭, O3 정규화 규칙, O4 강등 건수 비저장(이벤트에서 집계), O5 기존 원문 복구 불가 확인(ai_run_step 응답 1,024자만) | 배상규 |
+| 0.2 | 2026-12-01 | Check 반영 — G-1 원문 JSON 이스케이프 풀기(원문만), G-2 별칭 표는 코드가 기준, G-4 `confirmed_sectors` None/빈 튜플 구분, G-5 §6 빈 원문 경로, 영문 경계 표기 | 배상규 |
