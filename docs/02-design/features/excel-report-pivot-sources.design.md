@@ -235,7 +235,7 @@ class ExcelSheetData(BaseModel):
 - 코드펜스 ```` ```json ```` 블록 안의 표준 표도 인식.
 - `list[dict]` 레코드 배열은 이번 범위 밖(과다 추출 위험) — 후속 후보.
 
-**마크다운 표** — 연속된 `|`로 시작하는 줄 묶음 중:
+**마크다운 표** — 연속된 `|`가 들어간 줄 묶음 중(v0.4 — 바깥 `|`가 없는 표도 인식, 구분선이 있어야 표로 인정하므로 설명문 오탐은 막힌다):
 - 1행 헤더, 2행 구분선(`|---|:---:|` 형태), 3행부터 데이터 1행 이상.
 - 컬럼 2개 이상. 셀은 앞뒤 공백 제거, `\|` 이스케이프 복원. 행 폭이 다르면 None 패딩/절단.
 - 값은 문자열 그대로 둔다(숫자 해석은 ops·exporter가 `clean_numeric_text`로).
@@ -346,7 +346,7 @@ GRANT SELECT ON ledger_demo.* TO 'ledger_ro'@'%';
 
 SQL: 코드 안 고정 SELECT 1개 + `IN (%s, ...)` 플레이스홀더 개수만 조립(값은 바인딩). 정렬 `ORDER BY period, dept_name, account`.
 
-거부 응답: `{"rejected": true, "reason": "...", "allowed": [...]}` (mcp-customer-server 관례).
+거부 응답: `{"rejected": true, "code": "...", "message": "...", "allowed": [...]}` (v0.4 — 구현은 고정 `code`와 사람이 읽는 `message`를 나눈다. idt는 이 키를 파싱하지 않는다).
 
 ### 4.3 mcp_shared 표 규약 헬퍼
 
@@ -386,7 +386,8 @@ def table_payload(columns: list[str], rows: list[list], *, total: int | None = N
 
 | 이벤트 | 필드 |
 |--------|------|
-| `tool table sources extracted` | request_id, worker_id, tool_name, table_count, row_counts, truncated |
+| `tool table sources extracted` | worker_id, tool_names(목록), table_count, row_counts, truncated — request_id는 로거 컨텍스트에 맡김 (v0.4) |
+| `tool table skipped` (warning, v0.4) | worker_id, rejected_count — columns·rows 형식이 어긋나 버린 JSON 표 |
 | `ExcelGenerator ops failed` (`phase="dry_run"`, error 레벨) | request_id, sheet_name, exception — 기존 실행 실패 로그 이름을 유지해 기존 테스트·대시보드와 호환 (Do module-2에서 변경). 위반 문구는 `시트 '{이름}': 연산 실패 — {사유}` |
 | `ExcelGenerator done` | 기존 + `pivot_sheet_count`, `totals_sheet_count` |
 | `formula evaluated` (debug) | sheet, evaluated_count, unsupported_count |
@@ -461,7 +462,7 @@ def table_payload(columns: list[str], rows: list[list], *, total: int | None = N
 | # | 경로 | 입력 | 성공 기준 |
 |---|------|------|----------|
 | E1 | 첨부 | `ledger_demo.xlsx`(긴 표) 첨부 + "2026년 팀별 월별 급여·퇴직급여·인건비합계·경비·판관비합계 엑셀" | 5시트 × (10팀 × 12월 + 연간합계 + 합계행) 전 셀 = expected.json |
-| E2 | 위키 | 에이전트 위키에 동일 데이터 마크다운 표 문서 → 같은 요청 | 동일 |
+| E2 | 위키 | 에이전트 위키에 동일 숫자의 **넓은 표**(부서·기간 행 + 계정별 컬럼, 120행) 문서 → 같은 요청 (v0.4 — 위키 본문 상한 8,000자라 358행 긴 표는 넣을 수 없음) | 동일 |
 | E3 | DB | 원장 MCP 등록 에이전트 → 같은 요청 | 동일 |
 | E4 | 교차 | E1·E2·E3 산출 셀 비교 | 3자 일치 |
 
@@ -581,3 +582,5 @@ def table_payload(columns: list[str], rows: list[list], *, total: int | None = N
 |---------|------|---------|--------|
 | 0.1 | 2026-12-01 | 초안 — Option C, 빈칸 규칙(덧·뺄셈만 0), 재첨부 파서 계산 포함, 자연 정렬 | 배상규 |
 | 0.2 | 2026-12-01 | Do module-2~4 반영: dry-run 실패 로그는 기존 `ExcelGenerator ops failed`(phase=dry_run) 유지. 수식 계산은 행을 읽으며 하지 않고 **미리보기 창의 셀을 다 모은 뒤** `FormulaGrid`(infra `formula_cache_filler.py`)로 계산 — 창 안 아래쪽 참조·수식→수식 참조(메모, 순환은 계산 불가)도 계산됨. 미리보기·파서가 같은 Grid 공유. 기존 테스트 `test_formula_without_cache_serializes_empty`(캐시 없는 `=1+1` → "")는 의도된 동작 변경으로 `"2"` 기대값으로 갱신. 파서 채움은 헤더·행 수가 일치할 때만, 실패 시 원본 유지(module 로거 경고) | 배상규 |
+| 0.3 | 2026-12-01 | Do module-6·7 반영 (PR-B, `feat/excel-report-tool-table-sources`, master 기준 독립 브랜치): **collect 노드 추출 추가** — `collect` 카테고리 MCP 도구는 `_wrap_worker`를 거치지 않고, 결과가 임계치를 넘으면 LLM 압축되어 표가 깨지므로 `_BodyOutcome.raw`(압축 전 원문)에서 추출. `TOOL_TABLE_SOURCE_TYPE`은 레이어 방향 때문에 domain(`table_extract_policy`)에 두고 application이 재노출. `RawSourceRef.truncated` 추가, 카탈로그 출처 표기는 `[도구 <이름>]`·`[첨부]`·`[첨부 분석 <워커>]`. 추출 예외는 헬퍼 안에서 경고 후 빈 결과(그래프 비중단) | 배상규 |
+| 0.4 | 2026-12-01 | Check(96.6%) 반영: 거부 응답 키 `code`+`message`(§4.2), 마크다운 묶음 판정 "`|` 포함"(§3.7), 로그 필드 `tool_names`·`tool table skipped` 경고 추가(§6.2, PR-B 보완 커밋), 표 추출 경로 eval 스캔 추가(S1 보강), 위키 E2E는 넓은 표(§8.4 E2, 위키 본문 상한 8,000자). 이월: `formula evaluated` debug 로그, MCP 조건부 통합 테스트(M5), 와일드카드 뒤 column_types 명시 컬럼 존재 검사, 코드 연산 성능 측정 | 배상규 |
