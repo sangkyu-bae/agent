@@ -30,6 +30,9 @@ NUMBER_FORMATS: dict[str, str] = {
     "percent": "0.0%",
     "date": "yyyy-mm-dd",
 }
+# excel-number-format Design §3.1: "<타입>:<자릿수>" 표기를 허용하는 타입·자릿수 범위
+DECIMAL_TYPES = frozenset({"number", "currency", "percent"})
+MAX_DECIMALS = 6
 MAX_OPS_PER_SHEET = 10
 EXCEL_MAX_DATA_ROWS = 1_048_575  # 시트 최대 1,048,576행 - 헤더 1행
 
@@ -282,20 +285,55 @@ def validate_column_types(column_types: Any, columns: list[str]) -> list[str]:
     named = [k for k in column_types if k != PIVOT_WILDCARD]
     errors = _missing(named, columns)
     errors.extend(
-        f"알 수 없는 컬럼 타입: {t!r}"
+        f"알 수 없는 컬럼 타입: {t!r} "
+        f"(자릿수는 number·currency·percent에만 0~{MAX_DECIMALS}, 예: \"number:1\")"
         for t in column_types.values()
-        if t not in SEMANTIC_TYPES
+        if parse_column_type(t) is None
     )
     return errors
 
 
 def resolve_column_type(column: str, column_types: dict | None) -> str | None:
-    """명시 타입 우선, 없으면 "*" 와일드카드 타입 (Design §3.3)."""
+    """명시 타입 우선, 없으면 "*" 와일드카드 타입 (Design §3.3). 표기 그대로 반환."""
     if not column_types:
         return None
     if column in column_types:
         return column_types[column]
     return column_types.get(PIVOT_WILDCARD)
+
+
+# ── 자릿수 표기 해석 (excel-number-format Design §3.1) ──────────────────────
+def parse_column_type(spec: Any) -> tuple[str, int | None] | None:
+    """"number:1" → ("number", 1), "number" → ("number", None), 잘못되면 None."""
+    if not isinstance(spec, str):
+        return None
+    base, sep, digits = spec.partition(":")
+    if base not in SEMANTIC_TYPES:
+        return None
+    if not sep:
+        return base, None
+    if base not in DECIMAL_TYPES or not digits.isdigit():
+        return None
+    decimals = int(digits)
+    return (base, decimals) if decimals <= MAX_DECIMALS else None
+
+
+def base_column_type(column: str, column_types: dict | None) -> str | None:
+    """값 변환·합계 대상 판정용 기본 타입. 미지정·잘못된 표기는 None."""
+    parsed = parse_column_type(resolve_column_type(column, column_types))
+    return parsed[0] if parsed else None
+
+
+def number_format_for(column: str, column_types: dict | None) -> str:
+    """셀 number_format. 자릿수가 없으면 NUMBER_FORMATS 그대로(무회귀)."""
+    parsed = parse_column_type(resolve_column_type(column, column_types))
+    if parsed is None:
+        return "General"
+    base, decimals = parsed
+    if decimals is None:
+        return NUMBER_FORMATS[base]
+    fraction = "." + "0" * decimals if decimals else ""
+    return f"0{fraction}%" if base == "percent" else f"#,##0{fraction}"
 
 
 # ── totals 검증·대상 컬럼 (Design §3.4) ─────────────────────────────────────
@@ -343,7 +381,8 @@ def resolve_total_columns(
     for pos, column in enumerate(columns):
         semantic = resolve_column_type(column, column_types)
         if semantic is not None:
-            numeric = semantic in TOTAL_NUMERIC_TYPES
+            # excel-number-format §4.1: "number:1"도 number로 — 잘못된 표기는 비숫자
+            numeric = base_column_type(column, column_types) in TOTAL_NUMERIC_TYPES
         else:
             numeric = _all_numbers([row[pos] for row in rows if pos < len(row)])
         if numeric:

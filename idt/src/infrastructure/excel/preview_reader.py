@@ -11,6 +11,7 @@ excel-report-pivot-sources Design §3.4·FR-06: 캐시값 없는 수식 셀(open
 from openpyxl import load_workbook
 
 from src.domain.excel_preview.exceptions import PreviewParseFailedError
+from src.domain.excel_preview.number_format_policy import format_for_display
 from src.domain.excel_preview.policies import serialize_cell
 from src.domain.excel_preview.value_objects import ExcelSheetData
 from src.infrastructure.excel.formula_cache_filler import FormulaGrid, merge_cell
@@ -42,7 +43,9 @@ class ExcelPreviewReader:
 class _SheetScan:
     """시트 1회 스트리밍 결과 — _read_sheet와 _stream_rows 사이 운반용."""
 
-    __slots__ = ("header", "rows", "seen_rows", "max_raw_width", "hit_limit")
+    __slots__ = (
+        "header", "rows", "seen_rows", "max_raw_width", "hit_limit", "formats",
+    )
 
     def __init__(self) -> None:
         self.header: list | None = None  # 직렬화 전 원값 (수식 계산 후 직렬화)
@@ -50,6 +53,8 @@ class _SheetScan:
         self.seen_rows = 0      # 실제로 만난 행 수 (헤더 포함)
         self.max_raw_width = 0  # 실제로 만난 최대 열 수 (메타 없음 폴백용)
         self.hit_limit = False
+        # excel-number-format §4.4: (열, 행) → General 이 아닌 셀 서식 (1부터)
+        self.formats: dict[tuple[int, int], str] = {}
 
 
 def _stream_rows(
@@ -62,11 +67,14 @@ def _stream_rows(
     """
     scan = _SheetScan()
     pairs = zip(
-        ws.iter_rows(max_col=max_col_arg, values_only=True),
+        # excel-number-format §4.4: 값 모드만 셀 객체로 읽어 서식을 함께 모은다
+        ws.iter_rows(max_col=max_col_arg, values_only=False),
         ws_f.iter_rows(max_col=max_col_arg, values_only=True),
     )
-    for raw, raw_f in pairs:
+    for row_cells, raw_f in pairs:
+        raw = [getattr(c, "value", None) for c in row_cells]
         scan.max_raw_width = max(scan.max_raw_width, len(raw))
+        _collect_formats(scan, row_cells[:max_cols])
         cells = [
             merge_cell(v, raw_f[i] if i < len(raw_f) else None)
             for i, v in enumerate(raw[:max_cols])
@@ -82,8 +90,26 @@ def _stream_rows(
     return scan
 
 
-def _resolve_cells(header: list, rows: list[list]) -> tuple[list[str], list[list[str]]]:
+def _collect_formats(scan: _SheetScan, row_cells) -> None:
+    """이번 행(scan.seen_rows + 1번째)의 General 이 아닌 셀 서식을 기록한다."""
+    row = scan.seen_rows + 1
+    for col, cell in enumerate(row_cells, start=1):
+        fmt = getattr(cell, "number_format", None)
+        if fmt and fmt != "General":
+            scan.formats[(col, row)] = fmt
+
+
+def _display_text(value, fmt: str | None) -> str:
+    """셀 서식이 해석되면 엑셀 표시 모양, 아니면 기존 원값 직렬화 (§3.2, E-2)."""
+    text = format_for_display(value, fmt) if fmt else None
+    return text if text is not None else serialize_cell(value)
+
+
+def _resolve_cells(
+    header: list, rows: list[list], formats: dict[tuple[int, int], str] | None = None,
+) -> tuple[list[str], list[list[str]]]:
     """창 안 셀로 수식을 계산하고 직렬화한다 (창 밖 참조는 계산 불가 → 원문)."""
+    formats = formats or {}
     grid_rows = [header] + rows
     width = max(len(r) for r in grid_rows)
     cells = {
@@ -93,7 +119,10 @@ def _resolve_cells(header: list, rows: list[list]) -> tuple[list[str], list[list
     }
     grid = FormulaGrid(cells, max_row=len(grid_rows), max_col=width)
     serialized = [
-        [serialize_cell(grid.display(c + 1, r + 1)) for c in range(len(row))]
+        [
+            _display_text(grid.display(c + 1, r + 1), formats.get((c + 1, r + 1)))
+            for c in range(len(row))
+        ]
         for r, row in enumerate(grid_rows)
     ]
     return serialized[0], serialized[1:]
@@ -121,7 +150,7 @@ def _read_sheet(ws, ws_f, max_rows: int, max_cols: int) -> ExcelSheetData:
             total_rows=0, total_cols=0, truncated=False,
         )
 
-    header, rows = _pad_to_grid(*_resolve_cells(header, rows))
+    header, rows = _pad_to_grid(*_resolve_cells(header, rows, scan.formats))
     total_rows = _resolve_total_rows(meta_rows, seen_rows, hit_limit)
     total_cols = meta_cols if meta_cols is not None else max_raw_width
     truncated = (

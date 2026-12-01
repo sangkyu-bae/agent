@@ -76,6 +76,10 @@ _PLAN_GUIDELINES = (
     '5. 컬럼 표시 형식이 필요하면 "column_types": '
     '{"컬럼명": "text | integer | number | currency | percent | date"} 를 붙여라. '
     "percent는 값이 0~1 비율이거나 '8.9%'처럼 %가 붙은 값일 때 쓴다. "
+    # excel-number-format Design §4.3
+    'number·currency·percent는 "number:1"처럼 뒤에 소수 자릿수(0~6)를 붙일 수 있다. '
+    "사용자가 소수 자리를 말하면 반드시 붙여라. 이미 ×100 한 비율(예: 달성률 107.7)은 "
+    'percent가 아니라 "number:1"처럼 쓴다. '
     "컬럼명은 ops 실행 후 결과 컬럼 기준이다. "
     '"*" 키는 이름을 적지 않은 나머지 모든 컬럼(pivot으로 생긴 열 포함)에 적용된다. '
     # claude-agent-e2e-fixes Design §4.3: 퍼센트 컬럼 조건은 % 를 붙여야 비율로 비교된다

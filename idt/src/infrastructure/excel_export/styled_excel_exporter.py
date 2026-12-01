@@ -24,9 +24,9 @@ from src.domain.excel_export.schemas import (
     ExcelSheetData,
 )
 from src.domain.excel_generator.spec_policies import (
-    NUMBER_FORMATS,
+    base_column_type,
     coerce_cell,
-    resolve_column_type,
+    number_format_for,
     resolve_total_columns,
     total_label,
 )
@@ -128,7 +128,8 @@ def _apply_totals(
 
 
 def _total_format(column: str, types: dict[str, str]) -> str:
-    return NUMBER_FORMATS.get(resolve_column_type(column, types) or "text", "General")
+    # excel-number-format §4.2: "number:1" → "#,##0.0" (해석은 domain 한 곳)
+    return number_format_for(column, types)
 
 
 def _sum_formula(positions: list[int], row: int) -> str:
@@ -184,7 +185,7 @@ def _coerce_rows(
 
     excel-report-pivot-sources Design §3.3: "*"는 명시되지 않은 나머지 컬럼 타입.
     """
-    col_types = [resolve_column_type(c, types) for c in columns]
+    col_types = [base_column_type(c, types) for c in columns]
     return [
         [v if t is None else coerce_cell(v, t) for v, t in zip(row, col_types)]
         for row in rows
@@ -200,7 +201,7 @@ def _apply_table_format(
         header = ws.cell(row=1, column=idx)
         header.font = _HEADER_FONT
         header.fill = _HEADER_FILL
-        _apply_number_format(ws, idx, last_row, resolve_column_type(column, types))
+        _apply_number_format(ws, idx, last_row, number_format_for(column, types))
         letter = get_column_letter(idx)
         ws.column_dimensions[letter].width = _column_width(column, rows, idx - 1)
     ws.freeze_panes = "A2"
@@ -208,9 +209,8 @@ def _apply_table_format(
 
 
 def _apply_number_format(
-    ws, col_idx: int, last_row: int, semantic_type: str | None,
+    ws, col_idx: int, last_row: int, number_format: str,
 ) -> None:
-    number_format = NUMBER_FORMATS.get(semantic_type or "text", "General")
     if number_format == "General":
         return
     for (cell,) in ws.iter_rows(
