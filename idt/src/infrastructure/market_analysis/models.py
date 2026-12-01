@@ -197,6 +197,13 @@ class MaSettingModel(Base):
         default="shadow",
         comment="재무 건전성(F2) 서버 판정 모드 off|shadow|live",
     )
+    # ma-reentry-guard §3.3 (V111)
+    reentry_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="손실 청산 후 재진입 냉각 모드 off|shadow|live",
+    )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
     )

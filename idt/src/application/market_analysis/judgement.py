@@ -17,7 +17,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import replace as _replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -33,6 +33,11 @@ from src.application.market_analysis.ports import (
     StructuredExtractor,
 )
 from src.application.market_analysis.quotes import quote_price
+from src.application.market_analysis.reentry_check import (
+    ReentryCheck,
+    check_reentry,
+    render_exit_history,
+)
 from src.application.market_analysis.verdict_parser import parse_buy
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import (
@@ -63,6 +68,7 @@ from src.domain.market_analysis.macro_brief import (
     MacroAdjustment,
     MacroAdjustmentPolicy,
 )
+from src.domain.market_analysis.reentry import RecentExit
 from src.domain.market_analysis.report import AnalysisTarget
 from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.sector import (
@@ -293,6 +299,9 @@ class BuyJudgement:
             request_id=request_id,
         )
         held = await self._positions.open_positions(request_id)
+        exits = await self._recent_exits(
+            target.symbol, base.created_at, setting, request_id
+        )
         outcome = await self._runner.run(
             agent_id=agent_id,
             query=(
@@ -300,7 +309,7 @@ class BuyJudgement:
                 "지침의 JSON 코드블록 하나로만 답하라."
             ),
             reference_context=self._context(
-                target, result, setting, regime, held, principles
+                target, result, setting, regime, held, principles, exits
             ),
             run_as_user_id=setting.run_as_user_id or "",
             request_id=request_id,
@@ -343,6 +352,7 @@ class BuyJudgement:
             regime,
             request_id,
             _level_input(target, result),
+            check_reentry(exits, setting, base.created_at),
         )
         return cost
 
@@ -355,6 +365,7 @@ class BuyJudgement:
         regime: Regime,
         request_id: str,
         level_input: _LevelInput | None = None,
+        reentry: ReentryCheck = ReentryCheck(),
     ) -> None:
         verdict = checked.verdict
         sector = target.sector
@@ -391,6 +402,7 @@ class BuyJudgement:
                     gate={
                         **checked.evidence,
                         "sector": sector_record,
+                        **reentry.gate(),
                         **_macro_gate(
                             macro, setting, verdict.score, regime, legacy=legacy
                         ),
@@ -415,6 +427,7 @@ class BuyJudgement:
                 momentum_count=checked.momentum_count,
                 trend_gate_hit=checked.trend_gate_hit,
                 sector_reasons=sector_reasons,
+                reentry_reasons=reentry.reasons,
             )
             # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
             live = macro.value if macro and setting.macro_mode == BriefMode.LIVE else 0
@@ -432,6 +445,7 @@ class BuyJudgement:
                     **gate.to_dict(),
                     **checked.evidence,
                     "sector": sector_record,
+                    **reentry.gate(),
                     **_macro_gate(
                         macro,
                         setting,
@@ -498,6 +512,7 @@ class BuyJudgement:
         regime: Regime,
         held: list[Position],
         principles: list[ActivePrinciple],
+        exits: list[RecentExit] | None = None,
     ) -> str:
         header = result.header.render() if result.header is not None else ""
         criteria = render_criteria(
@@ -508,8 +523,12 @@ class BuyJudgement:
             held=[p.sector for p in held],
             params=judgement_params(setting),
         )
+        history = render_exit_history(
+            exits, judgement_params(setting).reentry_cooldown_days
+        )
         parts = [
             criteria,
+            history,
             f"[리포트 요약]\n{result.summary[:SUMMARY_MAX]}",
             f"[투자 시나리오]\n{result.strategy[:STRATEGY_MAX]}",
             _fundamentals_block(getattr(result, "fundamentals", None)),
@@ -520,6 +539,30 @@ class BuyJudgement:
             render_principles(principles),
         ]
         return "\n\n".join(p for p in parts if p)
+
+    async def _recent_exits(
+        self,
+        symbol: str,
+        now: datetime,
+        setting: MarketAnalysisSetting,
+        request_id: str,
+    ) -> list[RecentExit] | None:
+        """ma-reentry-guard §6 — 조회 실패는 None (판단은 계속, 판정하지 않음)."""
+        days = judgement_params(setting).reentry_cooldown_days
+        try:
+            return await self._positions.recent_exits(
+                symbol=symbol,
+                since=now - timedelta(days=days),
+                request_id=request_id,
+            )
+        except Exception as e:  # noqa: BLE001 — 이력 조회가 판단을 막지 않는다
+            self._logger.warning(
+                "market_analysis recent exits lookup failed",
+                exception=e,
+                symbol=symbol,
+                request_id=request_id,
+            )
+            return None
 
     def _levels(
         self,

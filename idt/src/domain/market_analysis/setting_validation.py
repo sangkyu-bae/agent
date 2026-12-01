@@ -14,6 +14,7 @@ from decimal import Decimal
 from src.domain.market_analysis.financial_health import F2Mode
 from src.domain.market_analysis.judgement_facts import JudgementParams
 from src.domain.market_analysis.macro_brief import BriefMode, StrengthBasis
+from src.domain.market_analysis.reentry import ReentryMode
 from src.domain.market_analysis.setting import (
     DEFAULT_RANKING_KINDS,
     DEFAULT_SIGNAL_RULES,
@@ -125,6 +126,9 @@ def _macro_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     # ma-industry-f2 §3.5 — 같은 세 값
     if s.industry_f2_mode not in {m.value for m in F2Mode}:
         errors["industry_f2_mode"] = "off·shadow·live 중 하나여야 합니다"
+    # ma-reentry-guard §3.3 — 같은 세 값
+    if s.reentry_mode not in {m.value for m in ReentryMode}:
+        errors["reentry_mode"] = "off·shadow·live 중 하나여야 합니다"
     _range(errors, "macro_bars", s.macro_bars, 5, 60)
     _range(errors, "macro_top_n", s.macro_top_n, 0, 10)
     _range(errors, "macro_bottom_n", s.macro_bottom_n, 0, 10)

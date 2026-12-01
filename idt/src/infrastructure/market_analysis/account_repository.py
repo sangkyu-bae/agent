@@ -24,6 +24,7 @@ from src.domain.market_analysis.account import (
     Position,
     RegimeResult,
 )
+from src.domain.market_analysis.reentry import RecentExit
 from src.infrastructure.market_analysis.models import (
     MaDecisionModel,
     MaEquitySnapshotModel,
@@ -202,6 +203,40 @@ class PositionRepository:
             )
             for rate, weight, days in rows
             if rate is not None
+        ]
+
+    async def recent_exits(
+        self, *, symbol: str, since: datetime, request_id: str
+    ) -> list[RecentExit]:
+        """ma-reentry-guard §3.1 — 같은 종목, since 이후 청산, 최근 순.
+
+        조건은 종목 인덱스(ix_ma_position_symbol)를 탄다.
+        """
+        m = MaPositionModel
+        stmt = (
+            select(
+                m.exit_at,
+                m.exit_reason,
+                m.profit_rate,
+                m.holding_days,
+                m.entry_price,
+                m.exit_price,
+            )
+            .where(m.symbol == symbol, m.status == CLOSED, m.exit_at >= since)
+            .order_by(m.exit_at.desc(), m.id.desc())
+        )
+        async with self._sf() as session:
+            rows = (await session.execute(stmt)).all()
+        return [
+            RecentExit(
+                exit_at=exit_at,
+                reason=reason,
+                profit_rate=None if rate is None else Decimal(str(rate)),
+                holding_days=days,
+                entry_price=Decimal(str(entry)),
+                exit_price=None if price is None else Decimal(str(price)),
+            )
+            for exit_at, reason, rate, days, entry, price in rows
         ]
 
 

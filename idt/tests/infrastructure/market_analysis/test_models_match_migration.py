@@ -23,6 +23,7 @@ _ALTERS = (
     _MIGRATION / "V108__ma_market_brief.sql",
     _MIGRATION / "V109__ma_market_brief_research_text.sql",
     _MIGRATION / "V110__ma_setting_industry_f2_mode.sql",
+    _MIGRATION / "V111__ma_setting_reentry_mode.sql",
 )
 
 EXPECTED_TABLES = {

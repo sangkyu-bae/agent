@@ -882,3 +882,171 @@ async def test_j_threshold_is_written_like_the_reason():
     server = decisions.rows[0].gate["fundamental_server"]
     assert server["threshold"] == "250"
     assert "< 250%" in server["reason"]
+
+
+# ── ma-reentry-guard §2.1·§3.4·§3.5 — 손실 청산 후 재진입 냉각 (J1~J5) ──
+
+from datetime import timedelta  # noqa: E402
+
+HISTORY_HEAD = "[최근 청산 이력"
+
+
+def _closed_loss(positions, days_ago=3, rate="-9.42", reason="stop", symbol="000660"):
+    return positions.seed(
+        symbol=symbol,
+        status="closed",
+        exit_at=NOW - timedelta(days=days_ago),
+        exit_reason=reason,
+        exit_price=D("9058"),
+        profit_rate=D(rate),
+        holding_days=2,
+    )
+
+
+async def _run_reentry(mode, seed=True, **seed_kw):
+    setting = dataclasses.replace(SETTING, reentry_mode=mode)
+    positions = FakePositions()
+    if seed:
+        _closed_loss(positions, **seed_kw)
+    judge, runner, positions, decisions, tools = _judge(
+        answer=ENTER_V2, positions=positions
+    )
+    await judge(_v2_target(), _v2_result(), setting, "r")
+    return runner.runs[0]["reference_context"], decisions.rows[0], positions
+
+
+def _opened(positions):
+    return [r for r in positions.rows.values() if r["status"] == "open"]
+
+
+async def test_j1_off_records_nothing_but_keeps_the_history_block():
+    ctx, d, positions = await _run_reentry("off")
+    assert "reentry" not in d.gate
+    assert d.decision == "enter" and len(_opened(positions)) == 1
+    assert HISTORY_HEAD in ctx  # 이력 주입은 모드와 무관 (Plan FR-05)
+
+
+async def test_j2_shadow_keeps_the_entry_and_records_would_block():
+    off_ctx, off_d, off_pos = await _run_reentry("off")
+    ctx, d, positions = await _run_reentry("shadow")
+    assert ctx == off_ctx
+    assert (d.decision, d.skip_reason) == (off_d.decision, off_d.skip_reason)
+    assert d.gate["reasons"] == off_d.gate["reasons"] == []
+    assert len(_opened(positions)) == len(_opened(off_pos)) == 1
+    assert d.gate["reentry"] == {
+        "mode": "shadow",
+        "losses": 1,
+        "last_loss_at": (NOW - timedelta(days=3)).isoformat(),
+        "days_left": 11,
+        "cooldown_days": 14,
+        "max_losses": 1,
+        "would_block": True,
+        "exits": [
+            {
+                "exit_at": (NOW - timedelta(days=3)).isoformat(),
+                "reason": "stop",
+                "profit_rate": "-9.42",
+            }
+        ],
+    }
+
+
+async def test_j3_live_blocks_with_the_reason():
+    _, d, positions = await _run_reentry("live")
+    reason = "RECENT_LOSS_EXIT(1회, 마지막 2026-11-23, 11일 남음)"
+    assert d.decision == "skip" and reason in d.gate["reasons"]
+    assert d.gate["passed"] is False and d.gate["reentry"]["would_block"] is True
+    assert _opened(positions) == []
+
+
+async def test_j3_live_lets_a_profit_exit_through():
+    _, d, positions = await _run_reentry("live", rate="4.10", reason="trail")
+    assert d.decision == "enter" and d.gate["reentry"]["would_block"] is False
+    assert d.gate["reentry"]["losses"] == 0
+    assert len(_opened(positions)) == 1
+
+
+async def test_j4_history_block_lines_and_limit():
+    setting = dataclasses.replace(SETTING, reentry_mode="shadow")
+    positions = FakePositions()
+    for days, rate, reason in ((1, "-2.00", "trend"), (5, "3.10", "trail"),
+                               (8, "-1.00", "judge"), (12, "-4.00", "stop")):
+        _closed_loss(positions, days_ago=days, rate=rate, reason=reason)
+    _closed_loss(positions, days_ago=2, symbol="005930")  # 다른 종목
+    judge, runner, _, decisions, _ = _judge(answer=ENTER_V2, positions=positions)
+    await judge(_v2_target(), _v2_result(), setting, "r")
+    ctx = runner.runs[0]["reference_context"]
+    block = ctx.split(HISTORY_HEAD, 1)[1].split("\n\n", 1)[0]
+    assert block.splitlines() == [
+        " — 서버 기록. 같은 종목, 최근 14일]",
+        "- 2026-11-25 청산 · 추세 약화 · 수익률 -2.00% · 보유 2일",
+        "- 2026-11-21 청산 · 트레일링 스톱 · 수익률 3.10% · 보유 2일",
+        "- 2026-11-18 청산 · 매도 판단 · 수익률 -1.00% · 보유 2일",
+    ]
+    reentry = decisions.rows[0].gate["reentry"]
+    assert reentry["losses"] == 3 and len(reentry["exits"]) == 3
+    # 블록은 판단 기준 블록 다음, 리포트 요약 앞
+    at = ctx.index(HISTORY_HEAD)
+    assert ctx.index("[판단 기준") < at < ctx.index("[리포트 요약]")
+
+
+async def test_j4_no_exits_means_no_block_and_a_clean_record():
+    ctx, d, _ = await _run_reentry("shadow", seed=False)
+    assert HISTORY_HEAD not in ctx
+    assert d.gate["reentry"]["losses"] == 0 and d.gate["reentry"]["exits"] == []
+
+
+async def test_j4_quote_failure_still_records_reentry():
+    setting = dataclasses.replace(SETTING, reentry_mode="live")
+    positions = FakePositions()
+    _closed_loss(positions)
+    judge, _, _, decisions, tools = _judge(answer=ENTER_V2, positions=positions)
+    tools.fail.add("get_quote")
+    await judge(_v2_target(), _v2_result(), setting, "r")
+    (d,) = decisions.rows
+    assert d.gate["reentry"]["would_block"] is True
+
+
+async def test_j5_lookup_failure_keeps_judging_without_a_verdict():
+    setting = dataclasses.replace(SETTING, reentry_mode="live")
+    positions = FakePositions()
+    positions.fail_recent_exits = True
+    judge, runner, _, decisions, _ = _judge(answer=ENTER_V2, positions=positions)
+    await judge(_v2_target(), _v2_result(), setting, "r")
+    (d,) = decisions.rows
+    assert d.decision == "enter"
+    assert d.gate["reentry"] == {"mode": "live", "error": "청산 이력 조회 실패"}
+    assert HISTORY_HEAD not in runner.runs[0]["reference_context"]
+
+
+async def test_j6_live_reentry_also_blocks_the_macro_would_gate():
+    """Analysis G-5a — live 재진입 사유는 브리프 가정 게이트(would)에도 들어간다."""
+    positions = FakePositions()
+    _closed_loss(positions)
+    judge, _, positions, decisions, _ = _judge(
+        answer=_score_answer(6), positions=positions
+    )
+    setting = _mode("shadow", reentry_mode="live")
+    await judge(_macro_target("금속"), _result(), setting, "r")
+    d = decisions.rows[0]
+    assert d.decision == "skip" and _opened(positions) == []
+    assert d.gate["macro"]["would_pass"] is False  # 브리프만 보면 통과였을 것
+
+
+async def test_j7_dates_are_shown_in_kst():
+    """Analysis G-1 — UTC 15시 이후 청산은 한국 날짜로 하루 뒤."""
+    setting = dataclasses.replace(SETTING, reentry_mode="live")
+    positions = FakePositions()
+    positions.seed(
+        symbol="000660",
+        status="closed",
+        exit_at=datetime(2026, 11, 24, 16, 0),
+        exit_reason="stop",
+        exit_price=D("9058"),
+        profit_rate=D("-9.42"),
+        holding_days=2,
+    )
+    judge, runner, _, decisions, _ = _judge(answer=ENTER_V2, positions=positions)
+    await judge(_v2_target(), _v2_result(), setting, "r")
+    assert "- 2026-11-25 청산 · 손절가 도달" in runner.runs[0]["reference_context"]
+    assert "마지막 2026-11-25" in decisions.rows[0].skip_reason
