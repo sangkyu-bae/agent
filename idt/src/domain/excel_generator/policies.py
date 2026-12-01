@@ -6,6 +6,7 @@ from src.domain.excel_generator.schemas import SheetPlanItem
 from src.domain.excel_generator.spec_policies import (
     validate_column_types,
     validate_ops,
+    validate_totals,
 )
 
 # Plan FR-04: llm 구조화 시트 행 상한 — 초과분은 절단 + truncated 안내.
@@ -45,6 +46,11 @@ def validate_plan(
         violations.append(f"시트 수가 상한({MAX_SHEETS}개)을 초과했습니다")
     for item in items:
         violations.extend(_validate_item(item, catalog_size, catalog_columns))
+        # excel-report-pivot-sources Design §3.4: totals는 raw·llm 공통
+        if item.totals is not None:
+            violations.extend(
+                _with_sheet(item.sheet_name, validate_totals(item.totals))
+            )
     return violations
 
 

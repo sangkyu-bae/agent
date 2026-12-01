@@ -244,3 +244,139 @@ class TestPercentAggregation:
             [{"op": "filter", "col": "금리", "cmp": ">", "value": "5%"}],
         )
         assert rows == [["8.9%"]]
+
+
+# ── excel-report-pivot-sources Design §3.1·§3.2, §8.2 C1·C2 ──────────────────
+LONG_COLS = ["부서", "기간", "계정", "금액"]
+
+
+def _long_rows():
+    """3부서 × 3개월 × 2계정, 일부 빈 조합·문자열 금액 포함."""
+    rows = []
+    for d_i, dept in enumerate(["A팀", "B팀", "C팀"]):
+        for month in ["2026-10", "2026-02", "2026-01"]:  # 원천 순서는 뒤섞임
+            base = (d_i + 1) * 100 + int(month[-2:])
+            rows.append([dept, month, "급여", base * 1000])
+            if not (dept == "B팀" and month == "2026-02"):  # 빈 조합 1개
+                rows.append([dept, month, "퇴직급여", f"{base * 10:,}"])
+    return rows
+
+
+def _expected_pivot_sum(rows):
+    """순수 파이썬 기대값 — {(부서, 기간): {계정: 합}}."""
+    out: dict = {}
+    for dept, month, account, amount in rows:
+        value = float(str(amount).replace(",", ""))
+        cell = out.setdefault((dept, month), {})
+        cell[account] = cell.get(account, 0) + value
+    return out
+
+
+class TestDerive:
+    def test_derive_adds_computed_column(self):  # C2 넓은 표
+        cols = ["부서", "급여", "퇴직급여"]
+        rows = [["A", "1,000", 50], ["B", 2000, None], ["C", None, None]]
+        out_cols, out_rows, _ = apply_ops(
+            cols, rows, [{"op": "derive", "as": "합", "expr": ["급여", "+", "퇴직급여"]}]
+        )
+        assert out_cols == cols + ["합"]
+        assert [r[-1] for r in out_rows] == [1050, 2000, None]
+        assert out_rows[0][1] == "1,000"  # 원천 값 유지
+
+    def test_derive_text_value_treated_as_blank(self):
+        out_cols, out_rows, _ = apply_ops(
+            ["a", "b"], [["-", 3]], [{"op": "derive", "as": "x", "expr": ["a", "*", "b"]}]
+        )
+        assert out_rows == [["-", 3, None]]
+
+    def test_derive_duplicate_as_raises_at_runtime(self):
+        # 와일드카드 뒤라 정적 검증을 통과한 경우 — dry-run이 잡을 실행 오류
+        with pytest.raises(ValueError, match="중복"):
+            apply_ops(["a"], [[1]], [{"op": "derive", "as": "a", "expr": ["a", "+", 1]}])
+
+    def test_derive_unknown_column_raises_at_runtime(self):
+        with pytest.raises(ValueError, match="없는"):
+            apply_ops(["a"], [[1]], [{"op": "derive", "as": "x", "expr": ["b", "+", 1]}])
+
+
+class TestPivot:
+    def test_pivot_accounts_to_columns(self):
+        rows = _long_rows()
+        cols, out, _ = apply_ops(LONG_COLS, rows, [
+            {"op": "pivot", "index": ["부서", "기간"], "columns": "계정", "values": "금액"},
+        ])
+        assert cols == ["부서", "기간", "급여", "퇴직급여"]
+        expected = _expected_pivot_sum(rows)
+        assert len(out) == len(expected)
+        for dept, month, pay, retire in out:
+            cell = expected[(dept, month)]
+            assert pay == cell["급여"]
+            assert retire == cell.get("퇴직급여")  # 빈 조합은 None (0 아님)
+        assert out[0][:2] == ["A팀", "2026-10"]  # 행은 원천 첫 등장 순서
+
+    def test_pivot_sums_are_int_when_integral(self):
+        _, out, _ = apply_ops(LONG_COLS, _long_rows(), [
+            {"op": "pivot", "index": ["부서", "기간"], "columns": "계정", "values": "금액"},
+        ])
+        assert isinstance(out[0][2], int)
+
+    def test_long_table_report_chain(self):  # C1 — pivot → derive → pivot
+        rows = _long_rows()
+        cols, out, _ = apply_ops(LONG_COLS, rows, [
+            {"op": "pivot", "index": ["부서", "기간"], "columns": "계정", "values": "금액"},
+            {"op": "derive", "as": "인건비", "expr": ["급여", "+", "퇴직급여"]},
+            {"op": "pivot", "index": ["부서"], "columns": "기간", "values": "인건비"},
+        ])
+        assert cols == ["부서", "2026-01", "2026-02", "2026-10"]  # 자연 정렬
+        expected = _expected_pivot_sum(rows)
+        by_dept = {r[0]: r[1:] for r in out}
+        for dept in ["A팀", "B팀", "C팀"]:
+            for i, month in enumerate(["2026-01", "2026-02", "2026-10"]):
+                cell = expected[(dept, month)]
+                assert by_dept[dept][i] == cell["급여"] + cell.get("퇴직급여", 0)
+
+    def test_pivot_source_order(self):
+        cols, _, _ = apply_ops(LONG_COLS, _long_rows(), [
+            {"op": "pivot", "index": ["부서"], "columns": "기간", "values": "금액",
+             "order": "source"},
+        ])
+        assert cols == ["부서", "2026-10", "2026-02", "2026-01"]
+
+    def test_pivot_count_and_mean(self):
+        _, out, _ = apply_ops(LONG_COLS, _long_rows(), [
+            {"op": "pivot", "index": ["부서"], "columns": "계정", "values": "금액", "fn": "count"},
+        ])
+        assert out[1] == ["B팀", 3, 2]
+        _, out, _ = apply_ops(["k", "c", "v"], [["x", "p", 1], ["x", "p", 2]], [
+            {"op": "pivot", "index": ["k"], "columns": "c", "values": "v", "fn": "mean"},
+        ])
+        assert out == [["x", 1.5]]
+
+    def test_pivot_blank_label(self):
+        cols, out, _ = apply_ops(["k", "c", "v"], [["x", None, 1], ["x", "p", 2]], [
+            {"op": "pivot", "index": ["k"], "columns": "c", "values": "v"},
+        ])
+        assert cols == ["k", "p", "(빈값)"]
+        assert out == [["x", 2, 1]]
+
+    def test_pivot_too_many_columns_raises(self):
+        rows = [["x", f"c{i}", 1] for i in range(101)]
+        with pytest.raises(ValueError, match="100"):
+            apply_ops(["k", "c", "v"], rows, [
+                {"op": "pivot", "index": ["k"], "columns": "c", "values": "v"},
+            ])
+
+    def test_pivot_label_collides_with_index_raises(self):
+        with pytest.raises(ValueError, match="충돌"):
+            apply_ops(["k", "c", "v"], [["x", "k", 1]], [
+                {"op": "pivot", "index": ["k"], "columns": "c", "values": "v"},
+            ])
+
+    def test_pivot_date_labels(self):
+        import datetime
+        rows = [["x", datetime.datetime(2026, 2, 1), 1], ["x", datetime.datetime(2026, 1, 1), 2]]
+        cols, out, _ = apply_ops(["k", "c", "v"], rows, [
+            {"op": "pivot", "index": ["k"], "columns": "c", "values": "v"},
+        ])
+        assert cols == ["k", "2026-01-01", "2026-02-01"]
+        assert out == [["x", 2, 1]]

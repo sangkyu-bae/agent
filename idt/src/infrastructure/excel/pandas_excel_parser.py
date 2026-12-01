@@ -9,6 +9,10 @@ from src.domain.excel.interfaces.excel_parser_interface import ExcelParserInterf
 from src.domain.excel.entities.excel_data import ExcelData
 from src.domain.excel.entities.sheet_data import SheetData
 from src.domain.excel.value_objects.excel_metadata import ExcelMetadata
+from src.infrastructure.excel.formula_cache_filler import (
+    FormulaSource,
+    fill_formula_cells,
+)
 
 
 class PandasExcelParser(ExcelParserInterface):
@@ -18,7 +22,7 @@ class PandasExcelParser(ExcelParserInterface):
             raise FileNotFoundError(f"File not found: {file_path}")
 
         excel_file = pd.ExcelFile(file_path)
-        sheets = self._parse_all_sheets(excel_file)
+        sheets = self._parse_all_sheets(excel_file, file_path)
         filename = path.name
         file_id = str(uuid.uuid4())
         total_rows = sum(sheet.row_count for sheet in sheets.values())
@@ -47,7 +51,7 @@ class PandasExcelParser(ExcelParserInterface):
         except Exception as e:
             raise ValueError(f"Invalid Excel format: {e}")
 
-        sheets = self._parse_all_sheets(excel_file)
+        sheets = self._parse_all_sheets(excel_file, file_bytes)
         file_id = str(uuid.uuid4())
         total_rows = sum(sheet.row_count for sheet in sheets.values())
 
@@ -78,6 +82,8 @@ class PandasExcelParser(ExcelParserInterface):
             raise ValueError(f"Sheet not found: {sheet_name}")
 
         df = pd.read_excel(excel_file, sheet_name=sheet_name)
+        # excel-report-pivot-sources Design Q3: 캐시값 없는 수식 셀 채움
+        df = fill_formula_cells(file_path, sheet_name, df)
         return self._dataframe_to_sheet_data(sheet_name, df)
 
     def get_sheet_names(self, file_path: str) -> List[str]:
@@ -92,11 +98,13 @@ class PandasExcelParser(ExcelParserInterface):
         return "pandas"
 
     def _parse_all_sheets(
-        self, excel_file: pd.ExcelFile
+        self, excel_file: pd.ExcelFile, source: FormulaSource | None = None
     ) -> Dict[str, SheetData]:
         sheets: Dict[str, SheetData] = {}
         for sheet_name in excel_file.sheet_names:
             df = pd.read_excel(excel_file, sheet_name=sheet_name)
+            if source is not None:  # excel-report-pivot-sources Design Q3
+                df = fill_formula_cells(source, sheet_name, df)
             sheets[sheet_name] = self._dataframe_to_sheet_data(sheet_name, df)
         return sheets
 

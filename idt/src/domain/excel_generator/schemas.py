@@ -35,6 +35,8 @@ class SheetPlanItem:
     # excel-generator-spec-ops Design §3.2~§3.4 (선택 필드, 없으면 기존 동작)
     ops: list[dict] | None = None   # raw 시트 전용 연산 명세
     column_types: dict[str, str] | None = None  # raw·llm 공통 의미 타입
+    # excel-report-pivot-sources Design §3.4: 합계 행·열 명세 (없으면 기존 동작)
+    totals: dict | None = None
 
 
 @dataclass(frozen=True)

@@ -171,8 +171,11 @@ class TestLimits:
 
 
 class TestFormula:
-    def test_formula_without_cache_serializes_empty(self, reader, tmp_path):
-        """수식 캐시 없는 셀: data_only=True면 None → "" (Design §3.3, Plan 리스크 6)."""
+    def test_formula_without_cache_is_evaluated(self, reader, tmp_path):
+        """수식 캐시 없는 셀은 허용 수식이면 계산해 보여 준다.
+
+        excel-report-pivot-sources Design §3.4·FR-06: 이전에는 "" 였다(data_only=True → None).
+        """
         wb = Workbook()
         ws = wb.active
         ws.append(["계산"])
@@ -181,7 +184,7 @@ class TestFormula:
         wb.save(path)
 
         s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
-        assert s.rows == [[""]]
+        assert s.rows == [["2"]]
 
 
 class TestCorrupt:
@@ -191,3 +194,112 @@ class TestCorrupt:
         with pytest.raises(PreviewParseFailedError) as exc_info:
             reader.read(str(path), MAX_ROWS, MAX_COLS)
         assert exc_info.value.__cause__ is not None  # 원인 체이닝 보존
+
+
+# ── excel-report-pivot-sources Design §3.4, §8.2 C5 — 수식 셀 계산 ───────────
+def _inject_cached_value(path, formula_text: str, cached: str) -> None:
+    """엑셀이 저장한 파일처럼 수식 셀에 캐시값(<v>)을 넣는다."""
+    import re
+    import shutil
+    import zipfile
+
+    tmp = str(path) + ".tmp"
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w") as dst:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename.startswith("xl/worksheets/sheet"):
+                xml = data.decode("utf-8")
+                xml = re.sub(
+                    r"(<f>" + re.escape(formula_text) + r"</f>)(<v\s*/>|<v></v>)?",
+                    r"\g<1><v>" + cached + "</v>", xml,
+                )
+                data = xml.encode("utf-8")
+            dst.writestr(item, data)
+    shutil.move(tmp, path)
+
+
+class TestFormulaEvaluation:
+    def test_generated_totals_shown_as_values(self, reader, tmp_path):
+        from unittest.mock import MagicMock
+
+        from src.domain.excel_export.schemas import ExcelExportRequest, ExcelSheetData
+        from src.infrastructure.excel_export.styled_excel_exporter import (
+            StyledExcelExporter,
+        )
+
+        sheet = ExcelSheetData(
+            sheet_name="인건비",
+            columns=["부서", "1월", "2월"],
+            rows=[["A", 100, 200], ["B", 1000, None]],
+            column_types={"부서": "text", "*": "currency"},
+            totals={"row": {"label": "합계"}, "column": {"label": "누계"}},
+        )
+        result = StyledExcelExporter(MagicMock()).export(ExcelExportRequest(
+            filename="r.xlsx", sheets=[sheet], request_id="r", user_id="u",
+        ))
+        path = tmp_path / "report.xlsx"
+        path.write_bytes(result.excel_bytes)
+
+        s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
+        assert s.columns == ["부서", "1월", "2월", "누계"]
+        assert s.rows == [
+            ["A", "100", "200", "300"],
+            ["B", "1000", "", "1000"],
+            ["합계", "1100", "200", "1300"],
+        ]
+
+    def test_unsupported_formula_shows_formula_text(self, reader, tmp_path):
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["a", "b"])
+        ws.append([1, "=VLOOKUP(A2,A2:A2,1)"])
+        path = tmp_path / "f.xlsx"
+        wb.save(path)
+        s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
+        assert s.rows == [["1", "=VLOOKUP(A2,A2:A2,1)"]]
+
+    def test_cached_value_kept(self, reader, tmp_path):
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["a", "b"])
+        ws.append([1, "=VLOOKUP(A2,A2:A2,1)"])
+        path = tmp_path / "cached.xlsx"
+        wb.save(path)
+        _inject_cached_value(path, "VLOOKUP(A2,A2:A2,1)", "42")
+        s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
+        assert s.rows == [["1", "42"]]
+
+    def test_reference_beyond_preview_window_shows_formula(self, reader, tmp_path):
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["v"])
+        ws.append(["=SUM(A3:A5)"])
+        for v in (1, 2, 3):
+            ws.append([v])
+        path = tmp_path / "below.xlsx"
+        wb.save(path)
+        s = reader.read(str(path), 2, MAX_COLS)[0]  # 창 = 데이터 2행 (A2:A3)
+        assert s.rows[0] == ["=SUM(A3:A5)"]  # A4·A5는 창 밖 → 계산 불가
+
+    def test_forward_reference_inside_window_evaluated(self, reader, tmp_path):
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["v"])
+        ws.append(["=SUM(A3:A5)"])
+        for v in (1, 2, 3):
+            ws.append([v])
+        path = tmp_path / "below_in.xlsx"
+        wb.save(path)
+        s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
+        assert s.rows[0] == ["6"]
+
+    def test_formula_referencing_formula_and_cycle(self, reader, tmp_path):
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["a", "b", "c"])
+        ws.append([1, "=A2*2", "=B2+A2"])
+        ws.append(["=A3", 5, 6])  # 자기 참조 → 계산 불가
+        path = tmp_path / "chain.xlsx"
+        wb.save(path)
+        s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
+        assert s.rows == [["1", "2", "3"], ["=A3", "5", "6"]]

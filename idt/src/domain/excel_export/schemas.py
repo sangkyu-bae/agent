@@ -16,6 +16,10 @@ class ExcelSheetData(BaseModel):
     # excel-generator-spec-ops Design §3.4: {컬럼명: 의미 타입}.
     # 기본 None → 기존 소비자(REST·ExcelExportTool) 무영향
     column_types: dict[str, str] | None = None
+    # excel-report-pivot-sources Design §3.6: 합계 행·열 명세
+    # {"row": {...}, "column": {...}}.
+    # 기본 None → 기존 소비자 무영향 (StyledExcelExporter만 소비)
+    totals: dict | None = None
 
     @field_validator("columns")
     @classmethod

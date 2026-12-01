@@ -594,3 +594,144 @@ class TestToolTableSources:
         llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "s"}]))
         await _generate(gen, llm, analysis_source=_tool_table_source(truncated=True))
         assert "(원천 잘림)" in llm.prompt_text()
+
+
+# ── excel-report-pivot-sources Design §1.2·§6.1 #3 — dry-run 검증 (I1) ───────
+def _long_source() -> list[dict]:
+    data = []
+    for dept in ["A팀", "B팀"]:
+        for month in ["2026-02", "2026-01"]:
+            data.append({"부서": dept, "기간": month, "계정": "급여", "금액": 1000})
+            data.append({"부서": dept, "기간": month, "계정": "퇴직급여", "금액": "100"})
+    return [{
+        "origin": "analysis_worker", "kind": "raw_source",
+        "excel": {
+            "file_id": "src-2", "filename": "원장.xlsx",
+            "sheets": {"원장": {
+                "sheet_name": "원장", "data": data,
+                "columns": ["부서", "기간", "계정", "금액"], "dtypes": {},
+                "row_count": len(data), "column_count": 4,
+            }},
+            "metadata": {},
+        },
+    }]
+
+
+_REPORT_OPS = [
+    {"op": "pivot", "index": ["부서", "기간"], "columns": "계정", "values": "금액"},
+    {"op": "derive", "as": "인건비", "expr": ["급여", "+", "퇴직급여"]},
+    {"op": "pivot", "index": ["부서"], "columns": "기간", "values": "인건비"},
+]
+
+
+class TestDryRun:
+    @pytest.mark.asyncio
+    async def test_report_chain_sheet(self, tmp_path):
+        gen, store = _generator(tmp_path)
+        llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "인건비", "ops": _REPORT_OPS}]))
+        result = await _generate(gen, llm, analysis_source=_long_source())
+        df = _read_sheet(store, result.file_id)
+        assert list(df.columns) == ["부서", "2026-01", "2026-02"]
+        assert df.values.tolist() == [["A팀", 1100, 1100], ["B팀", 1100, 1100]]
+        assert len(llm.calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_runtime_error_after_wildcard_triggers_retry(self, tmp_path):
+        gen, _ = _generator(tmp_path)
+        bad_ops = _REPORT_OPS[:1] + [
+            {"op": "derive", "as": "x", "expr": ["급여", "+", "없는계정"]},
+        ]
+        bad = _plan([{"source": "raw:0", "sheet_name": "인건비", "ops": bad_ops}])
+        good = _plan([{"source": "raw:0", "sheet_name": "인건비", "ops": _REPORT_OPS}])
+        llm = _SeqLLM(bad, good)
+        result = await _generate(gen, llm, analysis_source=_long_source())
+
+        assert len(llm.calls) == 2
+        assert result.sheet_count == 1
+        retry_text = llm.calls[1][-1]["content"]
+        assert "인건비" in retry_text and "연산 실패" in retry_text and "없는계정" in retry_text
+
+    @pytest.mark.asyncio
+    async def test_dry_run_result_reused(self, tmp_path, monkeypatch):
+        from src.infrastructure.excel_generator import generator as generator_module
+
+        calls = []
+        real = generator_module.apply_ops
+
+        def _spy(*args, **kwargs):
+            calls.append(1)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(generator_module, "apply_ops", _spy)
+        gen, _ = _generator(tmp_path)
+        llm = _FakeLLM(_plan([
+            {"source": "raw:0", "sheet_name": "a", "ops": _REPORT_OPS},
+            {"source": "raw:0", "sheet_name": "b"},
+        ]))
+        await _generate(gen, llm, analysis_source=_long_source())
+        assert len(calls) == 1  # ops 있는 시트 1개 × 1회 (dry-run 결과 재사용)
+
+
+class TestTotalsPassthrough:
+    @pytest.mark.asyncio
+    async def test_totals_written_as_formulas(self, tmp_path):
+        from openpyxl import load_workbook
+
+        gen, store, _ = _styled_generator(tmp_path)
+        llm = _FakeLLM(_plan([{
+            "source": "raw:0", "sheet_name": "인건비", "ops": _REPORT_OPS,
+            "column_types": {"부서": "text", "*": "currency"},
+            "totals": {"row": {"label": "합계"}, "column": {"label": "연간합계"}},
+        }]))
+        result = await _generate(gen, llm, analysis_source=_long_source())
+        ws = load_workbook(store.load(result.file_id).file_path)["인건비"]
+        assert ws["D1"].value == "연간합계"
+        assert ws["D2"].value == "=SUM(B2:C2)"
+        assert ws["A4"].value == "합계" and ws["B4"].value == "=SUM(B2:B3)"
+        done = [c for c in gen._logger.info.call_args_list if c.args[0] == "ExcelGenerator done"]
+        assert done[0].kwargs["totals_sheet_count"] == 1
+        assert done[0].kwargs["pivot_sheet_count"] == 1
+
+
+# ── excel-report-pivot-sources module-5 — FR-07 프롬프트·I3 로그 ───────────────
+class TestReportPrompt:
+    @pytest.mark.asyncio
+    async def test_prompt_mentions_report_ops(self, tmp_path):
+        gen, _ = _generator(tmp_path)
+        llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "원본"}]))
+        await _generate(gen, llm, analysis_source=_raw_source(3))
+        prompt = llm.prompt_text()
+        for needle in ('"derive"', '"pivot"', '"totals"', '"*"', '[0, "-"'):
+            assert needle in prompt, needle
+
+    @pytest.mark.asyncio
+    async def test_prompt_has_no_domain_terms(self, tmp_path):
+        # 일반화 원칙: 업무 용어를 코어 프롬프트에 하드코딩하지 않는다
+        gen, _ = _generator(tmp_path)
+        llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "원본"}]))
+        await _generate(gen, llm, analysis_source=_raw_source(3))
+        system = llm.calls[0][0]["content"]
+        for term in ("급여", "인건비", "퇴직", "판관비", "경비"):
+            assert term not in system, term
+
+
+class TestNoAmountsInLogs:  # I3 — 로그에 행 값(금액) 미기록
+    @pytest.mark.asyncio
+    async def test_logs_have_no_cell_values(self, tmp_path):
+        gen, _, logger = _styled_generator(tmp_path)
+        bad_ops = _REPORT_OPS[:1] + [
+            {"op": "derive", "as": "x", "expr": ["급여", "+", "없는계정"]},
+        ]
+        llm = _SeqLLM(
+            _plan([{"source": "raw:0", "sheet_name": "s", "ops": bad_ops}]),
+            _plan([{"source": "raw:0", "sheet_name": "s", "ops": _REPORT_OPS,
+                    "totals": {"row": {}}}]),
+        )
+        await _generate(gen, llm, analysis_source=_long_source())
+        logged = repr([
+            (c.args, c.kwargs)
+            for m in (logger.info, logger.warning, logger.error, logger.debug)
+            for c in m.call_args_list
+        ])
+        for amount in ("1000", "1100", "1,000"):
+            assert amount not in logged, amount
