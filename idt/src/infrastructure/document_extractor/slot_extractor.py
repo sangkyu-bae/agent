@@ -13,6 +13,7 @@ from src.domain.document_extractor.schemas import (
     SuggestedSlots,
     TemplateSlot,
 )
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.infrastructure.langsmith.langsmith import (
@@ -156,7 +157,8 @@ class SlotExtractor:
         tags = [DOCUMENT_EXTRACTOR_PROJECT_NAME, run_name]
         config: dict = {
             "run_name": run_name,
-            "tags": tags,
+            # agent-stream-noise-fix §4.1 T-3: 슬롯 JSON은 채팅 스트림에서 뺀다.
+            "tags": [*tags, INTERNAL_LLM_TAG],
             "metadata": {"request_id": request_id},
         }
         tracer = make_document_extractor_tracer(tags=tags)

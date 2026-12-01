@@ -23,6 +23,10 @@ SRC = Path(__file__).resolve().parents[3] / "src"
 RUN_PATH_DIRS = [
     SRC / "application" / "agent_builder",
     SRC / "application" / "deep_search",
+    # agent-stream-noise-fix §4.2: 그래프 노드 안의 infra 생성기
+    SRC / "infrastructure" / "excel_generator",
+    SRC / "infrastructure" / "document_extractor",
+    SRC / "infrastructure" / "search_decision",
 ]
 
 
@@ -113,3 +117,52 @@ def test_compress_calls_pass_internal_config(rel: str, func_name: str):
     calls = _llm_ainvokes(_func(SRC / rel, func_name))
     assert calls, f"{rel}::{func_name} 에서 llm.ainvoke 를 찾지 못함"
     assert all(_has_config(c) for c in calls)
+
+
+# ── 규칙 3 (agent-stream-noise-fix §4.2) ─────────────────────────────────
+# 실행 경로 infrastructure 생성기의 내부 호출 지점은 INTERNAL_LLM_TAG 를 참조한다.
+# 2026-12-01 화면 시연: 엑셀 생성기 계획 JSON이 채팅에 흘렀다(태그 누락).
+# 함수 이름이 바뀌면 이 테스트가 실패한다 — 목록을 함께 고칠 것.
+INTERNAL_CALL_SITES = [
+    ("infrastructure/excel_generator/generator.py", "_invoke"),
+    ("infrastructure/document_extractor/composer.py", "_build_trace_config"),
+    ("infrastructure/document_extractor/slot_extractor.py", "_build_trace_config"),
+    ("infrastructure/search_decision/adapter.py", "decide"),
+]
+
+# 사람에게 보일 문장을 만드는 호출 — 태그를 달면 답변이 화면에서 사라진다.
+USER_FACING_CALL_SITES = [
+    ("application/workflows/excel_analysis_workflow.py", "_invoke_llm"),
+]
+
+
+def _references_internal_tag(func: ast.AST) -> bool:
+    return any(
+        isinstance(n, ast.Name) and n.id == "INTERNAL_LLM_TAG" for n in ast.walk(func)
+    )
+
+
+@pytest.mark.parametrize("rel, func_name", INTERNAL_CALL_SITES)
+def test_infra_internal_calls_reference_tag(rel: str, func_name: str):
+    assert _references_internal_tag(_func(SRC / rel, func_name)), (
+        f"{rel}::{func_name} 가 INTERNAL_LLM_TAG 를 넘기지 않는다"
+    )
+
+
+@pytest.mark.parametrize("rel, func_name", USER_FACING_CALL_SITES)
+def test_user_facing_calls_are_not_tagged(rel: str, func_name: str):
+    assert not _references_internal_tag(_func(SRC / rel, func_name))
+
+
+def test_rule3_detects_missing_tag():
+    """메타: 태그 참조를 지운 함수는 검사에 걸린다 (빈 검사로 통과하지 않게)."""
+    rel, func_name = INTERNAL_CALL_SITES[0]
+    source = (SRC / rel).read_text(encoding="utf-8")
+    stripped = source.replace("INTERNAL_LLM_TAG", "OTHER_TAG")
+    tree = ast.parse(stripped)
+    func = next(
+        n for n in ast.walk(tree)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and n.name == func_name
+    )
+    assert not _references_internal_tag(func)
