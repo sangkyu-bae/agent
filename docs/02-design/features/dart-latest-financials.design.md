@@ -224,7 +224,7 @@ HTTP API 변경 없음. MCP 도구 `get_financials` 응답 항목에 필드 2개
 | 상황 | 처리 | 렌더링 |
 |---|---|---|
 | 최신 보고서 빈 결과 | fallback_args 로 1회 재호출 | fallback 결과 사용, 제목에 실제 보고서 표기(payload 의 year·report) |
-| fallback 도 빈 결과 | 그대로 둠 | `[근거 dart_financials_latest] 데이터 없음 (보고서 미제출)` |
+| fallback 도 빈 결과 | 그대로 둠 | `[근거 {key}] 데이터 없음 (보고서 미제출)` — 최신·연간 근거 모두 (Check G-2 반영) |
 | MCP 오류(`is_error`) | 재호출 안 함 | 기존처럼 `데이터 없음 (오류코드)` |
 | 결산월 불일치(BS 기말이 `period_end` 와 다름) | 계산 블록 생략 | `[근거 dart_financials_latest] 결산월이 12월이 아니어서 제외` — 원문도 넣지 않음 |
 | 분기·반기인데 IS 누적 값이 없음 | 그 항목만 계산 생략 | 1분기는 3개월 값을 누적으로 사용 |
@@ -322,7 +322,7 @@ HTTP API 변경 없음. MCP 도구 `get_financials` 응답 항목에 필드 2개
 | 함수 길이 | 40줄 이하 — `financial_changes` 는 행 계산을 `_change_row`·`_amount_pair(kind, item)` 로 분리 |
 | 중첩 | 2단계 이하 |
 | 상수 | 기한 날짜는 domain 모듈 상수 (`_AVAILABLE_FROM`) |
-| 로깅 | 재호출 시 `logger.info` (request_id·symbol·from·to), print 금지 |
+| 로깅 | 재호출 로그는 남기지 않는다 — `run_prefetch` 에 logger 가 주입돼 있지 않다. 실제로 받은 보고서는 블록 제목(payload year·report)과 MCP 서버 호출 로그로 확인한다 (Check G-1 반영). print 금지 |
 | 지침 변경 | `test_default_prompts.py` 기대 길이 갱신, 로컬은 머지 후 '기본 지침으로 바꾸기' |
 
 ---
@@ -391,3 +391,4 @@ idt/
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-12-01 | Initial draft — 실호출 확인(§1.3), 설계안 C 선택 | 배상규 |
+| 0.2 | 2026-12-01 | Check 반영 — §6 미제출 표시 범위, §10 로깅 | 배상규 |
