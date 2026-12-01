@@ -67,6 +67,9 @@ class JudgementParams:
     overheat_gap_pct: Decimal = Decimal("20")
     # ma-industry-f2 §3.2 — 재무 건전성(F2) 서버 판정 기준
     max_debt_ratio_pct: Decimal = Decimal("200")
+    # ma-reentry-guard §3.2 — 손실 청산 후 재진입 냉각 (달력일·손실 청산 횟수)
+    reentry_cooldown_days: int = 14
+    reentry_max_losses: int = 1
 
     @classmethod
     def keys(cls) -> frozenset[str]:
@@ -94,7 +97,21 @@ class JudgementParams:
                 raise ValueError(f"{f.name} 값이 숫자가 아닙니다") from exc
             if isinstance(values[f.name], Decimal) and not values[f.name].is_finite():
                 raise ValueError(f"{f.name} 값이 숫자가 아닙니다")
+        _check_ranges(values)
         return cls(**values)
+
+
+# 범위가 정해진 임계값 — (최소, 최대) 포함
+_RANGES: dict[str, tuple[int, int]] = {
+    "reentry_cooldown_days": (1, 90),
+    "reentry_max_losses": (1, 5),
+}
+
+
+def _check_ranges(values: dict[str, Any]) -> None:
+    for name, (low, high) in _RANGES.items():
+        if name in values and not low <= values[name] <= high:
+            raise ValueError(f"{name} 값은 {low}~{high} 사이여야 합니다")
 
 
 def _s(value: Any) -> Any:

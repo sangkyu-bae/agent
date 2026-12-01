@@ -272,3 +272,12 @@ def test_p1_f2_follows_the_server_line_when_present():
     assert "F2 재무 건전성(서버 판정)" in prompt
     assert "그 결과를 그대로 옮긴다" in prompt
     assert "부채비율이 200% 미만인가 (금융업은 no_data)" in prompt
+
+
+def test_p1_recent_exit_history_asks_what_is_different():
+    """ma-reentry-guard §3.5 — 최근 청산 이력이 있으면 지난번과 다른 점을 적는다."""
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    assert (
+        "[최근 청산 이력]이 있으면 지난 청산 사유와 지금 무엇이 다른지 "
+        "rationale 의 '반대 근거' 줄에 적는다." in prompt
+    )

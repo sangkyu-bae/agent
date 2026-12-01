@@ -118,3 +118,21 @@ def test_unknown_industry_f2_mode_is_rejected():
 
 def test_max_debt_ratio_is_a_known_judgement_param():
     assert _errors(judgement_params={"max_debt_ratio_pct": 250}) == {}
+
+
+# ma-reentry-guard §3.3 — 재진입 냉각 모드
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_reentry_modes_are_valid(mode):
+    assert _errors(reentry_mode=mode) == {}
+
+
+def test_unknown_reentry_mode_is_rejected():
+    assert "reentry_mode" in _errors(reentry_mode="on")
+
+
+def test_reentry_params_out_of_range_are_rejected():
+    assert "judgement_params" in _errors(
+        judgement_params={"reentry_cooldown_days": 0}
+    )

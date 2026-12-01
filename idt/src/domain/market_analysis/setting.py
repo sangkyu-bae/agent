@@ -86,6 +86,8 @@ class MarketAnalysisSetting:
     macro_basis: str = "median"
     # ma-industry-f2 §3.5 (V110) — 재무 건전성(F2) 서버 판정 off|shadow|live
     industry_f2_mode: str = "shadow"
+    # ma-reentry-guard §3.3 (V111) — 손실 청산 후 재진입 냉각 off|shadow|live
+    reentry_mode: str = "shadow"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:

@@ -186,6 +186,8 @@ class SettingsBody(BaseModel):
     macro_basis: str = _DEFAULTS.macro_basis
     # ma-industry-f2 §5 — 재무 건전성(F2) 서버 판정 모드
     industry_f2_mode: Literal["off", "shadow", "live"] = "shadow"
+    # ma-reentry-guard §4 — 손실 청산 후 재진입 냉각 모드
+    reentry_mode: Literal["off", "shadow", "live"] = "shadow"
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -228,6 +230,7 @@ class SettingsBody(BaseModel):
             macro_bottom_n=self.macro_bottom_n,
             macro_basis=self.macro_basis,
             industry_f2_mode=self.industry_f2_mode,
+            reentry_mode=self.reentry_mode,
         )
 
 
@@ -272,6 +275,7 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "macro_bottom_n": s.macro_bottom_n,
         "macro_basis": s.macro_basis,
         "industry_f2_mode": s.industry_f2_mode,
+        "reentry_mode": s.reentry_mode,
     }
 
 

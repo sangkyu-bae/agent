@@ -218,3 +218,56 @@ async def test_open_positions_carry_the_v106_fields(factory):
         D("81000"),
         NOW,
     )
+
+
+async def _closed(positions, symbol, exit_at, rate, reason=ExitReason.STOP):
+    pid = await positions.open_position(
+        symbol=symbol,
+        name=None,
+        sector=None,
+        entry_price=D("10000"),
+        entry_at=datetime(2026, 11, 1),
+        target_price=D("12000"),
+        stop_loss=D("9500"),
+        buy_decision_id=None,
+        request_id="r",
+    )
+    await positions.close_position(
+        position_id=pid,
+        exit_price=D("9500"),
+        exit_at=exit_at,
+        reason=reason,
+        profit_rate=D(rate),
+        holding_days=2,
+        request_id="r",
+    )
+    return pid
+
+
+async def test_recent_exits_same_symbol_since_newest_first(factory):
+    """ma-reentry-guard §3.1 — 종목·기간 조건, 최근 순, 열린 포지션 제외."""
+    positions = PositionRepository(factory, MagicMock())
+    await _closed(positions, "060560", datetime(2026, 11, 10), "-2")  # 기간 밖
+    await _closed(positions, "060560", datetime(2026, 11, 20), "3.5", ExitReason.TRAIL)
+    await _closed(positions, "060560", datetime(2026, 11, 26, 11, 15), "-9.42")
+    await _closed(positions, "005930", datetime(2026, 11, 26), "-1")  # 다른 종목
+    await positions.open_position(
+        symbol="060560",
+        name=None,
+        sector=None,
+        entry_price=D("1"),
+        entry_at=NOW,
+        target_price=D("2"),
+        stop_loss=D("0.5"),
+        buy_decision_id=None,
+        request_id="r",
+    )
+    got = await positions.recent_exits(
+        symbol="060560", since=datetime(2026, 11, 15), request_id="r"
+    )
+    assert [(e.exit_at, e.reason, e.profit_rate) for e in got] == [
+        (datetime(2026, 11, 26, 11, 15), "stop", D("-9.4200")),
+        (datetime(2026, 11, 20), "trail", D("3.5000")),
+    ]
+    assert got[0].entry_price == D("10000") and got[0].exit_price == D("9500")
+    assert got[0].holding_days == 2 and got[0].is_loss

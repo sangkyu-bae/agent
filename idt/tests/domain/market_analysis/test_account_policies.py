@@ -244,6 +244,20 @@ def test_sector_reasons_are_added_as_given():
     assert not r.passed and r.reasons == ("SECTOR_LIMIT(전기·전자 3>=3)",)
 
 
+def test_g1_reentry_reasons_default_keeps_result():
+    """ma-reentry-guard G1 — 인자 없이 부르면 기존 결과와 같다."""
+    assert _gate_v2() == _gate_v2(reentry_reasons=())
+
+
+def test_g1_reentry_reasons_are_added_last():
+    reason = "RECENT_LOSS_EXIT(1회, 마지막 2026-11-26, 11일 남음)"
+    r = _gate_v2(
+        sector_reasons=("SECTOR_LIMIT(전기·전자 3>=3)",), reentry_reasons=(reason,)
+    )
+    assert not r.passed
+    assert r.reasons == ("SECTOR_LIMIT(전기·전자 3>=3)", reason)
+
+
 # ── ma-judgement-criteria §5.4 — 청산 v2 (목표가는 마일스톤) ───────────────
 
 

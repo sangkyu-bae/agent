@@ -411,6 +411,33 @@ class FakePositions:
     async def held_symbols(self, request_id):
         return {r["symbol"] for r in self.rows.values() if r["status"] == "open"}
 
+    async def recent_exits(self, *, symbol, since, request_id):
+        """ma-reentry-guard §3.1 — 같은 종목, since 이후 청산, 최근 순."""
+        from src.domain.market_analysis.reentry import RecentExit
+
+        if getattr(self, "fail_recent_exits", False):
+            raise RuntimeError("recent_exits 실패")
+        rows = [
+            r
+            for r in self.rows.values()
+            if r["status"] == "closed"
+            and r["symbol"] == symbol
+            and r.get("exit_at") is not None
+            and r["exit_at"] >= since
+        ]
+        rows.sort(key=lambda r: r["exit_at"], reverse=True)
+        return [
+            RecentExit(
+                exit_at=r["exit_at"],
+                reason=r.get("exit_reason"),
+                profit_rate=r.get("profit_rate"),
+                holding_days=r.get("holding_days"),
+                entry_price=r["entry_price"],
+                exit_price=r.get("exit_price"),
+            )
+            for r in rows
+        ]
+
 
 class FakeDecisions:
     def __init__(self) -> None:

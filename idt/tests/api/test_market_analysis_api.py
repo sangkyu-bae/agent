@@ -481,3 +481,13 @@ def test_industry_f2_mode_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "industry_f2_mode": "on"}
     )
     assert res.status_code == 422
+
+
+def test_reentry_mode_in_settings():
+    """ma-reentry-guard §4 — 설정 응답·저장에 모드, 잘못된 값은 422."""
+    client, api = _client()
+    assert client.get(f"{BASE}/settings").json()["reentry_mode"] == "shadow"
+    client.put(f"{BASE}/settings", json={**SETTINGS_BODY, "reentry_mode": "live"})
+    assert api.update_settings.execute.call_args.args[0].reentry_mode == "live"
+    res = client.put(f"{BASE}/settings", json={**SETTINGS_BODY, "reentry_mode": "on"})
+    assert res.status_code == 422

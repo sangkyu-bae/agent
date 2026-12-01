@@ -34,6 +34,7 @@ from src.domain.market_analysis.principle import (
     JournalDraft,
     PrincipleCandidate,
 )
+from src.domain.market_analysis.reentry import RecentExit
 from src.domain.market_analysis.report import (
     AnalysisTarget,
     HeaderFacts,
@@ -316,6 +317,12 @@ class PositionStore(Protocol):
     ) -> None: ...
 
     async def closed_trades(self, request_id: str) -> list[ClosedTrade]: ...
+
+    async def recent_exits(
+        self, *, symbol: str, since: datetime, request_id: str
+    ) -> list[RecentExit]:
+        """ma-reentry-guard §3.1 — 같은 종목, since(UTC) 이후 청산, 최근 순."""
+        ...
 
 
 class DecisionStore(Protocol):
