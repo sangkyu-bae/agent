@@ -37,16 +37,28 @@ class ExtractedTable:
 
 def extract_tables(text: Any) -> list[ExtractedTable]:
     """텍스트 → 표 목록 (최대 MAX_TABLES_PER_MESSAGE개). 표가 없으면 빈 리스트."""
+    return extract_tables_with_rejects(text)[0]
+
+
+def extract_tables_with_rejects(text: Any) -> tuple[list[ExtractedTable], int]:
+    """(표 목록, 버린 JSON 표 수).
+
+    버린 표 = `columns`·`rows` 키가 있어 표준 표처럼 보이지만 형식이 어긋난 객체
+    (행 폭 불일치·컬럼 중복 등). domain은 로그를 쓰지 않으므로 개수만 돌려주고
+    경고는 호출자(application)가 남긴다 (Analysis G-7, Design §6.1 #7).
+    """
     if not isinstance(text, str) or not text.strip():
-        return []
-    tables = _json_tables(text) + _markdown_tables(text)
-    return tables[:MAX_TABLES_PER_MESSAGE]
+        return [], 0
+    json_tables, rejected = _json_tables(text)
+    tables = json_tables + _markdown_tables(text)
+    return tables[:MAX_TABLES_PER_MESSAGE], rejected
 
 
 # ── 표준 JSON 표 ─────────────────────────────────────────────────────────────
-def _json_tables(text: str) -> list[ExtractedTable]:
+def _json_tables(text: str) -> tuple[list[ExtractedTable], int]:
     candidates = [text.strip()] + [m.strip() for m in _FENCE_RE.findall(text)]
     tables: list[ExtractedTable] = []
+    rejected = 0
     for candidate in candidates:
         if not candidate.startswith(("{", "[")):
             continue
@@ -54,19 +66,30 @@ def _json_tables(text: str) -> list[ExtractedTable]:
             data = json.loads(candidate)
         except ValueError:
             continue
-        tables.extend(_tables_in(data))
-    return tables
+        found, bad = _tables_in(data)
+        tables.extend(found)
+        rejected += bad
+    return tables, rejected
 
 
-def _tables_in(data: Any) -> list[ExtractedTable]:
-    """전체 → 1단계(객체의 값·배열 원소)까지만 본다."""
-    whole = _as_table(data)
-    if whole is not None:
-        return [whole]
-    children = data.values() if isinstance(data, dict) else data
-    if not isinstance(data, (dict, list)):
-        return []
-    return [t for t in (_as_table(child) for child in children) if t is not None]
+def _tables_in(data: Any) -> tuple[list[ExtractedTable], int]:
+    """전체 → 1단계(객체의 값·배열 원소)까지만 본다. (표, 버린 표 수)."""
+    if _looks_like_table(data):
+        whole = _as_table(data)
+        return ([whole], 0) if whole is not None else ([], 1)
+    if isinstance(data, dict):
+        children = list(data.values())
+    elif isinstance(data, list):
+        children = data
+    else:
+        return [], 0
+    candidates = [c for c in children if _looks_like_table(c)]
+    found = [t for t in (_as_table(c) for c in candidates) if t is not None]
+    return found, len(candidates) - len(found)
+
+
+def _looks_like_table(obj: Any) -> bool:
+    return isinstance(obj, dict) and "columns" in obj and "rows" in obj
 
 
 def _as_table(obj: Any) -> ExtractedTable | None:

@@ -11,6 +11,7 @@ from src.domain.tabular_source.table_extract_policy import (
     MAX_ROWS_PER_TABLE,
     MAX_TABLES_PER_MESSAGE,
     extract_tables,
+    extract_tables_with_rejects,
 )
 
 STANDARD = {
@@ -122,3 +123,15 @@ class TestLimits:
         assert extract_tables("") == []
         assert extract_tables("표가 없는 평범한 답변입니다.") == []
         assert extract_tables("{not json") == []
+
+
+class TestRejectedCount:  # Analysis G-7 — 버린 JSON 표 개수를 알려 application이 경고
+    def test_counts_malformed_json_tables(self):
+        bad = dict(STANDARD, rows=[["A", "2026-01"]])  # 행 폭 불일치
+        text = json.dumps([STANDARD, bad])
+        tables, rejected = extract_tables_with_rejects(text)
+        assert len(tables) == 1 and rejected == 1
+
+    def test_non_table_json_not_counted(self):
+        tables, rejected = extract_tables_with_rejects(json.dumps({"status": "ok"}))
+        assert tables == [] and rejected == 0

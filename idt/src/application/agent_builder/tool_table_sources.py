@@ -15,7 +15,7 @@ from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.tabular_source.table_extract_policy import (
     TOOL_TABLE_SOURCE_TYPE,
     ExtractedTable,
-    extract_tables,
+    extract_tables_with_rejects,
 )
 
 MAX_TABLE_SOURCES_PER_TURN = 20  # 워커 1회 실행에서 올리는 표(시트) 상한
@@ -30,9 +30,29 @@ __all__ = [
 _TITLE_RE = re.compile(r"^\s*\[위키 문서:\s*(.+?)\]\s*$", re.MULTILINE)
 
 
-def table_sources_from_text(text: str, *, origin: str, tool_name: str) -> list[dict]:
+def table_sources_from_text(
+    text: str,
+    *,
+    origin: str,
+    tool_name: str,
+    logger: LoggerInterface | None = None,
+) -> list[dict]:
     """도구 결과 텍스트 1건 → raw_source 항목(0개 또는 1개, 표마다 시트)."""
-    return _entries(extract_tables(text), text, origin, tool_name)
+    tables, rejected = extract_tables_with_rejects(text)
+    if logger is not None:
+        _warn_rejected(rejected, origin, logger)
+    return _entries(tables, text, origin, tool_name)
+
+
+def _warn_rejected(rejected: int, origin: str, logger: LoggerInterface) -> None:
+    """Analysis G-7 / Design §6.1 #7: 표준 표처럼 보였지만 형식이 어긋나 버린 표."""
+    if rejected:
+        logger.warning(
+            "tool table skipped",
+            worker_id=origin,
+            rejected_count=rejected,
+            reason="columns/rows 형식 불일치",
+        )
 
 
 def _entries(
@@ -76,15 +96,18 @@ def _from_messages(messages: list, origin: str, logger: LoggerInterface) -> list
     entries: list[dict] = []
     remaining = MAX_TABLE_SOURCES_PER_TURN
     capped = False
+    rejected = 0
     for msg in messages or []:
         if getattr(msg, "type", None) != "tool":
             continue
         text = message_text(msg)
-        tables = extract_tables(text)
+        tables, bad = extract_tables_with_rejects(text)
+        rejected += bad
         capped = capped or len(tables) > remaining
         used = tables[: max(remaining, 0)]
         entries.extend(_entries(used, text, origin, getattr(msg, "name", "") or "tool"))
         remaining -= len(used)
+    _warn_rejected(rejected, origin, logger)
     _log(entries, origin, capped, logger)
     return entries
 

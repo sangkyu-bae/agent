@@ -270,3 +270,16 @@ class TestRunAgentCapture:  # C9 — 노드 델타가 이어 와도 원천이 �
             state,
         )
         assert state.analysis_source == [wiki, analysis]
+
+
+class TestRejectedTableWarning:  # Analysis G-7
+    def test_warns_when_malformed_json_table_skipped(self):
+        logger = MagicMock()
+        bad = dict(LEDGER, rows=[["A", "2026-01"]])
+        entries = table_sources_from_messages(
+            [_tool_msg(json.dumps([LEDGER, bad]))], origin="w", logger=logger
+        )
+        assert len(entries) == 1
+        warn = [c for c in logger.warning.call_args_list
+                if c.args[0] == "tool table skipped"]
+        assert warn and warn[0].kwargs["rejected_count"] == 1

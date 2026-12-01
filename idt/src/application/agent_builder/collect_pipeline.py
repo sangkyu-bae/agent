@@ -348,6 +348,7 @@ def _table_sources(
             outcome.raw,
             origin=worker_id,
             tool_name=getattr(tool, "name", "") or "tool",
+            logger=logger,
         )
     except Exception as e:  # noqa: BLE001 — 보조 단계, 그래프 비중단 (§6.1 #8)
         logger.warning(
