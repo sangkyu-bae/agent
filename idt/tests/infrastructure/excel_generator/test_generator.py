@@ -735,3 +735,9 @@ class TestNoAmountsInLogs:  # I3 — 로그에 행 값(금액) 미기록
         ])
         for amount in ("1000", "1100", "1,000"):
             assert amount not in logged, amount
+
+
+def test_plan_guidelines_mention_decimal_spec():  # excel-number-format T-11
+    from src.infrastructure.excel_generator import generator
+
+    assert '"number:1"' in generator._PLAN_GUIDELINES

@@ -242,10 +242,11 @@ class TestFormulaEvaluation:
 
         s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
         assert s.columns == ["부서", "1월", "2월", "누계"]
+        # excel-number-format: currency 서식(#,##0) — 미리보기도 엑셀처럼 천 단위
         assert s.rows == [
             ["A", "100", "200", "300"],
-            ["B", "1000", "", "1000"],
-            ["합계", "1100", "200", "1300"],
+            ["B", "1,000", "", "1,000"],
+            ["합계", "1,100", "200", "1,300"],
         ]
 
     def test_unsupported_formula_shows_formula_text(self, reader, tmp_path):
@@ -303,3 +304,35 @@ class TestFormulaEvaluation:
         wb.save(path)
         s = reader.read(str(path), MAX_ROWS, MAX_COLS)[0]
         assert s.rows == [["1", "2", "3"], ["=A3", "5", "6"]]
+
+
+# ── excel-number-format Design §4.4, T-9·T-10 — 셀 서식 적용 ─────────────────
+def _formatted_book(path):
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["name", "amount", "rate", "share", "day", "plain"])
+    ws.append(["A", 14440, 107.7046783625731, 0.105, datetime.date(2026, 7, 5), 1.5])
+    ws.append(["B", 2000, 92.0, 0.2, datetime.date(2026, 7, 6), 2])
+    formats = (("B", "#,##0"), ("C", "#,##0.0"), ("D", "0.0%"), ("E", "yyyy-mm-dd"))
+    for col, fmt in formats:
+        for row in (2, 3):
+            ws[f"{col}{row}"].number_format = fmt
+    ws["B4"] = "=SUM(B2:B3)"
+    ws["B4"].number_format = "#,##0"
+    wb.save(path)
+
+
+def test_cell_number_formats_applied(reader, tmp_path):  # T-9
+    path = tmp_path / "fmt.xlsx"
+    _formatted_book(path)
+    sheet = reader.read(str(path), max_rows=10, max_cols=10)[0]
+    assert sheet.columns == ["name", "amount", "rate", "share", "day", "plain"]
+    assert sheet.rows[0] == ["A", "14,440", "107.7", "10.5%", "2026-07-05", "1.5"]
+    assert sheet.rows[1][1:4] == ["2,000", "92.0", "20.0%"]
+
+
+def test_formula_cell_without_cache_is_formatted(reader, tmp_path):  # T-10
+    path = tmp_path / "fmt.xlsx"
+    _formatted_book(path)
+    sheet = reader.read(str(path), max_rows=10, max_cols=10)[0]
+    assert sheet.rows[2][1] == "16,440"

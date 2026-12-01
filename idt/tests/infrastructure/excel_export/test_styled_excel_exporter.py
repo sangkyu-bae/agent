@@ -134,7 +134,9 @@ class TestPreviewCompatibility:
         path.write_bytes(result.excel_bytes)
         sheets = ExcelPreviewReader().read(str(path), max_rows=10, max_cols=10)
         assert sheets[0].columns == ["고객명", "잔액", "비율", "기준일", "메모"]
-        assert sheets[0].rows[0][1] == "1234"
+        # excel-number-format: currency 서식(#,##0)을 미리보기도 적용
+        assert sheets[0].rows[0][1] == "1,234"
+        assert sheets[0].rows[0][2] == "12.5%"
         assert sheets[0].rows[0][3].startswith("2026-11-19")
 
 
@@ -218,3 +220,34 @@ class TestTotals:
         ws = wb["인건비"]
         assert ws["C2"].number_format == "#,##0"
         assert ws["A2"].number_format == "General"
+
+
+# ── excel-number-format Design §4.2, T-6·T-7 — 자릿수 표기 ──────────────────
+class TestDecimalColumnTypes:
+    def _sheet(self):
+        return ExcelSheetData(
+            sheet_name="rate",
+            columns=["branch", "rate", "amount"],
+            rows=[["A", 107.7046783625731, "1,234"], ["B", "92.85", 20]],
+            column_types={"branch": "text", "rate": "number:1", "amount": "currency:0"},
+            totals={"row": {"label": "sum"}},
+        )
+
+    def test_format_value_and_totals(self):  # T-6
+        _, wb = _workbook(StyledExcelExporter(MagicMock()), _request(self._sheet()))
+        ws = wb["rate"]
+        assert ws["B2"].number_format == "#,##0.0"
+        assert ws["B2"].value == 107.7046783625731  # 값은 반올림하지 않는다
+        assert ws["B3"].value == 92.85  # coerce_cell(number) 적용
+        assert ws["C2"].value == 1234 and ws["C2"].number_format == "#,##0"
+        assert ws["A4"].value == "sum"
+        assert ws["B4"].value == "=SUM(B2:B3)"
+        assert ws["B4"].number_format == "#,##0.0"
+
+    def test_plain_types_unchanged(self):  # T-7
+        _, wb = _workbook(StyledExcelExporter(MagicMock()), _request(_typed_sheet()))
+        ws = wb["연체"]
+        assert ws["B2"].number_format == "#,##0"
+        assert ws["C2"].number_format == "0.0%"
+        assert ws["D2"].number_format == "yyyy-mm-dd"
+        assert ws["E2"].number_format == "#,##0.00"
