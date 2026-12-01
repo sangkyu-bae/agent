@@ -20,6 +20,8 @@ class RawSourceRef:
     row_count: int
     # excel-generator-spec-ops Design §3.4: SheetData.dtypes — 카탈로그 타입 노출용
     column_dtypes: dict[str, str] = field(default_factory=dict)
+    # excel-report-pivot-sources Design §3.7: 원천이 상한·원천 사정으로 잘렸는지
+    truncated: bool = False
 
 
 @dataclass(frozen=True)

@@ -529,3 +529,68 @@ class TestEmptyColumns:
         llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "원본"}]))
         await _generate(gen, llm, analysis_source=_raw_source(3))
         assert "5%" in llm.prompt_text()
+
+
+# ── excel-report-pivot-sources Design §3.9 — 도구 표 원천·출처 표시 (I2) ──────
+def _tool_table_source(truncated=False) -> list[dict]:
+    from src.application.agent_builder.tool_table_sources import table_sources_from_text
+
+    payload = {"columns": ["부서", "금액"], "rows": [["A", 10], ["B", 20]],
+               "truncated": truncated}
+    return table_sources_from_text(
+        json.dumps(payload, ensure_ascii=False), origin="wiki_worker", tool_name="wiki_read",
+    )
+
+
+def _attachment_parser():
+    from src.domain.excel.entities.excel_data import ExcelData
+    from src.domain.excel.entities.sheet_data import SheetData
+
+    parser = MagicMock()
+    parser.parse.return_value = ExcelData(
+        file_id="att-1", filename="첨부.xlsx",
+        sheets={"목록": SheetData(sheet_name="목록", data=[{"품목": "사과"}], columns=["품목"])},
+        metadata=MagicMock(to_dict=MagicMock(return_value={})),
+    )
+    return parser
+
+
+_ATTACH = [{"type": "excel", "file_path": "/tmp/a.xlsx", "user_id": "7"}]
+
+
+class TestToolTableSources:
+    @pytest.mark.asyncio
+    async def test_tool_table_used_as_raw_sheet(self, tmp_path):
+        gen, store = _generator(tmp_path)
+        llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "부서별"}]))
+        result = await _generate(gen, llm, analysis_source=_tool_table_source())
+        df = _read_sheet(store, result.file_id)
+        assert df.values.tolist() == [["A", 10], ["B", 20]]
+        assert result.used_raw_source is True
+
+    @pytest.mark.asyncio
+    async def test_tool_table_and_attachment_both_cataloged(self, tmp_path):
+        parser = _attachment_parser()
+        gen, _ = _generator(tmp_path, excel_parser=parser)
+        llm = _FakeLLM(_plan([{"source": "raw:1", "sheet_name": "첨부"}]))
+        await _generate(gen, llm, analysis_source=_tool_table_source(), attachments=_ATTACH)
+        parser.parse.assert_called_once()
+        prompt = llm.prompt_text()
+        assert "0. [도구 wiki_read]" in prompt and "1. [첨부]" in prompt
+
+    @pytest.mark.asyncio
+    async def test_attachment_analysis_still_skips_reparse(self, tmp_path):
+        parser = _attachment_parser()
+        gen, _ = _generator(tmp_path, excel_parser=parser)
+        llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "원본"}]))
+        sources = _raw_source(3) + _tool_table_source()
+        await _generate(gen, llm, analysis_source=sources, attachments=_ATTACH)
+        parser.parse.assert_not_called()
+        assert "[첨부 분석 analysis_worker]" in llm.prompt_text()
+
+    @pytest.mark.asyncio
+    async def test_truncated_source_marked(self, tmp_path):
+        gen, _ = _generator(tmp_path)
+        llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "s"}]))
+        await _generate(gen, llm, analysis_source=_tool_table_source(truncated=True))
+        assert "(원천 잘림)" in llm.prompt_text()

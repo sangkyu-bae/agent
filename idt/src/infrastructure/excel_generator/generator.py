@@ -29,6 +29,7 @@ from src.domain.excel_generator.schemas import (
 )
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.tabular_source.table_extract_policy import TOOL_TABLE_SOURCE_TYPE
 from src.infrastructure.excel_generator.ops_executor import apply_ops
 
 _SAMPLE_ROWS = 5          # 카탈로그에 노출할 원천 샘플 행 수 (Design §2.2)
@@ -144,15 +145,20 @@ class ExcelGenerator:
     ) -> tuple[list[RawSourceRef], list[tuple[list[str], list[list]]]]:
         catalog: list[RawSourceRef] = []
         store: list[tuple[list[str], list[list]]] = []
+        has_attachment_analysis = False
         for entry in analysis_source or []:
             if not isinstance(entry, dict) or entry.get("kind") != "raw_source":
                 continue
             excel = entry.get("excel") or {}
+            is_tool = entry.get("source_type") == TOOL_TABLE_SOURCE_TYPE
+            has_attachment_analysis = has_attachment_analysis or not is_tool
             self._append_sheets(
                 catalog, store, excel.get("sheets") or {},
-                origin=str(entry.get("origin", "analysis")),
+                origin=_source_label(entry, excel, is_tool),
             )
-        if not catalog:  # P1 없음 → P2: 첨부 직접 파싱
+        # excel-report-pivot-sources Design §3.9: 첨부 분석 원천이 없으면 첨부를 직접
+        # 파싱한다 — 도구 표만 있다고 첨부를 건너뛰지 않는다 (P1 > P2 유지).
+        if not has_attachment_analysis:
             self._append_attachments(
                 catalog, store, attachments, owner_user_id, request_id
             )
@@ -171,6 +177,7 @@ class ExcelGenerator:
                 catalog_idx=len(catalog), origin=origin,
                 sheet_name=str(name), columns=columns, row_count=len(rows),
                 column_dtypes=dict(sheet.get("dtypes") or {}),
+                truncated=sheet.get("truncated") is True,
             ))
             store.append((columns, rows))
 
@@ -197,7 +204,7 @@ class ExcelGenerator:
             self._append_sheets(
                 catalog, store,
                 excel_data.to_dict().get("sheets") or {},
-                origin="attachment",
+                origin="첨부",
             )
 
     # ── 시트 계획 (LLM 1회, Design §2.2) ────────────────────────────────────
@@ -301,10 +308,12 @@ class ExcelGenerator:
             _, rows = sheet_store[ref.catalog_idx]
             # Design §11.3: 컬럼 타입 노출 — filter·column_types 작성 근거 (FR-10)
             dtypes = f", 타입: {ref.column_dtypes}" if ref.column_dtypes else ""
+            # excel-report-pivot-sources Design §3.9: 사람이 읽는 출처 + 잘림 표시
+            cut = " (원천 잘림)" if ref.truncated else ""
             lines.append(
-                f"{ref.catalog_idx}. (origin={ref.origin}) "
+                f"{ref.catalog_idx}. [{ref.origin}] "
                 f"시트 '{ref.sheet_name}' — 컬럼: {ref.columns}{dtypes}, "
-                f"행수: {ref.row_count}"
+                f"행수: {ref.row_count}{cut}"
             )
             lines.append(f"   샘플: {rows[:_SAMPLE_ROWS]}")
         return "\n".join(lines)
@@ -451,3 +460,10 @@ def _empty_columns(sheets) -> tuple[str, ...]:
             if all(_is_blank(v) for v in values):
                 found.append(f"{sheet.sheet_name}/{column}")
     return tuple(found)
+
+
+def _source_label(entry: dict, excel: dict, is_tool: bool) -> str:
+    """카탈로그 출처 — 도구 표는 도구 이름, 그 밖은 첨부 분석 워커."""
+    if is_tool:
+        return f"도구 {excel.get('filename') or 'tool'}"
+    return f"첨부 분석 {entry.get('origin', 'analysis')}"
