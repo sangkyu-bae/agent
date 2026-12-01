@@ -1,5 +1,5 @@
 ---
-title: 시장 분석 모듈(market_analysis) 개요 — 회차 순서·격리 경계·결정론 게이트·비용 상한
+title: 시장 분석 모듈(market_analysis) 개요 — 회차 순서·격리 경계·결정론 게이트·비용 상한·역할별 근거 판정
 status: draft
 source_type: conversation
 source_refs:
@@ -19,17 +19,26 @@ source_refs:
   - idt/src/application/market_analysis/evidence.py (render_evidence) · infrastructure/market_analysis/models.py (ma_evidence) — v2 실런 레시피
   - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.analysis.md (§2.7 E1~E3, §2.9 회차 270 vs 214) — v2
   - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.report.md (§4.1 이월, §6 교훈) — v2
+  - 커밋 02c074c (PR #178, 머지 c06dbd2 — 근거 판정은 매수·매도 판단에만) — v3
+  - idt/src/domain/market_analysis/value_objects.py (AgentRole.grounding_roles) — v3
+  - idt/src/application/market_analysis/ports.py (AgentRunner.run grounding 필수 키워드) · pipeline.py·judgement.py·positions.py·journal.py·macro_brief.py (호출 지점 5곳) — v3
+  - idt/src/infrastructure/market_analysis/adapters/agent_runner.py (direct_answer_grounding=grounding) — v3
+  - idt/docs/archive/2026-12/direct-answer-grounding-policy/direct-answer-grounding-policy.analysis.md (회차 271 기준선·272 실측) — v3
+  - idt/docs/archive/2026-12/direct-answer-grounding-policy/direct-answer-grounding-policy.report.md (§1.3, §1.5, §4.1, §6) — v3
 confidence: 0.8
-version: 2
+version: 3
 created: 2026-11-27
-updated: 2026-11-30
-verified_at: 722658a
-reviewer: 배상규 (v1 승인 — v2 재승인 대기)
+updated: 2026-12-01
+verified_at: c06dbd2
+reviewer: 배상규 (v1 승인 — v2·v3 재승인 대기)
 ---
 
 > v2 (2026-11-30, PR #167 reference-direct-answer): §1에 **역할 에이전트는 직답 경로로 실행**, §4에 두 번째 내부 전용 필드
 > `direct_answer`, §5에 회차 270 비용 실측, §8 **유료 prefetch 없이 인프로세스 실런하는 법** 추가.
 > 에이전트 갱신이므로 approved → draft 강등(재승인 필요). 다른 절은 재검증하지 않았다.
+>
+> v3 (2026-12-01, PR #178 direct-answer-grounding-policy): §1에 **근거 판정은 매수·매도 판단 역할만**, §4에 세 번째 내부 전용 필드
+> `direct_answer_grounding`, §5에 회차 272 비용 실측(−45%), §8에 실측 전 서버 코드 출처 확인 추가. 다른 절은 재검증하지 않았다.
 
 # 시장 분석 모듈(market_analysis) 개요
 
@@ -67,6 +76,13 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
   - 이유(실측 2026-11-30): supervisor 경로에서 역할 런의 90~100%가 워커 0회 FINISH였고 답은 범용 final_answer 폴백이 썼다.
     그날 오전엔 아무도 답을 쓰지 않아 요청문이 답으로 저장됐다(섹션 24%). "자료를 다 받은 작성자"에게 라우팅 그래프는 맞지 않았다.
   - 같은 에이전트를 채팅·빌더에서 부르면 기존 supervisor 그래프로 돌고 도구를 쓴다(플래그는 HTTP로 켤 수 없다).
+- (v3) **근거 판정(gpt-4o)은 매수·매도 판단 역할에만 켠다** — `AgentRole.grounding_roles()` = `{BUY_JUDGE, SELL_JUDGE}`(가상 계좌 주문으로
+  이어지는 판단만, 코드 기본값 — DB·화면 설정 없음). 나머지 역할(섹션 6·시나리오·요약·시장 브리프 등)은 판정 없이 생성 1회로 끝나고
+  step 요약에 `grounding=skipped reason=off`가 남는다([[grounding-rewrite-loop]] §9).
+  - 포트 `AgentRunner.run(..., grounding: bool)`은 **기본값 없는 필수 키워드**다. 호출 지점 5곳(pipeline·judgement·positions·journal·
+    macro_brief)이 역할 표로 값을 정하고, 새 호출 지점이 인자를 빠뜨리면 조용히 기본값으로 가지 않고 `TypeError`로 드러난다
+    (도입 시 Red 84건으로 누락이 전부 드러남 — 보고서 §1.5). 테스트 `FakeRunner`도 `grounding`을 필수로 받는다.
+  - 판단 역할이 판정을 받아도 지적이 ```json 판단 블록 안이면 펜스 보호로 출력이 바뀌지 않는다 — 회차 272 매수 3건이 전부 이 상태(§5).
 - (v2) `ROLE_TOOLS`의 섹션 6역할(기술·수급·재무·기업·뉴스·시장)은 **빈 튜플** — 넣었던 도구가 prefetch(`SECTION_EVIDENCE`)와
   같은 데이터를 다시 가져왔다. 매수·매도의 `get_quote`는 빌더 직접 시험용으로 남긴다. **이미 매핑된 에이전트는 bootstrap이
   멱등이라 도구를 그대로 갖는다**(직답에선 무영향, 빌더 시험 때만 보임).
@@ -108,6 +124,9 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
   **새 내부 전용 필드는 `_INTERNAL_ONLY_FIELDS`에 이름을 더하고 계약 테스트 1쌍을 복제한다.**
   - 한계(G10): 계약 테스트는 `direct_answer=` 키워드만 찾는다 — `model_copy(update=)`·`**kwargs` 우회는 못 잡는다
     (reference_context 계약과 같은 수준).
+- (v3) 세 번째 내부 전용 필드 **`direct_answer_grounding: bool = True`** 도 같은 방식이다(`_INTERNAL_ONLY_FIELDS`에 추가, HTTP DTO
+  `SkipJsonSchema`·본문 드롭). **기본 True**라 필드를 모르는 호출자는 기존 동작 그대로이고, 끄는 곳은 어댑터
+  (`direct_answer_grounding=grounding`) 1곳이다. UseCase는 직답이고 False일 때만 compile에 넘긴다(Check G1).
 
 ### 5. 비용·대상 상한 — 실측으로 고친 3건 (PR #139·#140)
 
@@ -124,6 +143,16 @@ KIS MCP 서버는 신호를 사실로만 돌려준다. 신호 종목을 분석�
   **회차 비용의 53%** 다. 섹션 6역할 토큰 합은 −20%(258k→206k), 매수 판단 중앙값은 +40%.
   비용·토큰 이상을 볼 때는 `ai_llm_call`을 purpose(`final_answer` / `hallucination_check`)로 나눠 본다.
   판정 정책(끄기·판단 역할만·효용 측정)은 다음 사이클 이월 — [[grounding-rewrite-loop]] §5.
+- (v3) 판정을 매수·매도 판단에만 남긴 뒤 회차 272(장중·3종목, 2026-12-01) vs 회차 271(#167 머지 master, 같은 3종목 규모):
+
+  | 항목 | 271 (전 역할 판정) | 272 (판단 역할만) |
+  |------|------|------|
+  | 판정(gpt-4o) | 28회·166k 토큰·$0.88 | 3회·26k 토큰·$0.13 |
+  | 생성 | Claude $0.75 + 브리프 $0.03 | Claude $0.75 + 브리프 $0.02 |
+  | 회차 LLM 비용 | $1.66 | **$0.904 (−45%)** |
+  | 섹션 토큰 중앙값 | 9.6k~12.6k | 5.4k~8.0k |
+
+  직답 이전 회차 214($1.12)보다도 −19%. 종목당 약 $0.30. 매도 판단은 272에 보유 종목이 없어 미실측.
 
 ### 6. 주기 실행은 모듈 자체 틱 루프 (플랫폼 워커 미사용, DD6)
 
@@ -153,6 +182,10 @@ prefetch(KIS·DART·Tavily·Perplexity 조회)를 다시 돌리지 않고 실 DB
 
 Do 안에서 이 실런을 돌려 근거 판정 재작성 루프의 토큰 +59%를 머지 전에 잡았다(보고서 §6.1).
 
+- (v3) 실서버 회차 실측을 요청하기 전에 **실행 중인 서버가 어느 코드인지** 확인한다 — 8000 포트 프로세스의 명령줄·작업 디렉토리가
+  worktree인지 메인 체크아웃인지. direct-answer-grounding-policy의 첫 실측 회차(271)는 브랜치가 아니라 master 서버에서 돌아
+  다시 돌려야 했다(보고서 §6.2). 결과적으로 271은 "변경 전 기준선"으로 썼다.
+
 ## 다음에 적용하는 법
 
 1. 회차가 안 돈다 → 순서대로 `MARKET_ANALYSIS_ENABLED`·`TICKER_ENABLED` → `ma_setting.enabled` →
@@ -169,7 +202,10 @@ Do 안에서 이 실런을 돌려 근거 판정 재작성 루프의 토큰 +59%�
 
 ## 남은 것 (보고서 §4.1 이월)
 
-(v2, reference-direct-answer 이월) 직답 근거 판정 정책(비용 +43%의 원인), 직답 그래프 token_limit 검사(G2),
+(v3, direct-answer-grounding-policy 이월) 매수 판단 판정 효용 활용 또는 제거(지적이 JSON 블록 안이라 출력 미반영, 회차당 $0.13),
+매도 판단 판정 실측(보유 종목 회차). 직답 근거 판정 정책은 v3에서 해결.
+
+(v2, reference-direct-answer 이월) ~~직답 근거 판정 정책(비용 +43%의 원인)~~(v3 해결), 직답 그래프 token_limit 검사(G2),
 스트림 NODE 이벤트에 direct_answer 누락(G3), 로컬 기존 섹션 에이전트 6개의 남은 도구.
 
 (v1)

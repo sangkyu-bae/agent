@@ -1,5 +1,5 @@
 ---
-title: 근거 판정 재작성 루프 — 주장 단위 판정·fail-open·판정 모델 벤치·펜스 보호·판정 purpose
+title: 근거 판정 재작성 루프 — 주장 단위 판정·fail-open·판정 모델 벤치·펜스 보호·판정 purpose·직답 판정 스위치
 status: draft
 source_type: conversation
 source_refs:
@@ -16,16 +16,26 @@ source_refs:
   - idt/src/application/agent_builder/direct_answer_node.py (DIRECT_ANSWER_GROUNDING_RETRIES=0) — v2
   - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.design.md (v0.2 변경 이력 — 재작성 14.5k→23.0k) — v2
   - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.analysis.md (G4·G5·G6, §2.9 회차 270 비용) — v2
+  - 커밋 1f0e8e6 (PR #178, 머지 c06dbd2 — 직답 실행 단위 판정 스위치·step 요약 기록·_run_grounded 추출) — v3
+  - idt/src/domain/hallucination/grounding_outcome.py (GroundingOutcome.render) — v3
+  - idt/src/application/agent_builder/workflow_compiler.py (_generate_direct_answer, _direct_grounding_skip, _run_grounded, _grounding_outcome) — v3
+  - idt/src/application/agent_builder/direct_answer_node.py (_step_summary — 판정 줄을 요약 맨 앞에) — v3
+  - idt/src/application/agent_builder/schemas.py (direct_answer_grounding, _INTERNAL_ONLY_FIELDS) — v3
+  - idt/docs/archive/2026-12/direct-answer-grounding-policy/direct-answer-grounding-policy.analysis.md (SC 표, 회차 271·272 실측, 판정 효용 관찰, G1·G2) — v3
+  - idt/docs/archive/2026-12/direct-answer-grounding-policy/direct-answer-grounding-policy.report.md (§1.3, §4.1 이월, §6 교훈) — v3
 confidence: 0.8
-version: 2
+version: 3
 created: 2026-10-06
-updated: 2026-11-30
-reviewer: 배상규 (v1 승인 — v2 재승인 대기)
-verified_at: 722658a
+updated: 2026-12-01
+reviewer: 배상규 (v1 승인 — v2·v3 재승인 대기)
+verified_at: c06dbd2
 ---
 
 > v2 (2026-11-30, PR #167): §6(직답 경로의 판정 1회), §7(코드 펜스 보호 — 채팅에도 적용되는 공용 규칙),
 > §8(판정 호출 purpose 분리) 추가, §5 비용에 실측 보강. 에이전트 갱신이므로 approved → draft 강등(재승인 필요).
+>
+> v3 (2026-12-01, PR #178 direct-answer-grounding-policy): §9(직답 실행 단위 판정 스위치·step 요약 기록·판정 효용 첫 실측) 추가,
+> §6을 `_run_grounded` 공용 추출에 맞게 정정, 미해결의 "직답 판정 정책"을 해결로 옮김. 다른 절은 재검증하지 않았다.
 
 # 근거 판정 재작성 루프
 
@@ -92,8 +102,9 @@ verified_at: 722658a
 
 - 실측(E1, 재무 섹션 1건): 생성→판정→재생성→판정 루프로 **14.5k → 23.0k 토큰(+59%)**. `max_retries=0`(판정 1회 후 근거 없는
   문장만 제거)으로 바꾸자 **11.1k**(생성 5.9k + 판정 5.2k).
-- 그래서 직답 노드는 `DIRECT_ANSWER_GROUNDING_RETRIES = 0`을 `_generate_final_answer(max_retries=)`로 넘긴다.
-  채팅 final_answer(1)·action 초안(2)은 기존 config 그대로다.
+- 그래서 직답 노드는 `DIRECT_ANSWER_GROUNDING_RETRIES = 0`으로 판정한다. (v3) 지금은 판정 루프 호출이 `_run_grounded(..., max_retries)`
+  하나로 추출돼 있고, 채팅 `_generate_final_answer`는 `answer_grounding_max_retries`(1)를, `_generate_direct_answer`는 0을 넘긴다
+  (#167이 `_generate_final_answer`에 넣었던 `max_retries` 키워드는 사라졌다 — 채팅 동작은 동일, analysis §2.3). action 초안(2)은 config 그대로다.
 - 판정 1회는 `run()` 루프에서 `attempt == max_retries`가 첫 회에 참이 되어 바로 `_strip`으로 간다 — 별도 경로가 아니다.
 
 ### 7. 문장 제거는 코드 펜스 안을 건드리지 않는다 — 공용 규칙 (v2)
@@ -118,6 +129,23 @@ verified_at: 722658a
   (`ai_llm_call.purpose`는 VARCHAR(50)이라 마이그레이션 없음). **2026-11-30 이전 행과 purpose별 비용을 비교할 때는 이 경계를 감안**한다.
 - 새 LLM 호출 구간의 purpose를 따로 남기고 싶으면 `purpose_scope`를 재사용한다(직접 `set_purpose` 후 복원 누락 금지).
 
+### 9. 직답은 실행 단위로 판정을 켜고 끄며, 결과를 step 요약 첫 줄에 남긴다 (v3)
+
+- 스위치: `RunAgentRequest.direct_answer_grounding: bool = True`(**내부 전용**, `_INTERNAL_ONLY_FIELDS`에 포함 — HTTP 본문에서 버리고
+  OpenAPI에서 숨김). 기본 True = 기존 동작. 직답(`direct_answer=True`)이고 이 값이 False일 때만 UseCase가 compile에 넘긴다.
+  끄는 호출자는 시장 분석 어댑터뿐이다(계약 테스트 `tests/contracts/test_direct_answer_callers`). 채팅·빌더 경로는 영향 없음.
+- 건너뜀 사유 우선순위(`_direct_grounding_skip`): `off`(호출자가 끔) → `disabled`(`grounding_check_enabled` off 또는 판정기 미주입 —
+  **앱 설정 off면 스위치와 무관하게 판정 없음**) → `no_sources`. no_sources 판단은 판정기 `_skip_reason`과 같게 **`sources.strip()`**
+  기준이다(Check G2 — `not sources`로 쓰면 공백뿐인 근거가 judge_failed로 잘못 기록됐다). 판정기 예외는 `judge_failed`(fail-open 유지).
+- 기록 형식(`GroundingOutcome.render`, DB 변경 없음): `ai_run_step.output_summary`의 **첫 줄**에
+  `grounding=judged high=n stripped=m` 또는 `grounding=skipped reason=off|disabled|no_sources|judge_failed`.
+  요약은 1024자에서 잘리므로 판정 줄을 **맨 앞**에 둔다(본문 뒤에 붙이면 잘려 사라진다). `stripped`는 문장 제거가 실제로 일어났을 때의
+  지적 수 — 로그 `removed_count`와 같은 값이다. 이전에는 문장 제거 횟수가 서버 로그에만 있었다.
+- **판정 효용 첫 실측**(회차 272, 매수 판단 3건): 3건 모두 `grounding=judged high=1 stripped=0`. 판정기가 근거 없는 주장을 1건씩 찾았지만
+  전부 ```` ```json ```` 판단 블록 안이라 §7 펜스 보호 때문에 아무것도 지워지지 않았다 — **판정이 출력을 한 글자도 바꾸지 않고 회차당
+  약 $0.13만 썼다**. 품질 게이트는 "지적 수(high)"와 "실제 반영 수(stripped)"를 함께 남겨야 이런 상태가 보인다.
+- 시장 분석에서 어느 역할이 판정을 켜는지는 [[market-analysis/overview]] §1·§5(`AgentRole.grounding_roles()` = 매수·매도 판단).
+
 ## 다음에 적용하는 법
 
 1. 새 LLM 판정기·검증기를 만들 때는 Design 단계에서 **양성 대조군 포함 미니 벤치**(정상 N + 날조 M)를
@@ -130,10 +158,17 @@ verified_at: 722658a
    `ai_llm_call` purpose=hallucination_check 건수)와 판정 모델 단가를 먼저 본다. "유지"가 실제로는 "새로 켬"일 수 있다
    ([[measure-before-keep]]).
 6. (v2) 구조화 출력(JSON 블록)을 내는 에이전트는 블록을 ```` ```json ```` 펜스로 감싸게 지시한다 — 펜스 밖에 두면 문장 제거 대상이다.
+7. (v3) 판정 효용을 볼 때는 `ai_run_step`에서 `node_name='direct_answer'` 행의 `output_summary` 첫 줄(`grounding=…`)을 집계한다. `high>0`인데 `stripped=0`이
+   반복되면 판정이 비용만 쓰는 상태다 — 지적 위치(펜스 안 JSON 등)를 먼저 확인한다.
+8. (v3) 새 품질 게이트(판정·검증·필터)를 붙일 때는 처음부터 "지적/검출 수"와 "실제 반영 수"를 둘 다 기록한다.
+9. (v3) 직답의 판정을 끄는 새 내부 호출자를 만들면 `direct_answer_grounding=False`를 넘기고 계약 테스트의 허용 호출자에 추가한다 — HTTP로 열지 않는다.
 
 ## 미해결 (이월)
 
-- (v2) 직답 경로 판정 정책 — 후보 ① 직답 판정 끄기(예상 회차 −34%) ② 매수·매도 판단 역할만 판정 ③ 판정 효용(문장 제거 횟수) 측정 후 결정.
-  문장 제거 횟수는 DB에 남지 않고 서버 로그 `grounding sentences stripped`에만 있다.
+- (v3 해결) 직답 경로 판정 정책 — ②(매수·매도 판단 역할만) + ③(효용 기록)으로 결정·구현(PR #178), §9.
+- (v3 이월) 매수 판단 판정 효용: 지적이 전부 JSON 블록 안이라 출력 미반영. 후보 ① 지적을 판단 기록(근거 품질 플래그)에 남겨 활용
+  ② 표본 누적 후 판정도 끔 ③ JSON 필드 단위 재작성. 매도 판단은 회차 272에 보유 종목이 없어 미실측.
+- (v3 관찰, Check G4) 판정 생략 경로의 생성 호출에는 `INTERNAL_LLM_TAG`가 없다 — 기존 disabled 경로와 같고 시장 분석 러너는 스트림 소비자가 없어 무영향.
+  직답을 스트리밍하는 호출자가 생기면 다시 볼 것.
 
 - SC-3 Partial: gpt-4o도 값 없는 채널 안내("영업점 방문")를 high로 잡아 초안이 보수적. 위키 대표번호 시나리오·판정기 장애 주입 L3는 크레딧 소진으로 미수행.
