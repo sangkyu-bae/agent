@@ -211,6 +211,18 @@ def test_sell_prompt_shares_the_same_perspective():
     assert prompt.index("[투자 관점]") < prompt.index("[판단]")
 
 
+# ── macro-brief-high-scope §10.1 — high 기준 ──────────────────────────────
+
+
+def test_market_brief_prompt_narrows_high_and_asks_for_a_verbatim_quote():
+    prompt = ROLE_PROMPTS[AgentRole.MARKET_BRIEF]
+    assert '"evidence"' in prompt
+    assert "(악재)만" in prompt and "themes 에 적는다" in prompt
+    assert "거시 사건은 medium 이하" in prompt
+    assert "고치지 않고 그대로 옮긴다" in prompt
+    assert "옮길 문장이 없으면 high 로 적지 않는다" in prompt
+
+
 def test_t21_sell_prompt_reads_disclosure_blocks():
     """ma-sell-disclosures §6 — 지침이 가리키는 블록 이름 = 참고 자료 블록 이름."""
     prompt = ROLE_PROMPTS[AgentRole.SELL_JUDGE]

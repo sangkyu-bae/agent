@@ -84,11 +84,19 @@ class FakeBriefs:
         self.saved: list[dict] = []
         self.fail = fail
 
-    async def save(self, brief, *, run_id, tokens, cost_usd, request_id):
+    async def save(
+        self, brief, *, run_id, tokens, cost_usd, request_id, research_text=None
+    ):
         if self.fail:
             raise RuntimeError("db down")
         self.saved.append(
-            {"brief": brief, "run_id": run_id, "tokens": tokens, "cost": cost_usd}
+            {
+                "brief": brief,
+                "run_id": run_id,
+                "tokens": tokens,
+                "cost": cost_usd,
+                "research_text": research_text,
+            }
         )
         return 41
 
@@ -304,3 +312,96 @@ async def test_research_runs_while_index_lookups_are_in_flight():
         i for i, e in enumerate(events) if e == "end:get_index_history"
     )
     assert events.index("start:research") < last_index_end
+
+
+# ── macro-brief-high-scope §3.1·§6 — 근거 인용 ────────────────────────────
+
+
+def _answer_with(evidence) -> str:
+    data = json.loads(ANSWER.removeprefix("```json\n").removesuffix("\n```"))
+    data["risk_events"][0]["evidence"] = evidence
+    return "```json\n" + json.dumps(data, ensure_ascii=False) + "\n```"
+
+
+async def test_quoted_high_event_stays_high_for_the_quoted_sector():
+    quote = "정부는 화학 업종 배출 규제를 내년부터 강화한다"
+    runner = FakeRunner(answers={"brief-agent": _answer_with(quote)})
+    service, tools, *_ = _service(runner=runner)
+    tools.payloads["research"] = {
+        "results": [{"title": "화학 규제 발표", "date": "2026-11-30", "snippet": quote}]
+    }
+    (event,) = (await _build(service)).brief.risk_events
+    assert (event.severity, event.downgrade) == ("high", None)
+    assert event.confirmed_sectors == ("화학",)
+
+
+async def test_unquoted_high_event_is_kept_as_medium():
+    service, *_ = _service()
+    (event,) = (await _build(service)).brief.risk_events
+    assert (event.severity, event.raw_severity) == ("medium", "high")
+    assert event.downgrade == "EVIDENCE_MISSING"
+
+
+async def test_long_or_non_text_evidence_is_clipped_not_rejected():
+    """Check M-6 과 같은 이유 — 인용 하나 때문에 이벤트·테마를 버리지 않는다."""
+    for evidence in ("가" * 900, 12345):
+        runner = FakeRunner(answers={"brief-agent": _answer_with(evidence)})
+        service, *_ = _service(runner=runner)
+        out = await _build(service)
+        assert [e.title for e in out.brief.risk_events] == ["화학 규제"]
+        assert len(out.brief.risk_events[0].evidence) <= 300
+
+
+# ── macro-brief-high-scope §3.4·§4.1 — 원문 저장 · 강등 집계 ──────────────
+
+
+async def test_research_text_is_saved_with_the_brief():
+    """Plan FR-07: 지난 브리프에 규칙을 다시 적용할 수 있게 검색 원문을 남긴다."""
+    service, _, _, briefs = _service()
+    await _build(service)
+    assert "화학 규제 발표" in briefs.saved[0]["research_text"]
+
+
+async def test_failed_research_saves_no_text():
+    tools = _tools()
+    tools.fail = {"research"}
+    service, _, _, briefs = _service(tools=tools)
+    await _build(service)
+    assert briefs.saved[0]["research_text"] is None
+
+
+def test_brief_view_counts_downgrades_and_carries_the_new_event_keys():
+    from src.application.market_analysis.macro_brief import brief_view
+    from src.domain.market_analysis.macro_brief import RiskEvent
+
+    def event(title, downgrade):
+        return RiskEvent(
+            title=title,
+            severity="medium" if downgrade else "high",
+            affected_sectors=("건설",),
+            source_date=DAY,
+            source=None,
+            raw_severity="high",
+            downgrade=downgrade,
+            evidence="인용",
+            confirmed_sectors=() if downgrade else ("건설",),
+        )
+
+    brief = MarketBrief(
+        id=1, round_id=2, trade_date=DAY, provisional=False, bars=20,
+        board_change={}, strengths=(),
+        risk_events=(
+            event("a", "TOO_MANY_SECTORS"),
+            event("b", "TOO_MANY_SECTORS"),
+            event("c", "EVIDENCE_NOT_FOUND"),
+            event("d", None),
+        ),
+        themes=(), summary=None, llm_status=EvidenceStatus.OK,
+        research_status=EvidenceStatus.OK, dropped={},
+    )  # fmt: skip
+    view = brief_view(brief, SETTING, compact=True)
+    assert view["downgraded"] == {"TOO_MANY_SECTORS": 2, "EVIDENCE_NOT_FOUND": 1}
+    first = view["risk_events"][0]
+    assert (first["raw_severity"], first["downgrade"]) == ("high", "TOO_MANY_SECTORS")
+    assert view["risk_events"][3]["confirmed_sectors"] == ["건설"]
+    assert "research_text" not in view

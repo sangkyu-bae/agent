@@ -199,6 +199,15 @@ describe('decisionMacroNote · formatPctPoint', () => {
     );
   });
 
+  // macro-brief-high-scope §5.2 — 기존 규칙 결과가 다를 때만 덧붙인다
+  it('이전 규칙 결과가 다르면 덧붙이고 같으면 생략한다', () => {
+    const base = { ...macro, value: 0, codes: [], score: 7, effective_score: 7 };
+    expect(decisionMacroNote({ macro: { ...base, legacy: { value: -1, codes: ['RISK_HIGH'] } } })).toBe(
+      '시장 브리프 보정 0 · 점수 7 → 7 (최소 7) · 적용 — 적용했다면 통과 · 실제 통과 (이전 규칙이면 -1)',
+    );
+    expect(decisionMacroNote({ macro: { ...base, legacy: { value: 0, codes: [] } } })).not.toMatch(/이전 규칙/);
+  });
+
   it('보정 기록이 있으면 판단 근거를 보여 준다', () => {
     expect(hasDecisionEvidence({ rationale: null, gate: { macro } })).toBe(true);
   });

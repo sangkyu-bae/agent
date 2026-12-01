@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from src.application.market_analysis.ports import StructuredExtractor
 from src.domain.market_analysis.account import BuyVerdict, SellVerdict
 from src.domain.market_analysis.judgement_facts import RejectionCode
+from src.domain.market_analysis.macro_risk import HighRiskPolicy
 
 _FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _PERIODS = ("단기", "중기", "장기")
@@ -218,6 +219,17 @@ class BriefEventModel(BaseModel):
     affected_sectors: list[str] = Field(default_factory=list)
     source_date: str | None = None
     source: str | None = None
+    evidence: str | None = None
+    """검색 원문 인용 (macro-brief-high-scope §3.1). 원문 대조는 도메인 필터가 한다."""
+
+    @field_validator("evidence", mode="before")
+    @classmethod
+    def _clip_evidence(cls, v: Any) -> str | None:
+        """길거나 문자열이 아니어도 거부하지 않는다.
+
+        거부하면 브리프 전체가 버려진다(Check M-6 과 같은 이유).
+        """
+        return None if v is None else str(v)[: HighRiskPolicy.EVIDENCE_MAX]
 
 
 class BriefThemeModel(BaseModel):

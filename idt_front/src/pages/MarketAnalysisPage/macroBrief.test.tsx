@@ -185,3 +185,60 @@ describe('설정 — 시장 브리프', () => {
     expect(body!.macro_bars).toBe(20);
   });
 });
+
+// ── macro-brief-high-scope §5.1 — high 강등 표시 ──────────────────────────
+describe('브리프 카드 — high 강등', () => {
+  const VERIFIED = {
+    ...COMPACT,
+    risk_events: [
+      {
+        title: '기준금리 인상',
+        severity: 'medium',
+        affected_sectors: ['금융', '보험', '부동산', '건설', '유통'],
+        source_date: '2026-11-26',
+        source: '한국은행',
+        raw_severity: 'high',
+        downgrade: 'TOO_MANY_SECTORS',
+        evidence: '한국은행은 기준금리를 3.25%로 인상했다',
+        confirmed_sectors: [],
+      },
+      {
+        title: '건설 규제',
+        severity: 'high',
+        affected_sectors: ['건설', '부동산'],
+        source_date: '2026-11-26',
+        source: null,
+        raw_severity: 'high',
+        downgrade: null,
+        evidence: '건설사 PF 규제 강화',
+        confirmed_sectors: ['건설'],
+      },
+    ],
+    downgraded: { TOO_MANY_SECTORS: 1 },
+  };
+
+  const renderCard = async (brief: unknown) => {
+    server.use(
+      http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_DASHBOARD}`, () =>
+        HttpResponse.json({ ...MA_DASHBOARD, brief }),
+      ),
+      ...marketAnalysisHandlers(MA_ACCESS_MANAGER),
+    );
+    renderPage();
+    return within(await screen.findByRole('region', { name: '시장 브리프' }, { timeout: 3000 }));
+  };
+
+  it('강등 이벤트는 최종 심각도 배지와 원래 심각도·사유를 보인다', async () => {
+    const c = await renderCard(VERIFIED);
+    expect(c.getByText('높음→중간 · 업종 범위가 넓음')).toBeInTheDocument();
+    expect(c.getByText('감점 업종: 건설')).toBeInTheDocument();
+    expect(c.getByText('high 강등 1건')).toBeInTheDocument();
+  });
+
+  it('옛 브리프(검증 필드 없음)는 추가 줄이 없다', async () => {
+    const c = await renderCard(COMPACT);
+    expect(c.queryByText(/→중간/)).toBeNull();
+    expect(c.queryByText(/감점 업종/)).toBeNull();
+    expect(c.queryByText(/강등 \d+건/)).toBeNull();
+  });
+});

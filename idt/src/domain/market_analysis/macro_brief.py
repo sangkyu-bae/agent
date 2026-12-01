@@ -19,13 +19,14 @@ from enum import StrEnum
 from typing import Any
 
 from src.domain.market_analysis.judgement_facts import EvidenceStatus
+from src.domain.market_analysis.macro_risk import AGGREGATE_SECTORS, HighRiskPolicy
 from src.domain.market_analysis.sector import KIS_SECTOR_NAMES, SectorInfo
 
 _TWO = Decimal("0.01")
 _HUNDRED = Decimal("100")
 SEVERITIES = frozenset({"high", "medium", "low"})
-AGGREGATE_SECTORS = frozenset({"제조"})
-"""하위 업종을 묶은 집계 지수 — 순위·중앙값에서 뺀다 (design §12 O2)."""
+# AGGREGATE_SECTORS 는 macro_risk 로 옮겼다(high 업종 수에도 쓴다).
+# 이 모듈 경로로도 계속 import 된다.
 
 
 class BriefMode(StrEnum):
@@ -98,17 +99,46 @@ class SectorStrength:
 class RiskEvent:
     title: str
     severity: str
+    """최종 심각도 — high 검증에서 강등되면 medium (macro-brief-high-scope §3.2)."""
     affected_sectors: tuple[str, ...]
     source_date: date
     source: str | None
+    raw_severity: str | None = None
+    """LLM 이 낸 심각도. None 이면 severity 와 같다(검증 이전 행)."""
+    downgrade: str | None = None
+    """macro_risk.DowngradeCode — 강등 사유."""
+    evidence: str | None = None
+    """검색 원문 인용 (300자 이내)."""
+    confirmed_sectors: tuple[str, ...] | None = None
+    """high 감점 대상 업종. None 이면 affected_sectors(검증 이전 행)."""
+
+    @property
+    def penalized_sectors(self) -> tuple[str, ...]:
+        """새 규칙의 감점 대상 — 최종 high 이고 인용에서 확인된 업종."""
+        if self.severity != "high":
+            return ()
+        if self.confirmed_sectors is None:
+            return self.affected_sectors
+        return self.confirmed_sectors
+
+    @property
+    def legacy_penalized_sectors(self) -> tuple[str, ...]:
+        """기존 규칙의 감점 대상 — LLM 원래 심각도가 high 면 피해 업종 전체."""
+        high = (self.raw_severity or self.severity) == "high"
+        return self.affected_sectors if high else ()
 
     def to_dict(self) -> dict[str, Any]:
+        confirmed = self.confirmed_sectors
         return {
             "title": self.title,
             "severity": self.severity,
             "affected_sectors": list(self.affected_sectors),
             "source_date": self.source_date.isoformat(),
             "source": self.source,
+            "raw_severity": self.raw_severity,
+            "downgrade": self.downgrade,
+            "evidence": self.evidence,
+            "confirmed_sectors": None if confirmed is None else list(confirmed),
         }
 
 
@@ -351,11 +381,31 @@ def _event(
         return None
     return RiskEvent(
         title=title,
-        severity=severity,
         affected_sectors=sectors,
         source_date=day,
         source=_optional_text(raw.get("source"), BriefFilterPolicy.TITLE_MAX),
+        **_verified(severity, sectors, raw.get("evidence"), research_text),
     )
+
+
+def _verified(
+    severity: str, sectors: tuple[str, ...], raw_evidence: Any, research_text: str
+) -> dict[str, Any]:
+    """macro-brief-high-scope §3.1 — high 는 원문으로 확인될 때만 유지한다."""
+    evidence = _optional_text(raw_evidence, HighRiskPolicy.EVIDENCE_MAX)
+    verdict = HighRiskPolicy.verify(
+        severity=severity,
+        sectors=sectors,
+        evidence=evidence,
+        research_text=research_text,
+    )
+    return {
+        "severity": verdict.severity,
+        "raw_severity": severity,
+        "downgrade": None if verdict.downgrade is None else str(verdict.downgrade),
+        "evidence": evidence,
+        "confirmed_sectors": verdict.confirmed_sectors,
+    }
 
 
 def _theme(
@@ -388,9 +438,12 @@ def _strength_codes(
     return ()
 
 
-def _risk_codes(sector: SectorInfo, brief: MarketBrief) -> tuple[AdjustmentCode, ...]:
+def _risk_codes(
+    sector: SectorInfo, brief: MarketBrief, *, legacy: bool
+) -> tuple[AdjustmentCode, ...]:
+    """macro-brief-high-scope §3.3 — 새 규칙은 확인된 업종, legacy 는 LLM 원래 판정."""
     hit = any(
-        e.severity == "high" and sector.name in e.affected_sectors
+        sector.name in (e.legacy_penalized_sectors if legacy else e.penalized_sectors)
         for e in brief.risk_events
     )
     return (AdjustmentCode.RISK_HIGH,) if hit else ()
@@ -408,17 +461,18 @@ class MacroAdjustmentPolicy:
         top_n: int,
         bottom_n: int,
         trend_gate_hit: bool | None,
+        legacy: bool = False,
     ) -> MacroAdjustment:
         """design §3.2 표 — minus 가 하나라도 있으면 −1.
 
-        plus 는 추세 게이트가 막는다.
+        plus 는 추세 게이트가 막는다. legacy 면 high 검증 이전 규칙으로 계산한다.
         """
         if brief is None:
             return MacroAdjustment(0, (AdjustmentCode.NO_BRIEF,), None)
         if sector is None or sector.name is None:
             return MacroAdjustment(0, (AdjustmentCode.SECTOR_UNKNOWN,), brief.id)
         codes = _strength_codes(sector, brief, top_n, bottom_n) + _risk_codes(
-            sector, brief
+            sector, brief, legacy=legacy
         )
         if _MINUS.intersection(codes):
             return MacroAdjustment(-1, codes, brief.id)
@@ -428,6 +482,25 @@ class MacroAdjustmentPolicy:
             blocked = (*codes, AdjustmentCode.PLUS_BLOCKED_TREND_GATE)
             return MacroAdjustment(0, blocked, brief.id)
         return MacroAdjustment(1, codes, brief.id)
+
+    @staticmethod
+    def legacy(
+        sector: SectorInfo | None,
+        brief: MarketBrief | None,
+        *,
+        top_n: int,
+        bottom_n: int,
+        trend_gate_hit: bool | None,
+    ) -> MacroAdjustment:
+        """high 검증 이전 규칙 결과 — gate.macro.legacy 기록용 (Plan FR-08)."""
+        return MacroAdjustmentPolicy.decide(
+            sector,
+            brief,
+            top_n=top_n,
+            bottom_n=bottom_n,
+            trend_gate_hit=trend_gate_hit,
+            legacy=True,
+        )
 
 
 def parse_decimal(value: Any) -> Decimal | None:
