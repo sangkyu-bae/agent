@@ -19,6 +19,7 @@ from src.domain.document_extractor.policies import (
 )
 from src.domain.document_extractor.schemas import DocumentTemplate, TemplateSlot
 from src.domain.document_extractor.tool_config import DocumentExtractorToolConfig
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.infrastructure.langsmith.langsmith import (
@@ -195,7 +196,8 @@ class DocumentComposer:
         tags = [DOCUMENT_EXTRACTOR_PROJECT_NAME, "compose"]
         config: dict = {
             "run_name": f"compose:{template.name}",
-            "tags": tags,
+            # agent-stream-noise-fix §4.1 T-2: 합성 JSON은 채팅 스트림에서 뺀다.
+            "tags": [*tags, INTERNAL_LLM_TAG],
             "metadata": {
                 "request_id": request_id,
                 "template_id": template.id,

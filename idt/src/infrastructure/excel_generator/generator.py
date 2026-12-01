@@ -27,6 +27,7 @@ from src.domain.excel_generator.schemas import (
     RawSourceRef,
     SheetPlanItem,
 )
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.tabular_source.table_extract_policy import TOOL_TABLE_SOURCE_TYPE
@@ -296,7 +297,13 @@ class ExcelGenerator:
 
     @staticmethod
     async def _invoke(llm, messages, run_name: str, request_id: str) -> str:
-        config = {"run_name": run_name, "metadata": {"request_id": request_id}}
+        # agent-stream-noise-fix §4.1 T-1: 계획 JSON은 사람용 문장이 아니다 —
+        # 태그가 없으면 실행 중 채팅 스트림에 pivot·derive 명세가 그대로 흐른다.
+        config = {
+            "run_name": run_name,
+            "tags": [INTERNAL_LLM_TAG],
+            "metadata": {"request_id": request_id},
+        }
         try:
             response = await llm.ainvoke(messages, config=config)
         except Exception as e:  # noqa: BLE001 — LLM 계층 예외 전부 안내 노옵 대상 (§6.1)

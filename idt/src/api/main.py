@@ -518,6 +518,7 @@ from src.infrastructure.vector.qdrant_vectorstore import QdrantVectorStore
 from src.infrastructure.compressor.providers.openai_provider import OpenAIProvider
 from src.infrastructure.compressor.llm_document_compressor import LLMDocumentCompressor
 from src.domain.compressor.value_objects.compressor_config import CompressorConfig
+from src.domain.tabular_source.table_summary_policy import TableSummaryPolicy
 from src.infrastructure.retriever.parent_child_retriever import ParentChildRetriever
 from src.infrastructure.chunking.chunking_factory import ChunkingStrategyFactory
 from src.domain.compressor.value_objects.llm_config import LLMConfig
@@ -3460,6 +3461,11 @@ def create_agent_builder_factories():
         chart_max_count=settings.chart_max_count,
         pipeline_llm_model=_build_search_pipeline_llm_model(),
         search_compress_threshold=settings.search_compress_threshold,
+        # agent-stream-noise-fix §4.6: 큰 표는 워커 LLM에 요약만 (원천은 원문)
+        table_summary_policy=TableSummaryPolicy(
+            min_rows=settings.tool_table_summary_min_rows,
+            sample_rows=settings.tool_table_summary_sample_rows,
+        ),
         # deep-search-pipeline FR-13: 기본 legacy — 배포 시 동작 무변화.
         search_pipeline_mode=settings.search_pipeline_mode,
         document_template_repository=_dt_runtime_template_repo,

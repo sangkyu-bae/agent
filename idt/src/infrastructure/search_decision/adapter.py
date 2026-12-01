@@ -8,6 +8,7 @@ LLM `with_structured_output(WebSearchDecision)`으로 구조화 판단을 받는
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 
+from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.interfaces import UtilityLLMProviderPort
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.search_decision.interfaces import SearchDecisionInterface
@@ -72,8 +73,10 @@ class LLMSearchDecisionAdapter(SearchDecisionInterface):
     ) -> WebSearchDecision:
         try:
             chain = await self._resolve_chain()
+            # agent-stream-noise-fix §4.1 T-4: 구조화 판정 JSON은 채팅 스트림에서 뺀다.
             return await chain.ainvoke(
-                {"question": question, "analysis_text": analysis_text}
+                {"question": question, "analysis_text": analysis_text},
+                config={"tags": [INTERNAL_LLM_TAG]},
             )
         except Exception as e:
             self._logger.error(

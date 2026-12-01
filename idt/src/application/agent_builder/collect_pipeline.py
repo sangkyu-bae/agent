@@ -36,6 +36,10 @@ from src.domain.agent_builder.rag_tool_config import clamp_llm_name
 from src.domain.agent_builder.policies import CollectPipelinePolicy
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.mcp.tool_argument_policy import ToolArgumentPolicy
+from src.domain.tabular_source.table_summary_policy import (
+    TableSummaryPolicy,
+    summarize_large_tables,
+)
 
 # wiki-guided-routing D4: state.last_worker_error 요약 상한 (ToolErrorPolicy와 동일).
 _WORKER_ERROR_MAX_CHARS = 200
@@ -294,6 +298,7 @@ class _BodyOutcome:
 async def _resolve_body(
     plan: _ArgumentPlan, tool, llm, policy: CollectPipelinePolicy,
     question: str, logger: LoggerInterface, context_block: str = "",
+    table_policy: TableSummaryPolicy | None = None,
 ) -> _BodyOutcome:
     """인자 상태에 따라 4갈래 중 하나로 본문을 만든다.
 
@@ -320,11 +325,38 @@ async def _resolve_body(
     if not ok:
         return _BodyOutcome(text, True, False, failed=True)
 
+    summary = _table_summary(text, table_policy, logger)
+    if summary is not None:
+        # agent-stream-noise-fix §4.5: 큰 표는 LLM 압축(표가 깨지고 비용 발생)
+        # 대신 결정적 요약. 원천은 아래 raw(원문)에서 뽑는다.
+        return _BodyOutcome(summary, True, False, raw=text)
     raw = text
     text, chars, compressed = await _maybe_compress(
         llm, policy, question, text, logger, user_context=context_block,
     )
     return _BodyOutcome(text, True, compressed, llm_chars=chars, raw=raw)
+
+
+def _table_summary(
+    text: str, table_policy: TableSummaryPolicy | None, logger: LoggerInterface,
+) -> str | None:
+    """큰 표가 있으면 요약본, 아니면 None(기존 압축 경로). 실패도 None (§6 E-1)."""
+    if table_policy is None:
+        return None
+    try:
+        result = summarize_large_tables(text, table_policy)
+    except Exception as e:  # noqa: BLE001 — 보조 단계, 그래프 비중단
+        logger.warning("collect_node table summary failed", exception=e)
+        return None
+    if not result.summarized:
+        return None
+    # Analysis G-4 (Design §10): 미들웨어와 같은 관측 필드 — 금액 값은 쓰지 않는다.
+    logger.info(
+        "collect_node tables summarized", tables=result.tables,
+        rows_total=result.rows_total,
+        chars_before=len(text), chars_after=len(result.text),
+    )
+    return result.text
 
 
 def _with_table_sources(
@@ -389,6 +421,7 @@ def create_collect_node(
     user_context_block: str = "",
     datetime_block: str = "",
     worker_context_block: str = "",
+    table_policy: TableSummaryPolicy | None = None,
 ):
     """단일샷 collect 노드 생성 — 도구를 정확히 1회 호출한다 (FR-05).
 
@@ -408,13 +441,13 @@ def create_collect_node(
             user_context=context_block,
         )
         outcome = await _resolve_body(
-            plan, tool, pipeline_llm, policy, question, logger, context_block,
+            plan, tool, pipeline_llm, policy, question, logger,
+            context_block, table_policy,
         )
 
         logger.info(
             "collect_node executing",
-            worker_id=worker_id,
-            grounded=plan.ok,
+            worker_id=worker_id, grounded=plan.ok,
             blocked=outcome.blocked_value is not None,
             invoked=outcome.invoked,
             compressed=outcome.compressed,

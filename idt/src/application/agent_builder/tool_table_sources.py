@@ -10,7 +10,7 @@ react 워커 래퍼(ToolMessage)와 collect 노드(도구 원문)가 호출한�
 import re
 from typing import Any
 
-from src.application.agent_builder.message_content import message_text
+from src.application.agent_builder.tool_result_raw import raw_tool_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.tabular_source.table_extract_policy import (
     TOOL_TABLE_SOURCE_TYPE,
@@ -100,7 +100,9 @@ def _from_messages(messages: list, origin: str, logger: LoggerInterface) -> list
     for msg in messages or []:
         if getattr(msg, "type", None) != "tool":
             continue
-        text = message_text(msg)
+        # agent-stream-noise-fix §4.4 (SC-3): 워커 LLM이 본 요약본이 아니라
+        # 도구가 돌려준 원문 전체 — 엑셀 숫자는 여기서 나온다.
+        text = raw_tool_text(msg)
         tables, bad = extract_tables_with_rejects(text)
         rejected += bad
         capped = capped or len(tables) > remaining
