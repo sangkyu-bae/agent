@@ -299,3 +299,229 @@ class TestPercentText:
     def test_coerce_percent_unchanged(self):  # D9
         assert coerce_cell("12.5%", "percent") == pytest.approx(0.125)
         assert coerce_cell(0.3, "percent") == 0.3
+
+
+# ── excel-report-pivot-sources Design §3.1~§3.5, §8.2 U2·U4~U6 ───────────────
+from src.domain.excel_generator.spec_policies import (  # noqa: E402
+    MAX_PIVOT_COLUMNS,
+    PIVOT_WILDCARD,
+    pivot_label,
+    sort_pivot_labels,
+)
+
+LONG = ["부서", "기간", "계정", "금액"]
+
+
+class TestValidateDerive:
+    def test_valid_derive_adds_column(self):
+        ops = [{"op": "derive", "as": "합", "expr": ["금액", "*", 2]}]
+        violations, result = validate_ops(ops, LONG)
+        assert violations == []
+        assert result == LONG + ["합"]
+
+    def test_derived_column_referable_later(self):
+        ops = [
+            {"op": "derive", "as": "합", "expr": ["금액", "+", 1]},
+            {"op": "sort", "by": [{"col": "합", "desc": True}]},
+        ]
+        assert validate_ops(ops, LONG)[0] == []
+
+    def test_as_missing_or_blank(self):
+        for op in ({"op": "derive", "expr": ["금액"]},
+                   {"op": "derive", "as": "  ", "expr": ["금액"]}):
+            violations, _ = validate_ops([op], LONG)
+            assert any("derive.as" in v for v in violations)
+
+    def test_as_duplicate_is_violation(self):
+        violations, _ = validate_ops(
+            [{"op": "derive", "as": "금액", "expr": ["금액", "*", 2]}], LONG
+        )
+        assert any("중복" in v for v in violations)
+
+    def test_expr_errors_propagate(self):
+        violations, _ = validate_ops(
+            [{"op": "derive", "as": "x", "expr": ["없는컬럼", "+", "+"]}], LONG
+        )
+        assert violations
+
+
+class TestValidatePivot:  # U4
+    def _pivot(self, **kw):
+        op = {"op": "pivot", "index": ["부서", "기간"], "columns": "계정", "values": "금액"}
+        op.update(kw)
+        return op
+
+    def test_valid_pivot_result_has_wildcard(self):
+        violations, result = validate_ops([self._pivot()], LONG)
+        assert violations == []
+        assert result == ["부서", "기간", PIVOT_WILDCARD]
+
+    @pytest.mark.parametrize(
+        "kw, needle",
+        [
+            ({"index": []}, "pivot.index"),
+            ({"index": ["없음"]}, "없음"),
+            ({"columns": ["계정"]}, "pivot.columns"),
+            ({"columns": "부서"}, "index"),
+            ({"values": "부서"}, "pivot.values"),
+            ({"values": "계정"}, "pivot.values"),
+            ({"fn": "median"}, "median"),
+            ({"order": "random"}, "order"),
+        ],
+    )
+    def test_invalid_pivot(self, kw, needle):
+        violations, _ = validate_ops([self._pivot(**kw)], LONG)
+        assert any(needle in v for v in violations), violations
+
+    def test_count_fn_and_source_order_allowed(self):
+        violations, _ = validate_ops([self._pivot(fn="count", order="source")], LONG)
+        assert violations == []
+
+
+class TestWildcardTracking:  # U5 — Design §3.5
+    def test_ops_after_pivot_skip_missing_check(self):
+        ops = [
+            {"op": "pivot", "index": ["부서", "기간"], "columns": "계정", "values": "금액"},
+            {"op": "derive", "as": "인건비", "expr": ["급여", "+", "퇴직급여"]},
+            {"op": "pivot", "index": ["부서"], "columns": "기간", "values": "인건비"},
+            {"op": "sort", "by": [{"col": "2026-01", "desc": True}]},
+        ]
+        violations, result = validate_ops(ops, LONG)
+        assert violations == []
+        assert result == ["부서", PIVOT_WILDCARD]
+
+    def test_format_errors_still_checked_after_pivot(self):
+        ops = [
+            {"op": "pivot", "index": ["부서"], "columns": "계정", "values": "금액"},
+            {"op": "top", "n": 0},
+        ]
+        violations, _ = validate_ops(ops, LONG)
+        assert any("top.n" in v for v in violations)
+
+    def test_select_resumes_normal_tracking(self):
+        ops = [
+            {"op": "pivot", "index": ["부서"], "columns": "계정", "values": "금액"},
+            {"op": "select", "columns": ["부서", "급여"]},
+            {"op": "sort", "by": [{"col": "경비"}]},
+        ]
+        violations, result = validate_ops(ops, LONG)
+        assert any("경비" in v for v in violations)
+
+    def test_column_types_skip_missing_with_wildcard(self):
+        assert validate_column_types({"2026-01": "currency"}, ["부서", PIVOT_WILDCARD]) == []
+
+
+class TestPivotLabels:  # U6 — 자연 정렬 (사용자 결정 Q4)
+    def test_korean_months_natural(self):
+        labels = ["10월", "2월", "1월", "12월", "11월", "3월"]
+        assert sort_pivot_labels(labels, "natural") == ["1월", "2월", "3월", "10월", "11월", "12월"]
+
+    def test_year_month_strings(self):
+        labels = ["2026-10", "2026-02", "2026-01"]
+        assert sort_pivot_labels(labels, "natural") == ["2026-01", "2026-02", "2026-10"]
+
+    def test_dates_chronological(self):
+        labels = [datetime.date(2026, 3, 1), datetime.date(2025, 12, 1), datetime.date(2026, 1, 1)]
+        assert sort_pivot_labels(labels, "natural") == [
+            datetime.date(2025, 12, 1), datetime.date(2026, 1, 1), datetime.date(2026, 3, 1)
+        ]
+
+    def test_quarters(self):
+        assert sort_pivot_labels(["Q3", "Q1", "Q4", "Q2"], "natural") == ["Q1", "Q2", "Q3", "Q4"]
+
+    def test_numbers(self):
+        assert sort_pivot_labels([10, 2, 1], "natural") == [1, 2, 10]
+
+    def test_mixed_text_numbers_and_none_last(self):
+        result = sort_pivot_labels([None, "b", "a2", "a10"], "natural")
+        assert result == ["a2", "a10", "b", None]
+
+    def test_source_order_keeps_input(self):
+        labels = ["10월", "1월", "2월"]
+        assert sort_pivot_labels(labels, "source") == labels
+
+    def test_pivot_label_formats(self):
+        assert pivot_label(None) == "(빈값)"
+        assert pivot_label(datetime.datetime(2026, 1, 1)) == "2026-01-01"
+        assert pivot_label(datetime.datetime(2026, 1, 1, 9, 30)) == "2026-01-01T09:30:00"
+        assert pivot_label(datetime.date(2026, 1, 1)) == "2026-01-01"
+        assert pivot_label(3.0) == "3"
+        assert pivot_label(3.5) == "3.5"
+        assert pivot_label("1월") == "1월"
+
+    def test_max_pivot_columns_constant(self):
+        assert MAX_PIVOT_COLUMNS == 100
+
+
+# ── excel-report-pivot-sources Design §3.3·§3.4, §8.2 U9 — totals ─────────────
+from src.domain.excel_generator.spec_policies import (  # noqa: E402
+    DEFAULT_TOTAL_LABEL,
+    resolve_column_type,
+    resolve_total_columns,
+    total_label,
+    validate_totals,
+)
+
+
+class TestValidateTotals:
+    def test_valid_shapes(self):
+        assert validate_totals({"row": {}}) == []
+        assert validate_totals({"column": {"label": "연간합계"}}) == []
+        assert validate_totals({"row": {"label": "합계"}, "column": {}}) == []
+
+    @pytest.mark.parametrize(
+        "totals, needle",
+        [
+            ([], "객체"),
+            ({}, "row 또는 column"),
+            ({"rows": {}}, "rows"),
+            ({"row": "합계"}, "row"),
+            ({"row": {"label": ""}}, "label"),
+            ({"row": {"label": "x" * 31}}, "30"),
+            ({"column": {"label": 3}}, "label"),
+        ],
+    )
+    def test_invalid(self, totals, needle):
+        errors = validate_totals(totals)
+        assert any(needle in e for e in errors), errors
+
+    def test_labels(self):
+        assert total_label({"row": {}}, "row") == DEFAULT_TOTAL_LABEL
+        assert total_label({"column": {"label": " 연간합계 "}}, "column") == "연간합계"
+
+
+class TestColumnTypesWildcard:  # Design §3.3
+    def test_wildcard_key_accepted(self):
+        assert validate_column_types({"부서": "text", "*": "currency"}, ["부서", "1월"]) == []
+
+    def test_wildcard_type_still_checked(self):
+        errors = validate_column_types({"*": "money"}, ["부서"])
+        assert any("money" in e for e in errors)
+
+    def test_resolve_explicit_then_wildcard(self):
+        types = {"부서": "text", "*": "currency"}
+        assert resolve_column_type("부서", types) == "text"
+        assert resolve_column_type("1월", types) == "currency"
+        assert resolve_column_type("1월", {"부서": "text"}) is None
+        assert resolve_column_type("1월", None) is None
+
+
+class TestResolveTotalColumns:  # U9
+    COLS = ["부서", "1월", "2월", "비율", "메모"]
+    ROWS = [["A", 1, 2.5, 0.1, "x"], ["B", None, 3, 0.2, 5]]
+
+    def test_by_column_types_percent_excluded(self):
+        types = {"부서": "text", "비율": "percent", "메모": "text", "*": "currency"}
+        assert resolve_total_columns(self.COLS, self.ROWS, types) == [1, 2]
+
+    def test_untyped_numeric_inference(self):
+        # 메모는 문자열 섞임 → 제외, 비율은 무타입 숫자 → 포함
+        assert resolve_total_columns(self.COLS, self.ROWS, None) == [1, 2, 3]
+
+    def test_bool_and_all_blank_not_numeric(self):
+        cols = ["a", "b", "c"]
+        rows = [[True, None, "1,000"], [False, None, "2,000"]]
+        assert resolve_total_columns(cols, rows, None) == []
+
+    def test_typed_text_overrides_numeric_values(self):
+        assert resolve_total_columns(["코드", "값"], [[1, 2]], {"코드": "text"}) == [1]

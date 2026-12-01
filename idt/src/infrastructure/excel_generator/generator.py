@@ -44,8 +44,8 @@ _PLAN_GUIDELINES = (
     '{"source": "raw:<번호>", "sheet_name": "..."} 로 참조만 하라. '
     "카탈로그 데이터를 직접 옮겨 적지 마라.\n"
     # Design §11.3: 원천 가공은 LLM 재작성이 아니라 ops 명세로 (Plan FR-10)
-    "3. 원천 데이터의 일부만·정렬·상위 N·집계가 필요하면 "
-    'raw 시트에 "ops" 배열을 붙여라. '
+    "3. 원천 데이터의 일부만·정렬·상위 N·집계·계산·피벗이 필요하면 "
+    'raw 시트에 "ops" 배열을 붙여라. 숫자를 직접 계산하거나 옮겨 적지 마라. '
     "ops는 적힌 순서대로 실행되고 여러 filter는 AND다.\n"
     '   - {"op": "select", "columns": [...]}\n'
     '   - {"op": "filter", "col": "...", '
@@ -54,16 +54,38 @@ _PLAN_GUIDELINES = (
     '   - {"op": "top", "n": 10}\n'
     '   - {"op": "groupby", "by": [...], '
     '"agg": [{"col": "...", "fn": "sum | mean | count | min | max", "as": "..."}]}\n'
+    # excel-report-pivot-sources Design §3.1·§3.2 (FR-07) — 업무 용어 없이 일반 규칙만
+    '   - {"op": "derive", "as": "<새 컬럼>", "expr": ["<컬럼A>", "+", "<컬럼B>"]} '
+    "— 컬럼 사이 사칙연산으로 새 컬럼을 만든다. expr는 컬럼명·숫자·"
+    '"+" "-" "*" "/" "(" ")" 토큰 배열이다(문자열 식 금지). '
+    '부호 반전은 [0, "-", "<컬럼>"]. 덧셈·뺄셈은 빈칸을 0으로 본다.\n'
+    '   - {"op": "pivot", "index": ["<행 기준 컬럼>", ...], '
+    '"columns": "<열로 펼칠 컬럼>", "values": "<값 컬럼>", '
+    '"fn": "sum | mean | count | min | max"} '
+    "— 펼칠 컬럼의 값마다 열을 하나씩 만든다(최대 100열, 날짜·숫자 순서로 정렬). "
+    "펼친 열 이름은 원천 값 그대로다.\n"
+    "   긴 표(<구분>·<기간>·<항목>·<금액> 컬럼)로 기간이 가로인 보고서를 만들 때는 "
+    "pivot(index=[<구분>, <기간>], columns=<항목>, values=<금액>) → "
+    "derive(항목끼리 계산) → "
+    "pivot(index=[<구분>], columns=<기간>, values=<보고할 항목>) "
+    "순서로 쓰고, 보고할 항목마다 시트를 하나씩 만든다.\n"
     "4. 검색 결과·대화 등 비정형 재료에서 표를 만들 때만 "
     '{"source": "llm", "sheet_name": "...", "columns": [...], "rows": [[...]]} 를 사용하라.\n'
     '5. 컬럼 표시 형식이 필요하면 "column_types": '
     '{"컬럼명": "text | integer | number | currency | percent | date"} 를 붙여라. '
     "percent는 값이 0~1 비율이거나 '8.9%'처럼 %가 붙은 값일 때 쓴다. "
     "컬럼명은 ops 실행 후 결과 컬럼 기준이다. "
+    '"*" 키는 이름을 적지 않은 나머지 모든 컬럼(pivot으로 생긴 열 포함)에 적용된다. '
     # claude-agent-e2e-fixes Design §4.3: 퍼센트 컬럼 조건은 % 를 붙여야 비율로 비교된다
     "퍼센트 컬럼의 filter 값은 '5%'처럼 %를 붙여라.\n"
-    '6. 정리할 데이터가 전혀 없으면 {"filename": "", "sheets": []} 를 출력하라.\n'
-    "7. JSON 외 다른 텍스트를 출력하지 마라."
+    # excel-report-pivot-sources Design §3.4
+    '6. 합계가 필요하면 시트에 "totals": '
+    '{"row": {"label": "합계"}, "column": {"label": "합계"}} 를 붙여라. '
+    "row는 맨 아래 합계 행, column은 맨 오른쪽 합계 열이고 둘 중 하나만 써도 된다. "
+    "숫자 컬럼(integer·number·currency)만 엑셀 SUM 수식으로 합산된다. "
+    "합계 행·열을 rows나 ops로 직접 만들지 마라.\n"
+    '7. 정리할 데이터가 전혀 없으면 {"filename": "", "sheets": []} 를 출력하라.\n'
+    "8. JSON 외 다른 텍스트를 출력하지 마라."
 )
 
 
@@ -100,7 +122,7 @@ class ExcelGenerator:
         catalog, sheet_store = self._build_catalog(
             analysis_source, attachments, owner_user_id, request_id
         )
-        filename, items, retried = await self._plan_sheets(
+        filename, items, retried, computed = await self._plan_sheets(
             llm, catalog, sheet_store, evidence_block, conversation_block,
             request_id, worker_context_block,
         )
@@ -108,7 +130,7 @@ class ExcelGenerator:
             raise NoExcelDataError("엑셀로 정리할 데이터가 없습니다")
 
         sheets, truncated, used_raw = self._materialize(
-            items, sheet_store, request_id
+            items, sheet_store, request_id, computed
         )
         stored = self._export_and_save(
             filename, sheets, owner_user_id, request_id
@@ -135,6 +157,9 @@ class ExcelGenerator:
             truncated=result.truncated,
             retried=retried,  # Design §6.4
             ops_sheet_count=sum(1 for item in items if item.ops),
+            # excel-report-pivot-sources Design §6.2
+            pivot_sheet_count=sum(1 for item in items if _has_pivot(item)),
+            totals_sheet_count=sum(1 for item in items if item.totals),
             empty_columns=list(result.empty_columns),
         )
 
@@ -204,17 +229,24 @@ class ExcelGenerator:
     async def _plan_sheets(
         self, llm, catalog, sheet_store, evidence_block, conversation_block,
         request_id, worker_context_block: str = "",
-    ) -> tuple[str, list[SheetPlanItem], bool]:
-        """(파일명, 시트 계획, 재시도 여부). 실패 시 1회 재요청 (Design §6.1)."""
+    ) -> tuple[str, list[SheetPlanItem], bool, dict[int, tuple]]:
+        """(파일명, 시트 계획, 재시도 여부, dry-run 결과).
+
+        실패 시 1회 재요청 (Design §6.1).
+
+        dry-run 결과는 {시트 위치: (컬럼, 행, 절단)} — 실행 단계가 재사용한다.
+        """
         messages = self._build_messages(
             catalog, sheet_store, evidence_block, conversation_block,
             worker_context_block,
         )
         catalog_columns = [ref.columns for ref in catalog]
         content = await self._invoke(llm, messages, "excel_generator_plan", request_id)
-        filename, items, violations = self._check_plan(content, catalog_columns)
+        filename, items, violations, computed = self._check_plan(
+            content, catalog_columns, sheet_store, request_id
+        )
         if not violations:
-            return filename, items, False
+            return filename, items, False, computed
 
         # Plan SC-5: 위반 사유를 붙여 1회만 재요청 — LLM 호출 상한 2회
         self._logger.warning(
@@ -224,12 +256,14 @@ class ExcelGenerator:
         content = await self._invoke(
             llm, retry_messages, "excel_generator_plan_retry", request_id
         )
-        filename, items, violations = self._check_plan(content, catalog_columns)
+        filename, items, violations, computed = self._check_plan(
+            content, catalog_columns, sheet_store, request_id
+        )
         if violations:
             raise ExcelGenerateError(
                 "시트 계획이 유효하지 않습니다: " + "; ".join(violations)
             )
-        return filename, items, True
+        return filename, items, True, computed
 
     def _build_messages(
         self, catalog, sheet_store, evidence_block, conversation_block,
@@ -265,17 +299,50 @@ class ExcelGenerator:
         return coerce_message_text(getattr(response, "content", str(response)))
 
     def _check_plan(
-        self, content: str, catalog_columns: list[list[str]],
-    ) -> tuple[str, list[SheetPlanItem], list[str]]:
-        """파싱 + 검증. 빈 계획은 위반이 아니라 '데이터 없음' (재시도 대상 아님)."""
+        self,
+        content: str,
+        catalog_columns: list[list[str]],
+        sheet_store,
+        request_id: str,
+    ) -> tuple[str, list[SheetPlanItem], list[str], dict[int, tuple]]:
+        """파싱 + 정적 검증 + dry-run. 빈 계획은 위반이 아니라 '데이터 없음'."""
         try:
             filename, items = self._parse_plan(content)
         except ExcelGenerateError:
-            return "", [], ["JSON 파싱 실패 — 설명 없이 JSON 하나만 출력해야 합니다"]
+            violation = "JSON 파싱 실패 — 설명 없이 JSON 하나만 출력해야 합니다"
+            return "", [], [violation], {}
         if not items:
-            return filename, [], []
+            return filename, [], [], {}
         violations = validate_plan(items, len(catalog_columns), catalog_columns)
-        return filename, items, violations
+        if violations:
+            return filename, items, violations, {}
+        violations, computed = self._dry_run(items, sheet_store, request_id)
+        return filename, items, violations, computed
+
+    def _dry_run(
+        self, items: list[SheetPlanItem], sheet_store, request_id: str,
+    ) -> tuple[list[str], dict[int, tuple]]:
+        """Design §1.2·§3.5: pivot 뒤 열 이름은 데이터에 달려 정적으로 알 수 없다.
+
+        ops가 있는 raw 시트를 실제 원천에 실행해 실행 오류를 재시도 사유로 쓰고,
+        성공한 결과는 실행 단계가 재사용한다(같은 연산을 두 번 돌리지 않음).
+        """
+        violations: list[str] = []
+        computed: dict[int, tuple] = {}
+        for pos, item in enumerate(items):
+            idx = parse_raw_index(item.source)
+            if idx is None or not item.ops:
+                continue
+            columns, rows = sheet_store[idx]
+            try:
+                computed[pos] = apply_ops(columns, rows, item.ops)
+            except Exception as e:  # noqa: BLE001 — 실행 오류는 재시도 사유 (§6.1 #3)
+                self._logger.error(
+                    "ExcelGenerator ops failed", request_id=request_id,
+                    sheet_name=item.sheet_name, phase="dry_run", exception=e,
+                )
+                violations.append(f"시트 '{item.sheet_name}': 연산 실패 — {e}")
+        return violations, computed
 
     @staticmethod
     def _retry_messages(content: str, violations: list[str]) -> list[dict]:
@@ -339,6 +406,7 @@ class ExcelGenerator:
                 rows=s.get("rows"),
                 ops=s.get("ops"),
                 column_types=s.get("column_types"),
+                totals=s.get("totals"),
             )
             for i, s in enumerate(data.get("sheets") or [])
             if isinstance(s, dict)
@@ -347,14 +415,21 @@ class ExcelGenerator:
 
     # ── 계획 실행 (raw 무손실 / raw+ops 코드 연산 / llm 상한 절단) ────────────
     def _materialize(
-        self, items, sheet_store, request_id: str,
+        self,
+        items,
+        sheet_store,
+        request_id: str,
+        computed: dict[int, tuple] | None = None,
     ) -> tuple[list[ExcelSheetData], bool, bool]:
         sheets: list[ExcelSheetData] = []
         truncated = False
         used_raw = False
         used_names: set[str] = set()
-        for item in items:
-            columns, rows, cut = self._sheet_rows(item, sheet_store, request_id)
+        for pos, item in enumerate(items):
+            precomputed = (computed or {}).get(pos)
+            columns, rows, cut = precomputed or self._sheet_rows(
+                item, sheet_store, request_id
+            )
             truncated = truncated or cut
             used_raw = used_raw or parse_raw_index(item.source) is not None
             name = ExcelGenerator._unique_sheet_name(
@@ -362,7 +437,7 @@ class ExcelGenerator:
             )
             sheets.append(ExcelSheetData(
                 sheet_name=name, columns=columns, rows=rows,
-                column_types=item.column_types,
+                column_types=item.column_types, totals=item.totals,
             ))
         return sheets, truncated, used_raw
 
@@ -451,3 +526,9 @@ def _empty_columns(sheets) -> tuple[str, ...]:
             if all(_is_blank(v) for v in values):
                 found.append(f"{sheet.sheet_name}/{column}")
     return tuple(found)
+
+
+def _has_pivot(item: SheetPlanItem) -> bool:
+    return any(
+        isinstance(op, dict) and op.get("op") == "pivot" for op in item.ops or []
+    )

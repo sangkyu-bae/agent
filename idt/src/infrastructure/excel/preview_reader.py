@@ -3,12 +3,17 @@
 read_only + data_only 스트리밍 — 상위 max_rows행에서 중단해 대용량 파일에서도
 빠르다 (Plan RISK: 대용량 파싱). total_rows/total_cols는 ws.max_row/max_column
 메타 사용, 메타가 None인 비정형 파일만 읽은 행 수를 하한값으로 쓴다 (Design §3.4).
+
+excel-report-pivot-sources Design §3.4·FR-06: 캐시값 없는 수식 셀(openpyxl 산출)은
+값 모드·수식 모드 워크북을 나란히 읽어 창 안 셀로 계산하고, 계산 불가면 수식 원문을
+보여 준다. 엑셀이 저장한 캐시값은 그대로 쓴다.
 """
 from openpyxl import load_workbook
 
 from src.domain.excel_preview.exceptions import PreviewParseFailedError
 from src.domain.excel_preview.policies import serialize_cell
 from src.domain.excel_preview.value_objects import ExcelSheetData
+from src.infrastructure.excel.formula_cache_filler import FormulaGrid, merge_cell
 
 
 class ExcelPreviewReader:
@@ -19,16 +24,19 @@ class ExcelPreviewReader:
     ) -> list[ExcelSheetData]:
         try:
             wb = load_workbook(file_path, read_only=True, data_only=True)
+            wb_formula = load_workbook(file_path, read_only=True, data_only=False)
         except Exception as e:
             raise PreviewParseFailedError(f"워크북을 열 수 없습니다: {e}") from e
         try:
             return [
-                _read_sheet(ws, max_rows, max_cols) for ws in wb.worksheets
+                _read_sheet(ws, ws_f, max_rows, max_cols)
+                for ws, ws_f in zip(wb.worksheets, wb_formula.worksheets)
             ]
         except Exception as e:
             raise PreviewParseFailedError(f"시트를 읽을 수 없습니다: {e}") from e
         finally:
             wb.close()
+            wb_formula.close()
 
 
 class _SheetScan:
@@ -37,31 +45,61 @@ class _SheetScan:
     __slots__ = ("header", "rows", "seen_rows", "max_raw_width", "hit_limit")
 
     def __init__(self) -> None:
-        self.header: list[str] | None = None
-        self.rows: list[list[str]] = []
+        self.header: list | None = None  # 직렬화 전 원값 (수식 계산 후 직렬화)
+        self.rows: list[list] = []
         self.seen_rows = 0      # 실제로 만난 행 수 (헤더 포함)
         self.max_raw_width = 0  # 실제로 만난 최대 열 수 (메타 없음 폴백용)
         self.hit_limit = False
 
 
-def _stream_rows(ws, max_col_arg: int | None, max_rows: int, max_cols: int) -> _SheetScan:
-    """상한까지 행을 스트리밍 직렬화한다. 상한 도달 시 즉시 중단 (Plan RISK)."""
+def _stream_rows(
+    ws, ws_f, max_col_arg: int | None, max_rows: int, max_cols: int,
+) -> _SheetScan:
+    """상한까지 행을 스트리밍한다. 상한 도달 시 즉시 중단 (Plan RISK).
+
+    값 모드(ws)와 수식 모드(ws_f)를 같은 순서로 읽어 셀마다 캐시값 또는
+    PendingFormula를 남긴다 — 계산·직렬화는 창을 다 읽은 뒤(_resolve_cells).
+    """
     scan = _SheetScan()
-    for raw in ws.iter_rows(max_col=max_col_arg, values_only=True):
+    pairs = zip(
+        ws.iter_rows(max_col=max_col_arg, values_only=True),
+        ws_f.iter_rows(max_col=max_col_arg, values_only=True),
+    )
+    for raw, raw_f in pairs:
         scan.max_raw_width = max(scan.max_raw_width, len(raw))
-        raw = raw[:max_cols]
+        cells = [
+            merge_cell(v, raw_f[i] if i < len(raw_f) else None)
+            for i, v in enumerate(raw[:max_cols])
+        ]
         scan.seen_rows += 1
         if scan.header is None:
-            scan.header = [serialize_cell(c) for c in raw]
+            scan.header = cells
             continue
         if len(scan.rows) >= max_rows:
             scan.hit_limit = True
             break
-        scan.rows.append([serialize_cell(c) for c in raw])
+        scan.rows.append(cells)
     return scan
 
 
-def _read_sheet(ws, max_rows: int, max_cols: int) -> ExcelSheetData:
+def _resolve_cells(header: list, rows: list[list]) -> tuple[list[str], list[list[str]]]:
+    """창 안 셀로 수식을 계산하고 직렬화한다 (창 밖 참조는 계산 불가 → 원문)."""
+    grid_rows = [header] + rows
+    width = max(len(r) for r in grid_rows)
+    cells = {
+        (c + 1, r + 1): value
+        for r, row in enumerate(grid_rows)
+        for c, value in enumerate(row)
+    }
+    grid = FormulaGrid(cells, max_row=len(grid_rows), max_col=width)
+    serialized = [
+        [serialize_cell(grid.display(c + 1, r + 1)) for c in range(len(row))]
+        for r, row in enumerate(grid_rows)
+    ]
+    return serialized[0], serialized[1:]
+
+
+def _read_sheet(ws, ws_f, max_rows: int, max_cols: int) -> ExcelSheetData:
     # 메타는 iter 전에 캡처 — dimensions 없는 파일(write_only 산출 등)은
     # 읽는 만큼 max_row가 갱신되는 lazy 값이라 iter 후엔 신뢰 불가 (Design §3.4)
     meta_rows = ws.max_row
@@ -70,7 +108,7 @@ def _read_sheet(ws, max_rows: int, max_cols: int) -> ExcelSheetData:
     # → 실제 폭(메타)과 상한의 min으로 요청하고, 메타 None이면 수동 슬라이스
     max_col_arg = min(max_cols, meta_cols) if meta_cols else None
 
-    scan = _stream_rows(ws, max_col_arg, max_rows, max_cols)
+    scan = _stream_rows(ws, ws_f, max_col_arg, max_rows, max_cols)
     header = scan.header
     rows = scan.rows
     seen_rows, max_raw_width, hit_limit = (
@@ -83,7 +121,7 @@ def _read_sheet(ws, max_rows: int, max_cols: int) -> ExcelSheetData:
             total_rows=0, total_cols=0, truncated=False,
         )
 
-    header, rows = _pad_to_grid(header, rows)
+    header, rows = _pad_to_grid(*_resolve_cells(header, rows))
     total_rows = _resolve_total_rows(meta_rows, seen_rows, hit_limit)
     total_cols = meta_cols if meta_cols is not None else max_raw_width
     truncated = (
