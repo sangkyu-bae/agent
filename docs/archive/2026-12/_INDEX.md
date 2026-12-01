@@ -8,6 +8,7 @@
 | ma-entry-gate-diagnostics | completed | 100% (Check 96.8% → Act-1 Important 2·Minor 7, SC 6/7·SC-7 실측 대기, PR #182) | 2026-12-01 | [ma-entry-gate-diagnostics/](ma-entry-gate-diagnostics/) |
 | excel-report-pivot-sources | completed | 96.6% (Check, Minor 9 중 G-1·G-7 수정, SC 8/8, 3경로 실 LLM E2E 통과, PR #183·#185·#186 + agent_mcp #8) | 2026-12-01 | [excel-report-pivot-sources/](excel-report-pivot-sources/) |
 | ma-industry-f2 | completed | 100% (Check 97.6% → Act-1 Important 1·Minor 7, SC 6/7·SC-7 실측 대기, PR #188) | 2026-12-01 | [ma-industry-f2/](ma-industry-f2/) |
+| agent-stream-noise-fix | completed | 99% (Check 94% → Act-1 Minor 5건, SC 7/7, E2E 3경로·화면 확인, PR #190) | 2026-12-01 | [agent-stream-noise-fix/](agent-stream-noise-fix/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -45,3 +46,5 @@
 | ma-industry-f2 | live 전환 판단 — shadow 불일치 표본으로 결정. live 면 [판단 사실] F2 줄 + `fundamental_check.F2` 덮어쓰기로 점수 분포가 바뀜 | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-industry-f2 | 금융 연결 지주(다우기술, KSIC 631) — 재무상태표에 유동/비유동 구분이 있어 금융으로 못 잡음(1006.86% fail). 지주회사 별도(OFS) 재무 판정 | 후속 후보 | prism §4 다음 후보 검토 시 |
 | ma-industry-f2 | 수주산업(삼성중공업 265%)·적자 바이오 업종 기준 — Plan 범위 밖 | 후속 후보 | 요청 시 |
+| agent-stream-noise-fix | 배포: idt만 변경, 마이그레이션 없음. 설정 `tool_table_summary_min_rows`(50)·`tool_table_summary_sample_rows`(5) 기본값으로 켜짐 | 배포 의존 | 다음 배포 |
+| agent-stream-noise-fix | G-2 엑셀 분석 `_invoke_llm` 무태그를 AST로만 확인, G-6 domain 요약 정책이 추출 정책의 비공개 함수 3개 공유, G-7 변환 테스트가 OpenAI·Anthropic 비공개 함수 사용(라이브러리 업그레이드 시 확인) | 경미 | 해당 파일 작업 시 |

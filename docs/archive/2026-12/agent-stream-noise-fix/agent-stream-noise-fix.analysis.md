@@ -33,7 +33,7 @@
 | SC-3 | 원천 추출이 보관 원문(358행)을 씀 | ✅ | `test_large_table_summary.py` T-10, E2E DB 경로 엑셀 일치 |
 | SC-4 | E2E 3경로 숫자 불일치 0, 경로 간 동일 | ✅ | `attach=True, wiki=True, db=True / 경로 간 동일: True` |
 | SC-5 | DB·위키 입력 토큰 감소 | ✅ | DB 74.3k→28.7k(-61%), 위키 52.3k→29.7k(-43%) |
-| SC-6 | 화면 시연 DB 경로에서 계획 JSON·358행 반복 없음 | ⏳ | PR #190 머지 → 메인 pull → 백엔드 재기동 후 확인 |
+| SC-6 | 화면 시연 DB 경로에서 계획 JSON·358행 반복 없음 | ✅ | 머지 후 라이브 화면(2026-12-01 07:44 UTC, 시연 에이전트 e851340d…): MutationObserver 감시에서 `"sheets"`·`"pivot"`·`"derive"` 0회, 스트리밍 중 채팅 텍스트 최대 1,416자. 원장 워커 출력 11,043→695 토큰, 실행 전체 95.3k/16.2k → 34.5k/5.3k |
 | SC-7 | idt 전체 회귀 신규 실패 0 | ✅ | 15,233 통과 / 60 실패 = master 기존 54 + worktree에 untracked 샘플 PDF가 없어 실패하는 blueprint 6 |
 
 ### Decision Record Verification
@@ -120,6 +120,8 @@
 이월(유지 결정): G-2(AST 방식), G-6(같은 패키지 비공개 함수 공유), G-7(변환 테스트의 라이브러리 비공개 함수).
 
 재계산: Functional 95 → 98 (G-1·4·5 해소), Runtime 88(SC-6 대기) → **Overall 95%** (0.15×100 + 0.25×98 + 0.25×98 + 0.35×88 = 94.8).
+
+SC-6 화면 확인 후(PR #190 머지 `1035f0f`): Runtime 100 → **Overall 99%** (0.15×100 + 0.25×98 + 0.25×98 + 0.35×100 = 99.0). SC 7/7 충족.
 
 ## 3. Code Quality
 
