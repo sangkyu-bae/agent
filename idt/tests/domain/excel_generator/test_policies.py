@@ -133,3 +133,42 @@ class TestValidatePlanSpecs:
         )]
         violations = validate_plan(items, 1, catalog_columns=self.CATALOG)
         assert len(violations) == 1 and "raw" in violations[0]
+
+
+# ── excel-report-pivot-sources Design §3.5 — pivot 뒤 column_types ────────────
+def test_plan_column_types_after_pivot_pass_static_check():
+    from src.domain.excel_generator.policies import validate_plan
+    from src.domain.excel_generator.schemas import SheetPlanItem
+
+    item = SheetPlanItem(
+        source="raw:0", sheet_name="월별",
+        ops=[{"op": "pivot", "index": ["부서"], "columns": "기간", "values": "금액"}],
+        column_types={"부서": "text", "2026-01": "currency"},
+    )
+    assert validate_plan([item], 1, [["부서", "기간", "금액"]]) == []
+
+
+def test_plan_pivot_static_error_reported_with_sheet():
+    from src.domain.excel_generator.policies import validate_plan
+    from src.domain.excel_generator.schemas import SheetPlanItem
+
+    item = SheetPlanItem(
+        source="raw:0", sheet_name="월별",
+        ops=[{"op": "pivot", "index": ["부서"], "columns": "부서", "values": "금액"}],
+    )
+    violations = validate_plan([item], 1, [["부서", "기간", "금액"]])
+    assert violations and violations[0].startswith("시트 '월별'")
+
+
+def test_plan_totals_validated_for_raw_and_llm():
+    from src.domain.excel_generator.policies import validate_plan
+    from src.domain.excel_generator.schemas import SheetPlanItem
+
+    good_llm = SheetPlanItem(
+        source="llm", sheet_name="표", columns=["a", "b"], rows=[["x", 1]],
+        totals={"row": {"label": "합계"}},
+    )
+    bad_raw = SheetPlanItem(source="raw:0", sheet_name="원본", totals={"rows": {}})
+    assert validate_plan([good_llm], 1, [["a"]]) == []
+    violations = validate_plan([bad_raw], 1, [["a"]])
+    assert violations and violations[0].startswith("시트 '원본'")

@@ -153,3 +153,59 @@ class TestPandasExcelParserParseSheet:
         assert result.row_count == 3
         assert result.column_count == 3
         assert result.columns == ["order_id", "user_id", "amount"]
+
+
+# ── excel-report-pivot-sources Design 사용자 결정 Q3, §8.2 C6 — 재첨부 수식 셀 ──
+def _report_file(tmp_path) -> Path:
+    from unittest.mock import MagicMock
+
+    from src.domain.excel_export.schemas import ExcelExportRequest, ExcelSheetData
+    from src.infrastructure.excel_export.styled_excel_exporter import StyledExcelExporter
+
+    sheet = ExcelSheetData(
+        sheet_name="인건비",
+        columns=["부서", "1월", "2월"],
+        rows=[["A", 100, 200], ["B", 1000, 5]],
+        column_types={"부서": "text", "*": "currency"},
+        totals={"row": {"label": "합계"}, "column": {"label": "누계"}},
+    )
+    result = StyledExcelExporter(MagicMock()).export(ExcelExportRequest(
+        filename="r.xlsx", sheets=[sheet], request_id="r", user_id="u",
+    ))
+    path = tmp_path / "report.xlsx"
+    path.write_bytes(result.excel_bytes)
+    return path
+
+
+class TestFormulaCells:
+    def test_parse_fills_generated_totals(self, tmp_path):
+        data = PandasExcelParser().parse(str(_report_file(tmp_path)), "u")
+        sheet = data.sheets["인건비"]
+        assert sheet.columns == ["부서", "1월", "2월", "누계"]
+        assert [row["누계"] for row in sheet.data] == [300, 1005, 1305]
+        assert sheet.data[2] == {"부서": "합계", "1월": 1100, "2월": 205, "누계": 1305}
+
+    def test_parse_bytes_fills_totals(self, tmp_path):
+        raw = _report_file(tmp_path).read_bytes()
+        data = PandasExcelParser().parse_bytes(raw, "r.xlsx", "u")
+        assert data.sheets["인건비"].data[2]["누계"] == 1305
+
+    def test_parse_sheet_fills_totals(self, tmp_path):
+        path = str(_report_file(tmp_path))
+        sheet = PandasExcelParser().parse_sheet(path, "인건비", "u")
+        assert sheet.data[0]["누계"] == 300
+
+    def test_plain_file_unchanged(self, single_sheet_excel: Path):
+        before = PandasExcelParser().parse(str(single_sheet_excel), "u")
+        assert before.sheets["Sheet1"].row_count > 0  # 수식 없는 파일은 그대로 동작
+
+    def test_filler_failure_keeps_parse_result(self, tmp_path, monkeypatch):
+        from src.infrastructure.excel import formula_cache_filler
+
+        def _boom(*a, **k):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(formula_cache_filler, "_formula_rows", _boom)
+        data = PandasExcelParser().parse(str(_report_file(tmp_path)), "u")
+        import math
+        assert math.isnan(data.sheets["인건비"].data[0]["누계"])

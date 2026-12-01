@@ -136,3 +136,85 @@ class TestPreviewCompatibility:
         assert sheets[0].columns == ["고객명", "잔액", "비율", "기준일", "메모"]
         assert sheets[0].rows[0][1] == "1234"
         assert sheets[0].rows[0][3].startswith("2026-11-19")
+
+
+# ── excel-report-pivot-sources Design §3.3·§3.4, §8.2 C3·C4 — totals ─────────
+def _report_sheet(totals=None, column_types=None) -> ExcelSheetData:
+    return ExcelSheetData(
+        sheet_name="인건비",
+        columns=["부서", "2026-01", "2026-02", "2026-03"],
+        rows=[["A팀", 100, 200, None], ["B팀", "1,000", 20, 30], ["C팀", 5, 5, 5]],
+        column_types=column_types if column_types is not None
+        else {"부서": "text", "*": "currency"},
+        totals=totals,
+    )
+
+
+class TestTotals:
+    def test_row_and_column_formulas(self):  # C3
+        exporter = StyledExcelExporter(MagicMock())
+        sheet = _report_sheet({"row": {"label": "합계"}, "column": {"label": "분기합계"}})
+        _, wb = _workbook(exporter, _request(sheet))
+        ws = wb["인건비"]
+        assert ws["E1"].value == "분기합계"
+        assert [ws[f"E{r}"].value for r in (2, 3, 4)] == [
+            "=SUM(B2:D2)", "=SUM(B3:D3)", "=SUM(B4:D4)",
+        ]
+        assert [c.value for c in ws[5]] == [
+            "합계", "=SUM(B2:B4)", "=SUM(C2:C4)", "=SUM(D2:D4)", "=SUM(E2:E4)",
+        ]
+        assert ws["B3"].value == 1000  # currency 변환은 그대로
+
+    def test_totals_format_and_filter_range(self):
+        exporter = StyledExcelExporter(MagicMock())
+        _, wb = _workbook(exporter, _request(_report_sheet({"row": {}, "column": {}})))
+        ws = wb["인건비"]
+        assert ws["A5"].value == "합계"
+        assert ws["B5"].font.bold and ws["E5"].font.bold and ws["E1"].font.bold
+        assert ws["B5"].number_format == "#,##0"
+        assert ws["E2"].number_format == "#,##0"
+        assert ws.auto_filter.ref == "A1:D4"  # 합계 행·열 제외
+
+    def test_noncontiguous_numeric_columns(self):
+        exporter = StyledExcelExporter(MagicMock())
+        sheet = ExcelSheetData(
+            sheet_name="s", columns=["a", "이름", "b"], rows=[[1, "x", 2], [3, "y", 4]],
+            totals={"column": {}},
+        )
+        _, wb = _workbook(exporter, _request(sheet))
+        assert wb["s"]["D2"].value == "=SUM(A2,C2)"
+
+    def test_row_only_without_label_column(self):
+        exporter = StyledExcelExporter(MagicMock())
+        sheet = ExcelSheetData(
+            sheet_name="s", columns=["a", "b"], rows=[[1, 2]], totals={"row": {}},
+        )
+        _, wb = _workbook(exporter, _request(sheet))
+        assert [c.value for c in wb["s"][3]] == ["=SUM(A2:A2)", "=SUM(B2:B2)"]
+
+    def test_no_numeric_columns_skips_with_warning(self):
+        logger = MagicMock()
+        sheet = ExcelSheetData(
+            sheet_name="s", columns=["a"], rows=[["x"]], totals={"row": {}},
+        )
+        _, wb = _workbook(StyledExcelExporter(logger), _request(sheet))
+        assert wb["s"].max_row == 2
+        assert logger.warning.call_args.args[0] == "StyledExcelExporter totals skipped"
+
+    def test_no_rows_skips(self):
+        sheet = ExcelSheetData(sheet_name="s", columns=["a"], rows=[], totals={"row": {}})
+        _, wb = _workbook(StyledExcelExporter(MagicMock()), _request(sheet))
+        assert wb["s"].max_row == 1
+
+    def test_without_totals_unchanged(self):  # C4
+        exporter = StyledExcelExporter(MagicMock())
+        _, with_none = _workbook(exporter, _request(_report_sheet(None)))
+        assert with_none["인건비"].max_row == 4
+        assert with_none["인건비"].max_column == 4
+
+    def test_wildcard_column_types_formats_unlisted_columns(self):
+        exporter = StyledExcelExporter(MagicMock())
+        _, wb = _workbook(exporter, _request(_report_sheet(None)))
+        ws = wb["인건비"]
+        assert ws["C2"].number_format == "#,##0"
+        assert ws["A2"].number_format == "General"
