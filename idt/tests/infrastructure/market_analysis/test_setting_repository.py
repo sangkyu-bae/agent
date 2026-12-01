@@ -203,3 +203,21 @@ async def test_rows_written_before_v108_get_macro_defaults(factory):
         3,
     )
     assert got.macro_basis == "median"
+
+
+async def test_industry_f2_mode_round_trip_and_default(factory):
+    """ma-industry-f2 §3.5 — V110 컬럼 저장·조회, 비어 있으면 shadow."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    assert MarketAnalysisSetting.defaults().industry_f2_mode == "shadow"
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(), industry_f2_mode="live"
+    )
+    await SessionSettingWriter(factory, MagicMock()).save(
+        setting, updated_by="7", request_id="r"
+    )
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.industry_f2_mode == "live"

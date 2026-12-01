@@ -84,6 +84,8 @@ class MarketAnalysisSetting:
     macro_bottom_n: int = 3
     # design §12 O1 — 순위·보정 기준 market|median (둘 다 강도표에 남는다)
     macro_basis: str = "median"
+    # ma-industry-f2 §3.5 (V110) — 재무 건전성(F2) 서버 판정 off|shadow|live
+    industry_f2_mode: str = "shadow"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:

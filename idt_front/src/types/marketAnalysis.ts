@@ -209,6 +209,8 @@ export interface MarketDecision {
     trend_gate?: boolean | null;
     // macro-sector-brief §3.5 — 시장 브리프 보정 (모드 off 면 없다)
     macro?: MacroGateRecord;
+    // ma-industry-f2 §3.4 — 재무 건전성(F2) 서버 판정 (모드 off 면 없다)
+    fundamental_server?: FundamentalServerRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
     disclosures?: DisclosureGateRecord;
     // ma-entry-gate-diagnostics §3.2 — 매수 가격 조건 진단 (이전 판단에는 없다)
@@ -410,6 +412,8 @@ export interface MarketAnalysisSettings {
   macro_top_n: number;
   macro_bottom_n: number;
   macro_basis: string;
+  // ma-industry-f2 §3.5 — 재무 건전성(F2) 서버 판정 off|shadow|live
+  industry_f2_mode: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -754,6 +758,20 @@ export const EVIDENCE_STATUS_KEY_LABELS: Record<string, string> = {
 };
 
 // ── macro-sector-brief §3.5 · §4.2 · §5 ───────────────────────────────────
+
+/** ma-industry-f2 §3.4 — health 가 없으면 mode·f2(null)·reason 만 온다 */
+export interface FundamentalServerRecord {
+  mode: string;
+  f2: 'pass' | 'fail' | 'no_data' | null;
+  reason: string;
+  financial?: boolean;
+  basis?: string;
+  debt_ratio?: string | null;
+  threshold?: string;
+  period?: string | null;
+  llm_f2?: string | null;
+  mismatch?: boolean;
+}
 
 export interface MacroGateRecord {
   mode: string;

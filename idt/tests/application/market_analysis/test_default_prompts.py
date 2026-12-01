@@ -264,3 +264,11 @@ def test_buy_judge_fundamentals_use_latest_period_and_annual_roe():
     assert "전년 같은 기간보다 늘었거나 연간 ROE" in prompt
     assert "ROE 는 연간 근거로만" in prompt
     assert "note 에는 기준 기간을 적는다" in prompt
+
+
+def test_p1_f2_follows_the_server_line_when_present():
+    """ma-industry-f2 §4.3 — 서버 판정 줄이 있으면 옮기고, 없으면 지금처럼 판정."""
+    prompt = ROLE_PROMPTS[AgentRole.BUY_JUDGE]
+    assert "F2 재무 건전성(서버 판정)" in prompt
+    assert "그 결과를 그대로 옮긴다" in prompt
+    assert "부채비율이 200% 미만인가 (금융업은 no_data)" in prompt

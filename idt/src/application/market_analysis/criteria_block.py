@@ -12,6 +12,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 
+from src.domain.market_analysis.financial_health import (
+    F2Mode,
+    FinancialHealth,
+    server_f2,
+)
 from src.domain.market_analysis.judgement_facts import (
     EvidenceStatus,
     JudgementFacts,
@@ -144,9 +149,16 @@ def _signal_lines(f: JudgementFacts, params: JudgementParams) -> list[str]:
 
 
 def render_facts(
-    facts: JudgementFacts | None, sector: SectorInfo | None, params: JudgementParams
+    facts: JudgementFacts | None,
+    sector: SectorInfo | None,
+    params: JudgementParams,
+    *,
+    include_f2: bool = False,
 ) -> str:
-    """섹션·전략·요약·판단 공통 — 서버가 계산한 사실만 (기준표 없음)."""
+    """섹션·전략·요약·판단 공통 — 서버가 계산한 사실만 (기준표 없음).
+
+    include_f2 — ma-industry-f2 §4.2: live 모드 매수 판단에만 F2 서버 판정 줄.
+    """
     head = "[판단 사실 — 서버 계산. 그대로 인용하고 다시 계산하지 않는다]"
     if facts is None:
         return f"{head}\n판단 사실: 데이터 없음"
@@ -156,7 +168,15 @@ def render_facts(
         _sector_line(facts, sector),
         *_signal_lines(facts, params),
     ]
+    if include_f2 and facts.health is not None:
+        lines.append(f2_line(facts.health, params))
     return "\n".join([head, *lines])
+
+
+def f2_line(health: FinancialHealth, params: JudgementParams) -> str:
+    f2 = server_f2(health, params.max_debt_ratio_pct)
+    tail = "" if health.financial else f" · {health.basis}"
+    return f"F2 재무 건전성(서버 판정): {f2.result} — {f2.reason}{tail}"
 
 
 def _conditions(setting: MarketAnalysisSetting, regime: Regime) -> str:
@@ -207,7 +227,12 @@ def render_criteria(
             "[판단 기준 — 서버 설정값. 아래 값을 바꾸거나 다시 계산하지 않는다]\n"
             f"현재 체제: {label}({regime.value})\n{_conditions(setting, regime)}",
             RUBRIC,
-            render_facts(facts, sector, params)
+            render_facts(
+                facts,
+                sector,
+                params,
+                include_f2=setting.industry_f2_mode == F2Mode.LIVE,
+            )
             + "\n"
             + _holding_line(sector, held, setting),
         ]

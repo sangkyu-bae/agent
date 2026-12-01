@@ -337,6 +337,29 @@ const SettingsForm = ({
         </div>
       </Card>
 
+      {/* ma-industry-f2 §5 — 재무 건전성(F2) 서버 판정 */}
+      <Card title="재무 건전성(F2) 서버 판정">
+        <p className="mb-3 text-xs text-fg-subtle">
+          DART 업종코드·재무상태표로 금융업을 가리고 부채비율로 F2 를 서버가 판정합니다. 기록만이면 판단 근거에만 남기고, 적용이면 매수 판단의 F2 를 서버 값으로 씁니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.industry_f2_mode}>
+            <select
+              aria-label="재무 건전성 서버 판정 모드"
+              value={form.industry_f2_mode}
+              onChange={(e) => set('industry_f2_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
       <Card title="매매 원칙">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="판단에 넣을 원칙 수" error={errors.max_principles}>

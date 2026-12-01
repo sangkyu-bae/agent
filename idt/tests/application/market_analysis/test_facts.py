@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
 from src.application.market_analysis.facts import compute_facts, judgement_summary
 from src.domain.market_analysis.judgement_facts import EvidenceStatus, JudgementParams
 from src.domain.market_analysis.report import EvidenceKey
@@ -202,3 +203,159 @@ def test_summary_holds_facts_signals_gate_and_status():
     # 연속 순매수 4일 · 종가=고점 · 업종 +1.99% > 시장 0%
     assert s["signals_code"] == ["SMART_MONEY", "NEAR_HIGH", "SECTOR_UP"]
     assert s["trend_gate"] is False and s["overheated"] is False
+
+
+# ── ma-industry-f2 §3.3 — 재무 건전성 (F1·F2) ──
+
+from src.domain.market_analysis.judgement_facts import JudgementFacts  # noqa: E402
+
+
+def _dart(tool, payload):
+    return ToolOutcome(source=ToolSource.DART, tool=tool, payload=payload)
+
+
+def _fin(year, report, bs, fs="CFS"):
+    return _dart(
+        "get_financials",
+        {
+            "year": year,
+            "report": report,
+            "fs": fs,
+            "items": [
+                {"statement": "BS", "account": a, "current_amount": v}
+                for a, v in bs.items()
+            ]
+            + [{"statement": "IS", "account": "매출액", "current_amount": 10}],
+        },
+    )
+
+
+SPLIT_BS = {"유동자산": 1, "비유동자산": 1, "유동부채": 1, "비유동부채": 1}
+ANNUAL = _fin(2025, "annual", {**SPLIT_BS, "부채총계": 300, "자본총계": 100})
+LATEST = _fin(2026, "q3", {**SPLIT_BS, "부채총계": 150, "자본총계": 100})
+CORP = _dart("find_corp", {"industry_code": "303"})
+
+
+def test_f1_latest_report_is_preferred():
+    facts = compute_facts(
+        {
+            EvidenceKey.DART_CORP: CORP,
+            EvidenceKey.DART_FINANCIALS: ANNUAL,
+            EvidenceKey.DART_FINANCIALS_LATEST: LATEST,
+        },
+        provisional=False,
+    )
+    h = facts.health
+    assert (h.financial, h.basis) == (False, "KSIC 303")
+    assert h.debt_ratio == Decimal("150.00")
+    assert (h.period, h.source) == ("2026 3분기, 연결", "dart_financials_latest")
+
+
+def test_f1_falls_back_to_annual_when_latest_failed_or_empty():
+    for latest in (
+        ToolOutcome(source=ToolSource.DART, tool="get_financials", is_error=True),
+        _fin(2026, "q3", {}),
+    ):
+        facts = compute_facts(
+            {
+                EvidenceKey.DART_CORP: CORP,
+                EvidenceKey.DART_FINANCIALS: ANNUAL,
+                EvidenceKey.DART_FINANCIALS_LATEST: latest,
+            },
+            provisional=False,
+        )
+        assert facts.health.debt_ratio == Decimal("300.00")
+        assert facts.health.source == "dart_financials"
+
+
+def test_f1_no_financials_is_missing():
+    facts = compute_facts({EvidenceKey.DART_CORP: CORP}, provisional=False)
+    h = facts.health
+    assert h.debt_ratio is None and h.missing_reason == "재무 누락"
+    assert h.period is None and h.source is None
+
+
+def test_f2_without_corp_code_the_structure_decides():
+    bank = _fin(2025, "annual", {"자산총계": 1000, "부채총계": 900, "자본총계": 100})
+    facts = compute_facts({EvidenceKey.DART_FINANCIALS: bank}, provisional=False)
+    assert facts.health.financial is True
+    assert facts.health.basis == "재무상태표 유동/비유동 구분 없음"
+
+
+def test_f2_nothing_at_all_still_has_a_health_record():
+    h = compute_facts({}, provisional=False).health
+    assert (h.financial, h.basis, h.missing_reason) == (
+        False,
+        "판별 근거 없음",
+        "재무 누락",
+    )
+
+
+def test_health_is_serialized_in_the_summary_and_defaults_to_none():
+    facts = compute_facts(
+        {EvidenceKey.DART_CORP: CORP, EvidenceKey.DART_FINANCIALS: ANNUAL},
+        provisional=False,
+    )
+    data = judgement_summary(facts, JudgementParams())["judgement_facts"]
+    assert data["health"]["debt_ratio"] == "300.00"
+    assert data["health"]["period"] == "2025 연간, 연결"
+    # 기존 생성 코드는 health 없이도 만들어진다
+    assert JudgementFacts.__dataclass_fields__["health"].default is None
+
+
+def test_max_debt_ratio_param():
+    assert JudgementParams().max_debt_ratio_pct == Decimal("200")
+    assert JudgementParams.from_dict(
+        {"max_debt_ratio_pct": "250"}
+    ).max_debt_ratio_pct == Decimal("250")
+
+
+def test_unreadable_amount_is_missing_but_other_facts_work():
+    broken = _fin(2025, "annual", {**SPLIT_BS, "부채총계": "많음", "자본총계": 100})
+    facts = compute_facts({EvidenceKey.DART_FINANCIALS: broken}, provisional=False)
+    assert facts.health.missing_reason == "재무 누락"
+    assert facts.provisional is False
+
+
+def test_comma_string_amounts_are_read():
+    """Analysis I-1 — DART 금액이 '1,234' 문자열이어도 판정이 사라지지 않는다."""
+    text = _fin(
+        2025, "annual", {**SPLIT_BS, "부채총계": "2,085,800", "자본총계": "1,000,000"}
+    )
+    facts = compute_facts({EvidenceKey.DART_FINANCIALS: text}, provisional=False)
+    assert facts.health.debt_ratio == Decimal("208.58")
+
+
+def test_latest_without_totals_falls_back_to_annual():
+    """Analysis M-4 — 최신 BS 에 총계가 없으면 연간 재무로 판정한다."""
+    no_totals = _fin(2026, "q3", {**SPLIT_BS})
+    facts = compute_facts(
+        {
+            EvidenceKey.DART_CORP: CORP,
+            EvidenceKey.DART_FINANCIALS: ANNUAL,
+            EvidenceKey.DART_FINANCIALS_LATEST: no_totals,
+        },
+        provisional=False,
+    )
+    assert facts.health.debt_ratio == Decimal("300.00")
+    assert facts.health.source == "dart_financials"
+
+
+def test_latest_and_annual_both_without_totals_keep_latest_period():
+    no_totals = _fin(2026, "q3", {**SPLIT_BS})
+    facts = compute_facts(
+        {
+            EvidenceKey.DART_FINANCIALS: _fin(2025, "annual", {**SPLIT_BS}),
+            EvidenceKey.DART_FINANCIALS_LATEST: no_totals,
+        },
+        provisional=False,
+    )
+    assert facts.health.missing_reason == "재무 누락"
+    assert facts.health.source == "dart_financials_latest"
+
+
+def test_nan_threshold_is_rejected():
+    """Analysis M-6 — NaN·무한대 기준값은 설정 검증에서 막는다."""
+    for bad in ("NaN", "Infinity"):
+        with pytest.raises(ValueError):
+            JudgementParams.from_dict({"max_debt_ratio_pct": bad})

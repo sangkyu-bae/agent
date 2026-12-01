@@ -190,6 +190,13 @@ class MaSettingModel(Base):
         default="median",
         comment="업종 강도 순위 기준 market|median",
     )
+    # ma-industry-f2 §3.5 (V110)
+    industry_f2_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="재무 건전성(F2) 서버 판정 모드 off|shadow|live",
+    )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
     )

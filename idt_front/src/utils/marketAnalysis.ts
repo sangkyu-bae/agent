@@ -1,6 +1,7 @@
 // stock-analysis-agents §9 — 시장 분석 화면 표시용 순수 함수.
 import { ApiError } from '@/services/api/ApiError';
 import {
+  FUNDAMENTAL_RESULT_LABELS,
   MACRO_CODE_LABELS,
   MACRO_MODE_LABELS,
   MOMENTUM_SIGNAL_LABELS,
@@ -247,6 +248,20 @@ export const decisionMacroNote = (gate: MarketDecision['gate']): string | null =
   return `${head} · ${score} · ${mode} — ${result}${legacy}`;
 };
 
+/** ma-industry-f2 §5 — 재무 건전성(F2) 서버 판정 한 줄 (기록 없으면 null) */
+export const decisionF2Note = (gate: MarketDecision['gate']): string | null => {
+  const s = gate?.fundamental_server;
+  if (!s) return null;
+  const mode = MACRO_MODE_LABELS[s.mode] ?? s.mode;
+  if (s.f2 === null) return `서버 F2 — ${s.reason} · ${mode}`;
+  const result = FUNDAMENTAL_RESULT_LABELS[s.f2] ?? s.f2;
+  const basis = s.financial || !s.basis ? '' : ` · ${s.basis}`;
+  const llm = s.llm_f2
+    ? ` · LLM ${FUNDAMENTAL_RESULT_LABELS[s.llm_f2] ?? s.llm_f2}${s.mismatch ? ' (불일치)' : ''}`
+    : '';
+  return `서버 F2 ${result} — ${s.reason}${basis} · ${mode}${llm}`;
+};
+
 /** 브리프 상대 강도 %p — 부호 포함 (예: +15.30%p) */
 export const formatPctPoint = (value: number | null | undefined): string =>
   value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%p`;
@@ -259,4 +274,5 @@ export const hasDecisionEvidence = (
   (showRationale && !!d.rationale?.trim()) ||
   decisionChecks(d.gate).length > 0 ||
   decisionServerFacts(d.gate).length > 0 ||
-  decisionMacroNote(d.gate) !== null;
+  decisionMacroNote(d.gate) !== null ||
+  decisionF2Note(d.gate) !== null;
