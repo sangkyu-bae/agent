@@ -104,3 +104,9 @@ class TestTotalsWithDecimals:  # T-5
 
     def test_invalid_spec_is_not_summed(self):
         assert resolve_total_columns(["x"], [[1]], {"x": "integer:1"}) == []
+
+
+@pytest.mark.parametrize("spec", ["number:²", "number:¹", "percent:٣"])
+def test_non_ascii_digits_rejected_without_error(spec):  # Analysis G-2
+    assert parse_column_type(spec) is None
+    assert validate_column_types({"x": spec}, ["x"])  # 오류 문구로 재시도 경로

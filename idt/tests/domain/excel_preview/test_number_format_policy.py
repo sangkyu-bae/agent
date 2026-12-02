@@ -63,3 +63,20 @@ def test_first_section_with_colored_negative_section():
 
 def test_int_subclass_bool_never_formatted():
     assert format_for_display(False, "0") is None
+
+
+# ── Analysis Act-1 (G-1·G-3·G-4) ────────────────────────────────────────────
+def test_huge_number_returns_none_instead_of_raising():  # G-1 / Design §6 E-2
+    assert format_for_display(1e30, "#,##0.00") is None
+    assert format_for_display(10**40, "0.0%") is None
+
+
+def test_length_limit_applies_to_otherwise_valid_format():  # G-3
+    valid_but_long = "0." + "0" * 70
+    assert len(valid_but_long) > 64
+    assert format_for_display(1.5, valid_but_long) is None
+    assert format_for_display(1.5, "0." + "0" * 10) == "1.5000000000"
+
+
+def test_colored_first_section_unsupported():  # G-4
+    assert format_for_display(1.5, "[Red]#,##0") is None

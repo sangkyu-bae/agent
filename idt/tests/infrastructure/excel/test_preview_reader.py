@@ -336,3 +336,29 @@ def test_formula_cell_without_cache_is_formatted(reader, tmp_path):  # T-10
     _formatted_book(path)
     sheet = reader.read(str(path), max_rows=10, max_cols=10)[0]
     assert sheet.rows[2][1] == "16,440"
+
+
+def test_huge_number_cell_does_not_break_preview(reader, tmp_path):  # Act-1 G-1
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["v"])
+    ws.append([1e30])
+    ws["A2"].number_format = "#,##0.00"
+    path = tmp_path / "huge.xlsx"
+    wb.save(path)
+    sheet = reader.read(str(path), max_rows=10, max_cols=10)[0]  # 예외 없음
+    from src.domain.excel_preview.policies import serialize_cell
+
+    assert sheet.rows[0][0] == serialize_cell(1e30)  # 서식 대신 기존 원값 직렬화
+
+
+def test_numeric_header_cell_is_formatted(reader, tmp_path):  # Act-1 G-7
+    wb = Workbook()
+    ws = wb.active
+    ws.append([2026, "name"])
+    ws["A1"].number_format = "#,##0"
+    ws.append([1, "a"])
+    path = tmp_path / "head.xlsx"
+    wb.save(path)
+    sheet = reader.read(str(path), max_rows=10, max_cols=10)[0]
+    assert sheet.columns == ["2,026", "name"]
