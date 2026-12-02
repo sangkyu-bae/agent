@@ -11,6 +11,7 @@
 | ma-reentry-guard | completed | 100% (Check 97.6% → Act-1 Minor 5, SC 6/7·SC-7 실측 대기, PR #191) | 2026-12-01 | [ma-reentry-guard/](ma-reentry-guard/) |
 | ma-fundamental-gate | completed | 100% (Check 98.8% → Act-1 Minor 5, SC 5/6·SC-6 실측 대기, PR #195) | 2026-12-02 | [ma-fundamental-gate/](ma-fundamental-gate/) |
 | agent-stream-noise-fix | completed | 99% (Check 94% → Act-1 Minor 5건, SC 7/7, E2E 3경로·화면 확인, PR #190) | 2026-12-01 | [agent-stream-noise-fix/](agent-stream-noise-fix/) |
+| excel-number-format | completed | 100% (Check 98.8% → Act-1 Important 1·Minor 5, SC 6/6, 화면 재시연 확인, PR #194·#197) | 2026-12-02 | [excel-number-format/](excel-number-format/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -60,3 +61,6 @@
 | ma-fundamental-gate | live 전환 판단 — "막힘 대상이면서 점수 통과" 건수로 결정. 허용 수는 `judgement_params` 로 조정(0~4) | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-fundamental-gate | F1·F3·F4 서버 판정 — LLM 판정 흔들림이 live 게이트로 번질 수 있음(F2 는 서버 판정 live 로 안정화 가능) | 후속 후보 | live 전환 전 |
 | ma-fundamental-gate | 판단 시점 게이트 규칙이 둘(재진입·재무) — 세 번째가 생기면 `extra_reasons` 를 만드는 규칙 목록으로 묶는 리팩터 | 구조 | 세 번째 규칙 추가 시 |
+| excel-number-format | 배포: idt만 변경, 마이그레이션 없음. 미리보기가 셀 서식을 적용해 currency 셀이 `1,234`처럼 보임(미리보기 문자열을 숫자로 다시 읽는 코드는 쉼표 제거 필요) | 배포 의존 | 다음 배포 |
+| excel-number-format | 같은 대화의 후속 요청에서 원천 표(analysis_source raw)가 턴 간 전달되지 않아 엑셀 생성이 '데이터 없음'으로 한 번 실패 → 위키 재열람 후 성공(입력 85.3k vs 34.6k). supervisor가 이전 턴 결과 문장만 보고 데이터가 있다고 판단 | 기존 결함 | 별도 사이클 후보 |
+| excel-number-format | G-8 `test_plain_types_unchanged_from_table` 자기 비교(실효 보장은 T-4·T-7) | 경미 | 해당 테스트 수정 시 |
