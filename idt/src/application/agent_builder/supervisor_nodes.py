@@ -311,13 +311,57 @@ def _summarize_data_entry(index: int, msg) -> str:
     return f"{index}. {label} {name} —{q_part} {head} ({len(content)}자)"
 
 
-def _render_data_context_block(messages: list) -> str:
+def _render_data_context_block(
+    messages: list,
+    analysis_source: list | None = None,
+    carried_omitted: dict | None = None,
+) -> str:
     """state 내 검색결과(현재 턴 수집분 + 재주입분) → 보유 데이터 인벤토리 블록.
 
     analysis-data-continuity Design §3.5 (D5): supervisor가 보유 데이터 범위를
     근거로 재사용(분석 직행) vs 재수집(검색 워커 우선)을 판단하게 한다.
     data-inventory-requery D3: 항목 순회 판단 지시로 강화. 없으면 빈 문자열.
+    analysis-source-carryover §4 C-9: 이전 턴에서 이어받은 원천 표를 덧붙인다.
     """
+    return _render_search_inventory(messages) + _render_carried_sources(
+        analysis_source or [], carried_omitted,
+    )
+
+
+def _render_carried_sources(sources: list, omitted: dict | None) -> str:
+    """이전 턴 원천 표 목록 — 엑셀 생성 워커가 재수집 없이 바로 쓸 수 있음을 알린다."""
+    carried = [s for s in sources if isinstance(s, dict) and s.get("carried_from")]
+    lines = [_carried_line(s) for s in carried]
+    if omitted:
+        lines.append(
+            "- 이전 턴 원천 표는 크기 상한으로 보관되지 않았습니다. "
+            "엑셀이 필요하면 먼저 원천을 다시 수집하세요."
+        )
+    if not lines:
+        return ""
+    guide = (
+        "- 엑셀 생성 워커는 위 원천 표로 바로 계산할 수 있습니다. "
+        "새로 조회하지 않아도 됩니다. 사용자가 최신 값을 원하면 다시 수집하세요."
+        if carried else ""
+    )
+    tail = f"\n{guide}" if guide else ""
+    return "\n\n[이전 턴 원천 표]\n" + "\n".join(lines) + tail
+
+
+def _carried_line(source: dict) -> str:
+    sheets = (source.get("excel") or {}).get("sheets") or {}
+    shapes = ", ".join(
+        f"{name} {sheet.get('row_count', len(sheet.get('data') or []))}행"
+        f"×{len(sheet.get('columns') or [])}열"
+        for name, sheet in sheets.items() if isinstance(sheet, dict)
+    )
+    return (
+        f"- {source.get('origin', '')}: {shapes} "
+        f"(원 질문: \"{source.get('carried_from', '')}\")"
+    )
+
+
+def _render_search_inventory(messages: list) -> str:
     entries = [m for m in messages if is_search_result(m)]
     if not entries:
         return ""
@@ -379,6 +423,8 @@ def build_initial_state(
     available_workers: list[str],
     attachments: list[dict] | None = None,
     image_generation_max_per_turn: int | None = None,
+    analysis_source: list[dict] | None = None,
+    carried_sources_omitted: dict | None = None,
 ) -> SupervisorState:
     return {
         "messages": messages,
@@ -410,7 +456,9 @@ def build_initial_state(
         "viz_decision": "",
         "charts": [],
         "visualization_done": False,
-        "analysis_source": [],
+        # analysis-source-carryover §4 C-7: 이전 턴 원천 복원(없으면 빈 배열)
+        "analysis_source": list(analysis_source or []),
+        "carried_sources_omitted": carried_sources_omitted,
         # image-generation-tool Design §3.2
         "generated_images": [],
         "generated_image_count": 0,
@@ -539,7 +587,10 @@ def create_supervisor_node(
         # 첨부 인지 블록 — supervisor가 첨부 데이터의 존재를 알게 한다.
         attachment_block = _render_attachment_block(state.get("attachments", []))
         # 보유 데이터 인지 블록 — 재사용 vs 재수집 판단 근거 (analysis-data-continuity).
-        data_block = _render_data_context_block(state["messages"])
+        data_block = _render_data_context_block(
+            state["messages"], state.get("analysis_source"),
+            state.get("carried_sources_omitted"),
+        )
         # 시각화 인지 블록 — 차트는 분석 워커 경유 필수임을 LLM에 알린다.
         viz_block = _render_viz_guidance_block(
             state["messages"], analysis_worker_ids or [], viz_policy,

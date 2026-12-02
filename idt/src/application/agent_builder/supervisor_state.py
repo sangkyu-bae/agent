@@ -117,6 +117,9 @@ class SupervisorState(TypedDict):
     # excel-report-pivot-sources Design §3.8: replace → 워커 단위 누적 reducer.
     # 도구 결과 표 항목은 "source_type": "tool_table" (§3.7).
     analysis_source: Annotated[list[dict], merge_analysis_sources]
+    # analysis-source-carryover §4 C-8: 이전 턴 원천이 셀 상한으로 보관되지 않았을 때
+    # {"cells": N}. 없으면 None — 인벤토리가 재수집 안내에 쓴다.
+    carried_sources_omitted: dict | None
 
     # image-generation-tool Design §3.2 / D-03: 이번 턴 생성 이미지 메타(바이트 없음).
     # [{file_id, filename, mime, width, height, prompt, mode}] — replace 시맨틱.

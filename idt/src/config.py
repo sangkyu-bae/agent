@@ -211,6 +211,8 @@ class Settings(BaseSettings):
     analysis_snapshot_raw_source_max_chars: int = 6000        # raw 항목당 상한(직렬화 후)
     analysis_snapshot_raw_source_total_max_chars: int = 8000  # raw 전용 total budget
     analysis_snapshot_raw_source_max_rows: int = 200          # 행 샘플링 임계
+    # analysis-source-carryover: 다음 턴에 구조 그대로 이어받을 원천 셀 수 상한(턴당)
+    analysis_snapshot_source_max_cells: int = 200_000
 
     # Search Pipeline (search-node-query-pipeline)
     # search 노드 rewrite/validate/compress용 경량 LLM. 빈 값이면 per-run 에이전트 LLM 사용.

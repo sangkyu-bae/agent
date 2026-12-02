@@ -1082,7 +1082,7 @@ class RunAgentUseCase:
                 f"에이전트에 연결된 LLM 모델을 찾을 수 없습니다: {model_id}"
             )
 
-        messages = await self._build_messages(
+        messages, carried, carried_omitted = await self._build_turn_context(
             request.query,
             request.user_id,
             session_id,
@@ -1164,6 +1164,9 @@ class RunAgentUseCase:
                 w.worker_id for w in workflow.workers if w.worker_id not in excluded_ids
             ],
             attachments=getattr(request, "attachments", None),
+            # analysis-source-carryover §4 C-6: 이전 턴 원천 복원
+            analysis_source=carried,
+            carried_sources_omitted=carried_omitted,
         )
 
         graph_config = self._build_graph_config(
@@ -1834,7 +1837,11 @@ class RunAgentUseCase:
                         "kind": "raw_source",
                         "content": body,
                     })
-            return self._snapshot_policy.build_snapshot(request.query, items)
+            snapshot = self._snapshot_policy.build_snapshot(request.query, items)
+            # analysis-source-carryover §4 C-4: 다음 턴 복원용 구조 원천
+            return self._snapshot_policy.attach_sources(
+                snapshot, list(analysis_source or []),
+            )
         except Exception as e:
             self._logger.error("analysis snapshot collect failed", exception=e)
             return None
@@ -1895,16 +1902,48 @@ class RunAgentUseCase:
         session_id: str,
         has_session: bool,
     ) -> list:
-        if not has_session:
-            return [{"role": "user", "content": query}]
+        messages, _, _ = await self._build_turn_context(
+            query, user_id, session_id, has_session,
+        )
+        return messages
 
+    async def _build_turn_context(
+        self, query: str, user_id: str, session_id: str, has_session: bool,
+    ) -> tuple[list, list[dict], dict | None]:
+        """(LLM 메시지, 이전 턴 구조 원천, 원천 미보관 정보).
+
+        analysis-source-carryover §4 C-5: 같은 세션 조회 결과로 원천도 꺼낸다.
+        """
+        if not has_session:
+            return [{"role": "user", "content": query}], [], None
         existing = await self._message_repo.find_by_session(
             UserId(user_id), SessionId(session_id)
         )
         # prompt-guard Design §4.5 (OQ2): 차단 턴(공격문 + 안내문)은 LLM 컨텍스트에
         # 재주입하지 않는다. 저장·turn_index 는 _save_*_message 가 원본 조회로 계산한다.
         existing = BlockedTurnPolicy.exclude_blocked_turns(existing)
+        messages = await self._conversation_messages(
+            existing, query, user_id, session_id,
+        )
+        sources, omitted = self._carried_sources(existing)
+        return messages, sources, omitted
 
+    def _carried_sources(
+        self, existing: list[ConversationMessage],
+    ) -> tuple[list[dict], dict | None]:
+        """최근 스냅샷의 구조 원천 (정책 미주입·실패 시 없음, §6 E-2·E-3)."""
+        if self._snapshot_policy is None or not existing:
+            return [], None
+        try:
+            return self._snapshot_policy.latest_sources(existing)
+        except Exception as e:
+            self._logger.warning("carried sources restore failed", exception=e)
+            return [], None
+
+    async def _conversation_messages(
+        self, existing: list[ConversationMessage], query: str,
+        user_id: str, session_id: str,
+    ) -> list:
         if not existing:
             return [{"role": "user", "content": query}]
 
