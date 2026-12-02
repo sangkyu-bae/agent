@@ -9,6 +9,7 @@
 | excel-report-pivot-sources | completed | 96.6% (Check, Minor 9 중 G-1·G-7 수정, SC 8/8, 3경로 실 LLM E2E 통과, PR #183·#185·#186 + agent_mcp #8) | 2026-12-01 | [excel-report-pivot-sources/](excel-report-pivot-sources/) |
 | ma-industry-f2 | completed | 100% (Check 97.6% → Act-1 Important 1·Minor 7, SC 6/7·SC-7 실측 대기, PR #188) | 2026-12-01 | [ma-industry-f2/](ma-industry-f2/) |
 | ma-reentry-guard | completed | 100% (Check 97.6% → Act-1 Minor 5, SC 6/7·SC-7 실측 대기, PR #191) | 2026-12-01 | [ma-reentry-guard/](ma-reentry-guard/) |
+| ma-fundamental-gate | completed | 100% (Check 98.8% → Act-1 Minor 5, SC 5/6·SC-6 실측 대기, PR #195) | 2026-12-02 | [ma-fundamental-gate/](ma-fundamental-gate/) |
 | agent-stream-noise-fix | completed | 99% (Check 94% → Act-1 Minor 5건, SC 7/7, E2E 3경로·화면 확인, PR #190) | 2026-12-01 | [agent-stream-noise-fix/](agent-stream-noise-fix/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
@@ -54,3 +55,8 @@
 | ma-reentry-guard | live 전환 판단 — `would_block` 표본(막혔을 진입 수·그 뒤 수익률)으로 결정. 기간·횟수는 `judgement_params` 로 조정 | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-reentry-guard | `judgement._gate_and_enter` 147줄·`__call__` 92줄(이 기능 이전부터 40줄 초과, 이번 +4줄씩) — 분리 리팩터링 | 기존 부채 | 해당 파일 작업 시 |
 | ma-reentry-guard | 섹터 단위 냉각·이익 청산 후 재진입 제한 — Plan 범위 밖 | 후속 후보 | 요청 시 |
+| **ma-fundamental-gate** | **배포 순서: V112 → 백엔드 → 프론트** (매수 지침 변경 없음 — 초기화 불필요). V112 는 `ma_setting.fundamental_gate_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| ma-fundamental-gate | SC-6 장중 shadow 실측 — 하락·강한 하락 체제 회차의 매수 기록 `gate.fundamental_gate`. 로컬 재판정: 강한 하락 45건 중 8건 막힘 대상, 그중 점수 통과 0 | 실측 | 하락·강한 하락 체제 장중 |
+| ma-fundamental-gate | live 전환 판단 — "막힘 대상이면서 점수 통과" 건수로 결정. 허용 수는 `judgement_params` 로 조정(0~4) | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-fundamental-gate | F1·F3·F4 서버 판정 — LLM 판정 흔들림이 live 게이트로 번질 수 있음(F2 는 서버 판정 live 로 안정화 가능) | 후속 후보 | live 전환 전 |
+| ma-fundamental-gate | 판단 시점 게이트 규칙이 둘(재진입·재무) — 세 번째가 생기면 `extra_reasons` 를 만드는 규칙 목록으로 묶는 리팩터 | 구조 | 세 번째 규칙 추가 시 |
