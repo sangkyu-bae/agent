@@ -491,3 +491,18 @@ def test_reentry_mode_in_settings():
     assert api.update_settings.execute.call_args.args[0].reentry_mode == "live"
     res = client.put(f"{BASE}/settings", json={**SETTINGS_BODY, "reentry_mode": "on"})
     assert res.status_code == 422
+
+
+def test_fundamental_gate_mode_in_settings():
+    """ma-fundamental-gate §4 — 설정 응답·저장에 모드, 잘못된 값은 422."""
+    client, api = _client()
+    body = client.get(f"{BASE}/settings").json()
+    assert body["fundamental_gate_mode"] == "shadow"
+    client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "fundamental_gate_mode": "live"}
+    )
+    assert api.update_settings.execute.call_args.args[0].fundamental_gate_mode == "live"
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "fundamental_gate_mode": "on"}
+    )
+    assert res.status_code == 422

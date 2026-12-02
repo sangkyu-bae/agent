@@ -136,3 +136,21 @@ def test_reentry_params_out_of_range_are_rejected():
     assert "judgement_params" in _errors(
         judgement_params={"reentry_cooldown_days": 0}
     )
+
+
+# ma-fundamental-gate §3.3 — 약세장 재무 게이트 모드
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_fundamental_gate_modes_are_valid(mode):
+    assert _errors(fundamental_gate_mode=mode) == {}
+
+
+def test_unknown_fundamental_gate_mode_is_rejected():
+    assert "fundamental_gate_mode" in _errors(fundamental_gate_mode="on")
+
+
+def test_fundamental_max_fails_out_of_range_is_rejected():
+    assert "judgement_params" in _errors(
+        judgement_params={"fundamental_max_fails_bear": 5}
+    )

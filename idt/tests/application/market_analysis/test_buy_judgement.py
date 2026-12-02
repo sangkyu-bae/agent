@@ -1050,3 +1050,128 @@ async def test_j7_dates_are_shown_in_kst():
     await judge(_v2_target(), _v2_result(), setting, "r")
     assert "- 2026-11-25 청산 · 손절가 도달" in runner.runs[0]["reference_context"]
     assert "마지막 2026-11-25" in decisions.rows[0].skip_reason
+
+
+# ── ma-fundamental-gate §2.1·§3.4 — 약세장 재무 미달 게이트 (J1~J7) ──
+
+ENTER_F_FAIL = ENTER_V2.replace(
+    '"fundamental_check": {"F1": {"result": "pass", "note": "흑자"}}',
+    '"fundamental_check": {"F1": {"result": "pass", "note": "흑자"}, '
+    '"F2": {"result": "fail", "note": "부채비율 250%"}, '
+    '"F3": {"result": "no_data", "note": "자료 없음"}}',
+)
+
+
+async def _run_fgate(mode, regime="strong_bear", answer=ENTER_F_FAIL, **kw):
+    setting = dataclasses.replace(SETTING, fundamental_gate_mode=mode, **kw)
+    judge, runner, positions, decisions, tools = _judge(answer=answer)
+    await judge(_v2_target(regime=regime), _v2_result(), setting, "r")
+    return decisions.rows[0], positions
+
+
+async def test_fg_j1_off_records_nothing():
+    d, positions = await _run_fgate("off")
+    assert "fundamental_gate" not in d.gate
+    assert d.decision == "enter" and len(_opened(positions)) == 1
+
+
+async def test_fg_j2_shadow_keeps_the_entry_and_records_would_block():
+    off_d, off_pos = await _run_fgate("off")
+    d, positions = await _run_fgate("shadow")
+    assert (d.decision, d.skip_reason) == (off_d.decision, off_d.skip_reason)
+    assert d.gate["reasons"] == off_d.gate["reasons"] == []
+    assert len(_opened(positions)) == len(_opened(off_pos)) == 1
+    assert d.gate["fundamental_gate"] == {
+        "mode": "shadow",
+        "regime": "strong_bear",
+        "applies": True,
+        "fails": ["F2"],
+        "max_fails": 0,
+        "would_block": True,
+    }
+
+
+async def test_fg_j3_live_blocks_with_the_reason():
+    d, positions = await _run_fgate("live")
+    assert d.decision == "skip" and _opened(positions) == []
+    assert "FUNDAMENTAL_GATE(F2, strong_bear)" in d.gate["reasons"]
+    assert d.gate["fundamental_gate"]["would_block"] is True
+
+
+async def test_fg_j3_live_allowed_count_lets_it_through():
+    d, positions = await _run_fgate(
+        "live", judgement_params={"fundamental_max_fails_strong_bear": 1}
+    )
+    assert d.decision == "enter" and len(_opened(positions)) == 1
+    assert d.gate["fundamental_gate"]["max_fails"] == 1
+    assert d.gate["fundamental_gate"]["would_block"] is False
+
+
+async def test_fg_j4_neutral_is_not_judged():
+    d, positions = await _run_fgate("live", regime="neutral")
+    assert d.decision == "enter" and len(_opened(positions)) == 1
+    assert d.gate["fundamental_gate"] == {
+        "mode": "live",
+        "regime": "neutral",
+        "applies": False,
+        "fails": None,
+        "max_fails": None,
+        "would_block": False,
+    }
+
+
+async def test_fg_j5_quote_failure_still_records():
+    setting = dataclasses.replace(SETTING, fundamental_gate_mode="live")
+    judge, _, _, decisions, tools = _judge(answer=ENTER_F_FAIL)
+    tools.fail.add("get_quote")
+    await judge(_v2_target(regime="strong_bear"), _v2_result(), setting, "r")
+    assert decisions.rows[0].gate["fundamental_gate"]["would_block"] is True
+
+
+async def test_fg_j6_live_reentry_and_fundamental_reasons_together():
+    setting = dataclasses.replace(
+        SETTING, fundamental_gate_mode="live", reentry_mode="live"
+    )
+    positions = FakePositions()
+    _closed_loss(positions)
+    judge, _, positions, decisions, _ = _judge(
+        answer=ENTER_F_FAIL, positions=positions
+    )
+    await judge(_v2_target(regime="strong_bear"), _v2_result(), setting, "r")
+    reasons = decisions.rows[0].gate["reasons"]
+    assert any(r.startswith("RECENT_LOSS_EXIT(") for r in reasons)
+    assert "FUNDAMENTAL_GATE(F2, strong_bear)" in reasons
+    assert _opened(positions) == []
+
+
+async def test_fg_j7_counts_the_server_f2_when_f2_is_live():
+    """reconcile 이 F2 를 서버 값(pass)으로 덮어쓰면 LLM 의 fail 은 세지 않는다."""
+    setting = dataclasses.replace(
+        SETTING, fundamental_gate_mode="live", industry_f2_mode="live"
+    )
+    healthy = dataclasses.replace(
+        HEALTH, debt_ratio=D("50.00"), basis="KSIC 303"
+    )
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_F_FAIL)
+    facts = dataclasses.replace(_facts(), health=healthy)
+    await judge(_v2_target(regime="strong_bear"), _v2_result(facts), setting, "r")
+    d = decisions.rows[0]
+    assert d.gate["fundamental_check"]["F2"]["result"] == "pass"
+    assert d.gate["fundamental_gate"]["fails"] == []
+    assert d.decision == "enter"
+
+
+async def test_fg_j8_live_fundamental_gate_also_blocks_the_macro_would_gate():
+    """Analysis G-1 — live 재무 게이트 사유는 브리프 가정 게이트(would)에도 들어간다."""
+    answer = _score_answer(6).replace(
+        '"skip_reason": null}',
+        '"skip_reason": null, '
+        '"fundamental_check": {"F2": {"result": "fail", "note": "부채비율 250%"}}}',
+    )
+    judge, _, positions, decisions, _ = _judge(answer=answer)
+    setting = _mode("shadow", fundamental_gate_mode="live")
+    await judge(_macro_target("금속"), _result(), setting, "r")
+    d = decisions.rows[0]
+    assert "FUNDAMENTAL_GATE(F2, bear)" in d.gate["reasons"]
+    assert d.gate["macro"]["would_pass"] is False  # 브리프 +1 만 보면 통과였을 것
+    assert positions.rows == {}
