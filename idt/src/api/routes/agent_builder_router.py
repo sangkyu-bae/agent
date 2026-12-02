@@ -328,7 +328,18 @@ async def run_agent(
         raise HTTPException(status_code=404, detail=str(e))
 
 
-_SSE_HEARTBEAT_INTERVAL_SEC = 15.0
+_SSE_HEARTBEAT_INTERVAL_SEC = 20.0
+
+
+async def _cancel_pending(task: asyncio.Future | None) -> None:
+    """응답이 끝날 때(클라이언트 이탈 포함) 아직 기다리던 다음 이벤트 작업을 멈춘다."""
+    if task is None or task.done():
+        return
+    task.cancel()
+    try:
+        await task
+    except BaseException:  # noqa: BLE001 — 취소 확인용 대기, 결과는 쓰지 않는다
+        pass
 
 
 @router.get(
@@ -371,18 +382,23 @@ async def run_agent_stream(
             # graph-rag-foundation FR-20: 대화 라우트만 보조 검색 허용값을 만든다.
             supplemental_grant=SupplementalGrant.for_role(auth_ctx.role),
         ).__aiter__()
+        # heartbeat 대기에 wait_for 를 쓰지 않는다 — timeout 때 __anext__ 가 취소되어
+        # CancelledError 가 실행 안(LLM await 지점)으로 들어가 실행이 끊긴다.
+        # 다음 이벤트 작업은 살려 둔 채 asyncio.wait(timeout) 으로 기다린다.
+        pending: asyncio.Future | None = None
         try:
-            while True:
-                if await request.is_disconnected():
-                    break
-                try:
-                    event = await asyncio.wait_for(
-                        aiter.__anext__(),
-                        timeout=_SSE_HEARTBEAT_INTERVAL_SEC,
-                    )
-                except asyncio.TimeoutError:
+            while not await request.is_disconnected():
+                if pending is None:
+                    pending = asyncio.ensure_future(aiter.__anext__())
+                done, _ = await asyncio.wait(
+                    {pending}, timeout=_SSE_HEARTBEAT_INTERVAL_SEC,
+                )
+                if not done:
                     yield formatter.format_heartbeat()
                     continue
+                finished, pending = pending, None
+                try:
+                    event = finished.result()
                 except StopAsyncIteration:
                     break
                 last_seq = event.seq
@@ -401,6 +417,8 @@ async def run_agent_stream(
             yield formatter.format_error(
                 "STREAM_GENERATOR_FAILED", str(e)[:512], last_seq + 1,
             )
+        finally:
+            await _cancel_pending(pending)
 
     return StreamingResponse(
         _generator(),
