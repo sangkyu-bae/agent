@@ -388,6 +388,29 @@ const SettingsForm = ({
         </div>
       </Card>
 
+      {/* ma-fundamental-gate §5 — 약세장 재무 미달 게이트 */}
+      <Card title="약세장 재무 미달 게이트">
+        <p className="mb-3 text-xs text-fg-subtle">
+          하락·강한 하락 체제에서 재무 확인(F1~F4)에 미달(fail)이 있으면 진입하지 않습니다. 기록만이면 판단 근거에만 남깁니다. 허용 개수는 판단 임계값(fundamental_max_fails_bear·fundamental_max_fails_strong_bear, 기본 0)으로 바꿉니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.fundamental_gate_mode}>
+            <select
+              aria-label="약세장 재무 게이트 모드"
+              value={form.fundamental_gate_mode}
+              onChange={(e) => set('fundamental_gate_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
       <Card title="매매 원칙">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="판단에 넣을 원칙 수" error={errors.max_principles}>
