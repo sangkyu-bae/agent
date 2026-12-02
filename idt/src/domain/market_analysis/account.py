@@ -140,7 +140,7 @@ class EntryGatePolicy:
         trend_gate_hit: bool | None = None,
         sector_reasons: tuple[str, ...] = (),
         score_adjustment: int = 0,
-        reentry_reasons: tuple[str, ...] = (),
+        extra_reasons: tuple[str, ...] = (),
     ) -> GateResult:
         """모든 조건을 검사해 사유를 쌓는다 — 하나라도 있으면 진입하지 않는다.
 
@@ -165,7 +165,7 @@ class EntryGatePolicy:
         if provisional and not setting.intraday_entry_allowed:
             reasons.append("INTRADAY_ENTRY_OFF")
         reasons += _criteria_reasons(regime, setting, momentum_count, trend_gate_hit)
-        reasons += (*sector_reasons, *reentry_reasons)  # 재진입: live 만 (§2.1)
+        reasons += (*sector_reasons, *extra_reasons)  # 재진입·재무 게이트: live 만
         return GateResult(not reasons, tuple(reasons), price, rr, stop_pct)
 
 

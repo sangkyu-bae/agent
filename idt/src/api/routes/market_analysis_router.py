@@ -188,6 +188,8 @@ class SettingsBody(BaseModel):
     industry_f2_mode: Literal["off", "shadow", "live"] = "shadow"
     # ma-reentry-guard §4 — 손실 청산 후 재진입 냉각 모드
     reentry_mode: Literal["off", "shadow", "live"] = "shadow"
+    # ma-fundamental-gate §4 — 약세장 재무 미달 게이트 모드
+    fundamental_gate_mode: Literal["off", "shadow", "live"] = "shadow"
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -231,6 +233,7 @@ class SettingsBody(BaseModel):
             macro_basis=self.macro_basis,
             industry_f2_mode=self.industry_f2_mode,
             reentry_mode=self.reentry_mode,
+            fundamental_gate_mode=self.fundamental_gate_mode,
         )
 
 
@@ -276,6 +279,7 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "macro_basis": s.macro_basis,
         "industry_f2_mode": s.industry_f2_mode,
         "reentry_mode": s.reentry_mode,
+        "fundamental_gate_mode": s.fundamental_gate_mode,
     }
 
 

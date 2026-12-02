@@ -213,6 +213,8 @@ export interface MarketDecision {
     fundamental_server?: FundamentalServerRecord;
     // ma-reentry-guard §3.4 — 손실 청산 후 재진입 냉각 (모드 off 면 없다)
     reentry?: ReentryRecord;
+    // ma-fundamental-gate §3.4 — 약세장 재무 미달 게이트 (모드 off 면 없다)
+    fundamental_gate?: FundamentalGateRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
     disclosures?: DisclosureGateRecord;
     // ma-entry-gate-diagnostics §3.2 — 매수 가격 조건 진단 (이전 판단에는 없다)
@@ -418,6 +420,8 @@ export interface MarketAnalysisSettings {
   industry_f2_mode: string;
   // ma-reentry-guard §3.3 — 손실 청산 후 재진입 냉각 off|shadow|live
   reentry_mode: string;
+  // ma-fundamental-gate §3.3 — 약세장 재무 미달 게이트 off|shadow|live
+  fundamental_gate_mode: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -599,6 +603,8 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   SECTOR_RATIO: '한 섹터 보유 비율 한도',
   // ma-reentry-guard §3.1 — live 모드 재진입 냉각
   RECENT_LOSS_EXIT: '최근 손실 청산 종목',
+  // ma-fundamental-gate §3.1 — live 모드 약세장 재무 게이트
+  FUNDAMENTAL_GATE: '약세장 재무 미달',
   // §5.2 — 매수 판단의 미진입 코드
   SCORE_LOW: '점수 낮음',
   FUNDAMENTAL_FAIL: '재무 확인 미달',
@@ -777,6 +783,16 @@ export interface FundamentalServerRecord {
   period?: string | null;
   llm_f2?: string | null;
   mismatch?: boolean;
+}
+
+/** ma-fundamental-gate §3.4 — 대상 체제가 아니면 applies false, 재무 확인이 없으면 fails null */
+export interface FundamentalGateRecord {
+  mode: string;
+  regime: string;
+  applies: boolean;
+  fails: string[] | null;
+  max_fails: number | null;
+  would_block: boolean;
 }
 
 /** ma-reentry-guard §3.4 — 조회 실패면 mode·error 만 온다 */

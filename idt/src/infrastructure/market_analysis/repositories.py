@@ -81,6 +81,9 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         "industry_f2_mode": row.industry_f2_mode or defaults.industry_f2_mode,
         # ma-reentry-guard §3.3 (V111)
         "reentry_mode": row.reentry_mode or defaults.reentry_mode,
+        # ma-fundamental-gate §3.3 (V112)
+        "fundamental_gate_mode": row.fundamental_gate_mode
+        or defaults.fundamental_gate_mode,
     }
 
 
@@ -150,6 +153,7 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "macro_basis": s.macro_basis,
         "industry_f2_mode": s.industry_f2_mode,
         "reentry_mode": s.reentry_mode,
+        "fundamental_gate_mode": s.fundamental_gate_mode,
     }
 
 

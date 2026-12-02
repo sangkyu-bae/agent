@@ -204,6 +204,13 @@ class MaSettingModel(Base):
         default="shadow",
         comment="손실 청산 후 재진입 냉각 모드 off|shadow|live",
     )
+    # ma-fundamental-gate §3.3 (V112)
+    fundamental_gate_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="약세장 재무 미달 진입 게이트 모드 off|shadow|live",
+    )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
     )

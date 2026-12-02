@@ -5,6 +5,7 @@ import {
   MACRO_CODE_LABELS,
   MACRO_MODE_LABELS,
   MOMENTUM_SIGNAL_LABELS,
+  REGIME_LABELS,
   SKIP_REASON_LABELS,
   type MarketAnalysisSettings,
   type MarketDecision,
@@ -262,6 +263,18 @@ export const decisionF2Note = (gate: MarketDecision['gate']): string | null => {
   return `서버 F2 ${result} — ${s.reason}${basis} · ${mode}${llm}`;
 };
 
+/** ma-fundamental-gate §5 — 약세장 재무 게이트 한 줄 (기록 없음·대상 체제 아님이면 null) */
+export const decisionFundamentalGateNote = (gate: MarketDecision['gate']): string | null => {
+  const g = gate?.fundamental_gate;
+  if (!g || !g.applies) return null;
+  const mode = MACRO_MODE_LABELS[g.mode] ?? g.mode;
+  if (g.fails === null) return `약세장 재무 게이트 — 재무 확인 없음 · ${mode}`;
+  const fails = g.fails.length ? `미달 ${g.fails.join('·')}` : '미달 없음';
+  const regime = REGIME_LABELS[g.regime] ?? g.regime;
+  const verdict = g.would_block ? ' · 막힘 대상' : '';
+  return `약세장 재무 게이트 — ${fails} (허용 ${g.max_fails}) · ${regime} · ${mode}${verdict}`;
+};
+
 /** ma-reentry-guard §5 — 판단 임계값의 냉각 일수 (없으면 기본 14) */
 export const reentryDays = (params: Record<string, unknown> | null | undefined): number => {
   const days = Number(params?.reentry_cooldown_days);
@@ -303,4 +316,5 @@ export const hasDecisionEvidence = (
   decisionServerFacts(d.gate).length > 0 ||
   decisionMacroNote(d.gate) !== null ||
   decisionF2Note(d.gate) !== null ||
-  decisionReentryNote(d.gate) !== null;
+  decisionReentryNote(d.gate) !== null ||
+  decisionFundamentalGateNote(d.gate) !== null;

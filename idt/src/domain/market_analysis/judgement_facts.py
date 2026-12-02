@@ -70,6 +70,9 @@ class JudgementParams:
     # ma-reentry-guard §3.2 — 손실 청산 후 재진입 냉각 (달력일·손실 청산 횟수)
     reentry_cooldown_days: int = 14
     reentry_max_losses: int = 1
+    # ma-fundamental-gate §3.2 — 약세장 재무 게이트 허용 fail 수 (4 면 사실상 끔)
+    fundamental_max_fails_bear: int = 0
+    fundamental_max_fails_strong_bear: int = 0
 
     @classmethod
     def keys(cls) -> frozenset[str]:
@@ -105,6 +108,8 @@ class JudgementParams:
 _RANGES: dict[str, tuple[int, int]] = {
     "reentry_cooldown_days": (1, 90),
     "reentry_max_losses": (1, 5),
+    "fundamental_max_fails_bear": (0, 4),
+    "fundamental_max_fails_strong_bear": (0, 4),
 }
 
 

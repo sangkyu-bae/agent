@@ -88,6 +88,8 @@ class MarketAnalysisSetting:
     industry_f2_mode: str = "shadow"
     # ma-reentry-guard §3.3 (V111) — 손실 청산 후 재진입 냉각 off|shadow|live
     reentry_mode: str = "shadow"
+    # ma-fundamental-gate §3.3 (V112) — 약세장 재무 미달 게이트 off|shadow|live
+    fundamental_gate_mode: str = "shadow"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:

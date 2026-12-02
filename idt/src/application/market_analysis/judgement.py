@@ -23,6 +23,9 @@ from typing import Any
 
 from src.application.market_analysis.criteria_block import render_criteria
 from src.application.market_analysis.facts import judgement_params
+from src.application.market_analysis.fundamental_gate_check import (
+    check_fundamental_gate,
+)
 from src.application.market_analysis.ports import (
     AgentRunner,
     DecisionStore,
@@ -372,6 +375,7 @@ class BuyJudgement:
         # macro-sector-brief §3.3 — 보정은 off 가 아니면 늘 계산해 기록한다
         macro = _macro_adjustment(target, checked, setting)
         legacy = _macro_adjustment(target, checked, setting, legacy=True)
+        fund = check_fundamental_gate(verdict.fundamental_check, regime, setting)
         draft = _replace(
             base,
             score=verdict.score,
@@ -403,6 +407,7 @@ class BuyJudgement:
                         **checked.evidence,
                         "sector": sector_record,
                         **reentry.gate(),
+                        **fund.gate(),
                         **_macro_gate(
                             macro, setting, verdict.score, regime, legacy=legacy
                         ),
@@ -427,7 +432,7 @@ class BuyJudgement:
                 momentum_count=checked.momentum_count,
                 trend_gate_hit=checked.trend_gate_hit,
                 sector_reasons=sector_reasons,
-                reentry_reasons=reentry.reasons,
+                extra_reasons=(*reentry.reasons, *fund.reasons),
             )
             # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
             live = macro.value if macro and setting.macro_mode == BriefMode.LIVE else 0
@@ -446,6 +451,7 @@ class BuyJudgement:
                     **checked.evidence,
                     "sector": sector_record,
                     **reentry.gate(),
+                    **fund.gate(),
                     **_macro_gate(
                         macro,
                         setting,
