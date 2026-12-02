@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (idt 백엔드)
 > **Author**: 배상규
 > **Date**: 2026-12-01
-> **Status**: Draft
+> **Status**: Implemented (PR #194, Act-1)
 > **Planning Doc**: [excel-number-format.plan.md](../../01-plan/features/excel-number-format.plan.md)
 > **기준 코드**: master `6faa589`, worktree `wt/excel-number-format` (branch `fix/excel-number-format`)
 
@@ -125,7 +125,7 @@ def format_for_display(value: Any, number_format: str | None) -> str | None:
 |------|------|------|
 | `General`, 빈 값, None | 아무거나 | None |
 | `0`, `0.0…`, `#,##0`, `#,##0.0…` | int/float(bool 제외) | 자릿수 = 점 뒤 `0` 개수, `,` 있으면 천 단위. 반올림은 엑셀과 같은 half-up(`Decimal.quantize(ROUND_HALF_UP)`). `-0.0`은 `0.0` |
-| `0%`, `0.0…%` | 숫자 | 값×100 후 같은 규칙 + `%` |
+| `0%`, `0.0…%`, `#,##0%`, `#,##0.0…%` | 숫자 | 값×100 후 같은 규칙 + `%` (천 단위 포함, 엑셀과 같음 — Analysis G-5) |
 | 날짜(`yyyy`·`mm`·`dd`만, 구분자 `-` `/` `.`) | date/datetime | 같은 구분자로 `YYYY-MM-DD` 등 |
 | 그 외(`$`, `[Red]`, `@`, 시간 `hh:mm`, 분수 등) | — | None |
 | 숫자 서식인데 값이 문자열·bool·None | — | None |
@@ -169,7 +169,7 @@ for row_cells, raw_f in zip(ws.iter_rows(max_col=..., values_only=False),
                             ws_f.iter_rows(max_col=..., values_only=True)):
     raw = [getattr(c, "value", None) for c in row_cells]
     fmts = [getattr(c, "number_format", None) for c in row_cells]
-    ... scan.formats 에 같은 모양으로 저장 (헤더 포함)
+    ... scan.formats[(열, 행)] = fmt  # General 이 아닌 것만 dict 로 (헤더 포함, Analysis G-6)
 
 # _resolve_cells: 표시
 display = grid.display(c, r)
@@ -249,11 +249,11 @@ cell = text if text is not None else serialize_cell(display)
 
 ### 11.1 Implementation Order
 
-1. [ ] spec_policies 해석 함수 + 검증·합계 교체 (T-1~T-5)
-2. [ ] exporter 호출 교체 + 프롬프트 (T-6, T-7, T-11)
-3. [ ] number_format_policy (T-8)
-4. [ ] preview_reader 서식 수집·적용 (T-9, T-10)
-5. [ ] 전체 회귀 → 화면 재시연 (S-1, S-2)
+1. [x] spec_policies 해석 함수 + 검증·합계 교체 (T-1~T-5)
+2. [x] exporter 호출 교체 + 프롬프트 (T-6, T-7, T-11)
+3. [x] number_format_policy (T-8)
+4. [x] preview_reader 서식 수집·적용 (T-9, T-10)
+5. [x] 전체 회귀 → 화면 재시연 (S-1, S-2)
 
 ### 11.3 Session Guide
 
@@ -279,3 +279,4 @@ cell = text if text is not None else serialize_cell(display)
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-12-01 | 초안 — C안, 해석 5곳 통합(F-1), 리더는 값 모드만 셀 객체로 읽음(F-3) | 배상규 |
+| 0.2 | 2026-12-02 | 구현 반영(Analysis G-5·G-6·G-9): 천 단위+% 허용, 서식 저장 dict, Status·체크리스트. Act-1: 큰 수 quantize 예외 → None(E-2), 자릿수는 ASCII 숫자만 | 배상규 |

@@ -312,7 +312,8 @@ def parse_column_type(spec: Any) -> tuple[str, int | None] | None:
         return None
     if not sep:
         return base, None
-    if base not in DECIMAL_TYPES or not digits.isdigit():
+    # Analysis G-2: isdigit()은 위첨자(²)도 참이라 int()가 실패 — ASCII 숫자만
+    if base not in DECIMAL_TYPES or not (digits.isascii() and digits.isdecimal()):
         return None
     decimals = int(digits)
     return (base, decimals) if decimals <= MAX_DECIMALS else None

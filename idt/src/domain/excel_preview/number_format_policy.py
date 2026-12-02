@@ -7,7 +7,7 @@
 import datetime
 import math
 import re
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 MAX_FORMAT_LEN = 64
@@ -47,7 +47,10 @@ def _format_number(value: Any, match: re.Match) -> str | None:
     decimals = len(match.group(3) or "")
     percent = bool(match.group(4))
     number = Decimal(str(value)) * (100 if percent else 1)
-    rounded = number.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+    try:
+        rounded = number.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+    except InvalidOperation:  # Analysis G-1: 28자리 정밀도 초과 — 원값 표시 (§6 E-2)
+        return None
     if rounded.is_zero():
         rounded = abs(rounded)  # 엑셀은 -0.0 을 0.0 으로 보인다
     text = f"{rounded:,.{decimals}f}" if grouping else f"{rounded:.{decimals}f}"
