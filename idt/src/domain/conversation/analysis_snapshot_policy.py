@@ -13,6 +13,8 @@ from src.domain.conversation.value_objects import MessageRole
 REINJECTED_MARKER = "(이전 턴 수집 데이터)"
 
 _QUESTION_MAX_CHARS = 200
+# analysis-source-carryover: 복원된 원천 항목 표시 키(원 질문). 저장 전에 제거.
+CARRIED_FROM_KEY = "carried_from"
 _CONTEXT_BLOCK_HEADER = "[이전 분석 데이터]"
 
 
@@ -30,6 +32,7 @@ class AnalysisSnapshotPolicy:
         raw_source_max_chars: int = 6000,
         raw_source_total_max_chars: int = 8000,
         raw_source_max_rows: int = 200,
+        source_max_cells: int = 200_000,
     ) -> None:
         self._item_max_chars = item_max_chars
         self._total_max_chars = total_max_chars
@@ -39,6 +42,8 @@ class AnalysisSnapshotPolicy:
         self._raw_source_max_chars = raw_source_max_chars
         self._raw_source_total_max_chars = raw_source_total_max_chars
         self._raw_source_max_rows = raw_source_max_rows
+        # analysis-source-carryover Design §3.2: 구조 원천 보관 셀 상한
+        self._source_max_cells = source_max_cells
 
     def build_snapshot(self, question: str, items: list[dict]) -> dict | None:
         """수집 항목 → 스냅샷 dict. 유효 항목 0개면 None (엔티티 규칙과 일치).
@@ -209,3 +214,67 @@ class AnalysisSnapshotPolicy:
             else:
                 non_raw += size
         return non_raw, raw
+
+    # ── analysis-source-carryover (구조 원천 저장·복원, Design §3.2) ─────────
+    @staticmethod
+    def count_cells(sources: list) -> int:
+        """시트별 len(data) × len(columns) 합. 형식이 어긋난 항목은 0."""
+        return sum(
+            _sheet_cells(sheet) for src in sources or [] for sheet in _sheets(src)
+        )
+
+    def attach_sources(self, snapshot: dict | None, sources: list) -> dict | None:
+        """스냅샷에 구조 원천(sources) 또는 상한 초과 표시(sources_omitted)를 붙인다."""
+        if snapshot is None or not sources:
+            return snapshot
+        cells = self.count_cells(sources)
+        if cells > self._source_max_cells:
+            return {**snapshot, "sources_omitted": {"cells": cells}}
+        cleaned = [
+            {k: v for k, v in src.items() if k != CARRIED_FROM_KEY}
+            for src in sources if isinstance(src, dict)
+        ]
+        return {**snapshot, "sources": cleaned}
+
+    def latest_sources(
+        self, messages: list[ConversationMessage],
+    ) -> tuple[list[dict], dict | None]:
+        """가장 최근 assistant 스냅샷 1건의 구조 원천과 상한 초과 정보.
+
+        복원 항목에는 carried_from(원 질문)을 붙인다. 형식이 어긋난 항목은 버린다.
+        """
+        latest = self._latest_snapshot(messages)
+        if latest is None:
+            return [], None
+        question = str(latest.get("question", ""))
+        sources = [
+            {**src, CARRIED_FROM_KEY: question}
+            for src in latest.get("sources") or []
+            if _is_source_entry(src)
+        ]
+        omitted = latest.get("sources_omitted")
+        return sources, omitted if isinstance(omitted, dict) else None
+
+    @staticmethod
+    def _latest_snapshot(messages: list[ConversationMessage]) -> dict | None:
+        for msg in sorted(messages, key=lambda m: m.turn_index.value, reverse=True):
+            if msg.role == MessageRole.ASSISTANT and msg.analysis_data:
+                return msg.analysis_data
+        return None
+
+
+def _sheets(src) -> list:
+    excel = src.get("excel") if isinstance(src, dict) else None
+    sheets = excel.get("sheets") if isinstance(excel, dict) else None
+    return list(sheets.values()) if isinstance(sheets, dict) else []
+
+
+def _sheet_cells(sheet) -> int:
+    if not isinstance(sheet, dict):
+        return 0
+    return len(sheet.get("data") or []) * len(sheet.get("columns") or [])
+
+
+def _is_source_entry(src) -> bool:
+    excel = src.get("excel") if isinstance(src, dict) else None
+    return isinstance(excel, dict) and isinstance(excel.get("sheets"), dict)

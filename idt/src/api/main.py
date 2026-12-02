@@ -2717,6 +2717,8 @@ def _make_analysis_snapshot_policy() -> AnalysisSnapshotPolicy:
         raw_source_max_chars=settings.analysis_snapshot_raw_source_max_chars,
         raw_source_total_max_chars=settings.analysis_snapshot_raw_source_total_max_chars,
         raw_source_max_rows=settings.analysis_snapshot_raw_source_max_rows,
+        # analysis-source-carryover §4 C-3
+        source_max_cells=settings.analysis_snapshot_source_max_cells,
     )
 
 
