@@ -15,6 +15,7 @@
 | ma-journal-recall | completed | 100% (Check 97.8% → Act-1 Important 1·Minor 5, SC 5/6·SC-6 실측 대기, PR #202) | 2026-12-03 | [ma-journal-recall/](ma-journal-recall/) |
 | analysis-source-carryover | completed | 100% (Check 99.0% → Act-1 Minor 2, SC 6/6, 화면 후속 엑셀 1회·입력 85.3k→43.6k, PR #201·#203·#204) | 2026-12-03 | [analysis-source-carryover/](analysis-source-carryover/) |
 | ma-correlation-guard | completed | 100% (Check 97.6% → Act-1 Minor 10, SC 6/7·SC-7 실측 대기, PR #207) | 2026-12-03 | [ma-correlation-guard/](ma-correlation-guard/) |
+| answer-download-link-guard | completed | 98.25% (Check 97.8% → Act-1 Minor 1, SC 5/6 + SC-5 부분, 실사례 879 재생 확인, PR #208·#211·#212) | 2026-12-03 | [answer-download-link-guard/](answer-download-link-guard/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -73,10 +74,13 @@
 | ma-journal-recall | 매수 판단 실패(JUDGE_FAILED·PARSE_FAILED) 경로에는 `gate.journal_recall` 기록이 없음(재진입·재무 게이트와 같은 방식) — 표본 해석 때 감안 | 경미 | 표본 해석 시 |
 | ma-journal-recall | 판단 gate 기록이 늘어 판단 근거 화면 줄이 많아짐 — 접기·묶기 검토 | 화면 | 줄이 더 늘 때 |
 | analysis-source-carryover | 배포: idt만 변경, 마이그레이션 없음. 설정 `analysis_snapshot_source_max_cells`(기본 20만) 기본값으로 켜짐. 배포 전에 저장된 대화는 `sources` 키가 없어 첫 후속 요청은 기존처럼 재수집 | 배포 의존 | 다음 배포 |
-| **analysis-source-carryover** | **F-1 후속 턴 최종 답변에서 새 엑셀 다운로드 링크 누락**(세션 5527b04e…, 메시지 879). final_answer 의 링크 결정적 보정이 이미지(`append_generated_images`)에만 있고 엑셀·문서·발표 링크는 LLM 이 빼면 사라짐 | 기존 결함 | **다음 fix 사이클** |
+| **analysis-source-carryover** | **F-1 후속 턴 최종 답변에서 새 엑셀 다운로드 링크 누락**(세션 5527b04e…, 메시지 879). final_answer 의 링크 결정적 보정이 이미지(`append_generated_images`)에만 있고 엑셀·문서·발표 링크는 LLM 이 빼면 사라짐 | 기존 결함 | ✅ answer-download-link-guard 로 해결(2026-12-03) |
 | analysis-source-carryover | 후속 턴 입력이 첫 턴보다 16.5k 많음(이전 대화 + 같은 원천의 텍스트 재주입) — 구조 원천이 복원되면 같은 origin 텍스트 재주입 축소 검토 | 후속 후보 | 토큰 비용 검토 시 |
 | **ma-correlation-guard** | **배포 순서: V114 → 백엔드 → 프론트** (매수 지침 변경 없음 — 초기화 불필요). V114 는 `ma_setting.correlation_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패 | 배포 의존 | 다음 배포 |
 | ma-correlation-guard | SC-7 장중 shadow 실측 — 보유가 있는 회차의 매수 기록 `gate.correlation`. 재현(리포트 근거 일봉 31종목 465쌍): ≥0.7 28쌍 중 22쌍이 다른 섹터 | 실측 | 보유가 있는 장중 회차 |
 | ma-correlation-guard | live 전환·문턱 판단 — 다른 섹터끼리도 평균 상관 0.43 으로 시장 동조가 커서 급락장에 묶임이 늘 수 있음. 체제별 상관 분포를 보고 결정(`judgement_params` 기간·문턱·한도) | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-correlation-guard | 시장 대비 초과수익(지수 수익률을 뺀) 상관 — 시장 동조를 걷어 내고 테마 동반만 보는 방식 | 후속 후보 | live 전환 전 |
 | ma-correlation-guard | `judgement._gate_and_enter`·`__call__` 이 40줄 규칙을 넘은 채 더 길어짐(게이트 넷) — 시세 없음 갈래와 게이트 조립으로 나누는 리팩터 | 구조 | 다음 게이트 추가 전 |
+| answer-download-link-guard | 배포: idt만 변경, 마이그레이션·설정 없음. 운영 로그 `turn file links appended`(count·file_ids)로 보정 발생 빈도 확인 | 배포 의존 | 다음 배포 |
+| answer-download-link-guard | SC-5 실런 보정 발동 미관측 — LLM 링크 생략이 간헐적. 실사례 879 실데이터 재생으로만 확인 | 실측 | 운영 로그에 발생 시 |
+| answer-download-link-guard | 위임(서브) 에이전트 안에서 만든 파일 링크는 그 에이전트 최종 답변에 남아 있을 때만 상위로 전달 | 후속 후보 | 위임 경로 누락 관측 시 |
