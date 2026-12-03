@@ -146,6 +146,53 @@ class TestSaveAtTurnEnd:  # T-8
         assert data["sources_omitted"] == {"cells": 4}
 
 
+class TestOperationalLogs:  # Act-1 G-1·G-2 (Design §6 E-1·E-2)
+    @pytest.mark.asyncio
+    async def test_over_limit_logs_info_with_cells(self):
+        uc, agent, _, _ = _make_use_case(
+            final_messages=[AIMessage(content="답변")],
+            analysis_source=[_src()],
+            snapshot_policy=AnalysisSnapshotPolicy(source_max_cells=1),
+        )
+        await uc.execute(agent.id, RunAgentRequest(query="q", user_id="user-1"), "r")
+        calls = [
+            c for c in uc._logger.info.call_args_list
+            if c.args and c.args[0] == "analysis sources omitted"
+        ]
+        assert len(calls) == 1 and calls[0].kwargs["cells"] == 4
+
+    @pytest.mark.asyncio
+    async def test_within_limit_no_omitted_log(self):
+        uc, agent, _, _ = _make_use_case(
+            final_messages=[AIMessage(content="답변")], analysis_source=[_src()],
+        )
+        await uc.execute(agent.id, RunAgentRequest(query="q", user_id="user-1"), "r")
+        assert all(
+            not (c.args and c.args[0] == "analysis sources omitted")
+            for c in uc._logger.info.call_args_list
+        )
+
+    @pytest.mark.asyncio
+    async def test_dropped_entries_logged_as_warning(self):
+        broken = {"origin": "x", "excel": "not-a-dict"}
+        existing = [
+            _conv_msg(1, "user", "q"),
+            _conv_msg(
+                2, "assistant", "a", analysis_data=_snap(sources=[_src(), broken])
+            ),
+        ]
+        uc, agent, _, mock_graph = _make_use_case(existing_messages=existing)
+        req = RunAgentRequest(query="다시", user_id="user-1", session_id="sess-1")
+        await uc.execute(agent.id, req, "req-1")
+        assert len(_initial_state(mock_graph)["analysis_source"]) == 1
+        calls = [
+            c for c in uc._logger.warning.call_args_list
+            if c.args and c.args[0] == "carried sources dropped"
+        ]
+        assert len(calls) == 1
+        assert calls[0].kwargs == {"dropped": 1, "restored": 1}
+
+
 class TestNoRegression:  # T-11
     @pytest.mark.asyncio
     async def test_no_session_starts_empty(self):

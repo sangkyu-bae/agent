@@ -243,7 +243,7 @@ class AnalysisSnapshotPolicy:
 
         복원 항목에는 carried_from(원 질문)을 붙인다. 형식이 어긋난 항목은 버린다.
         """
-        latest = self._latest_snapshot(messages)
+        latest = self.latest_snapshot(messages)
         if latest is None:
             return [], None
         question = str(latest.get("question", ""))
@@ -256,7 +256,8 @@ class AnalysisSnapshotPolicy:
         return sources, omitted if isinstance(omitted, dict) else None
 
     @staticmethod
-    def _latest_snapshot(messages: list[ConversationMessage]) -> dict | None:
+    def latest_snapshot(messages: list[ConversationMessage]) -> dict | None:
+        """turn_index 가 가장 큰 assistant 스냅샷 (없으면 None)."""
         for msg in sorted(messages, key=lambda m: m.turn_index.value, reverse=True):
             if msg.role == MessageRole.ASSISTANT and msg.analysis_data:
                 return msg.analysis_data
