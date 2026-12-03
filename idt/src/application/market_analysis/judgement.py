@@ -30,6 +30,13 @@ from src.application.market_analysis.correlation_check import (
     held_symbols,
 )
 from src.application.market_analysis.criteria_block import render_criteria
+from src.application.market_analysis.distribution_check import (
+    DistributionCheck,
+    check_distribution,
+)
+from src.application.market_analysis.distribution_check import (
+    failed_check as dist_failed_check,
+)
 from src.application.market_analysis.facts import judgement_params
 from src.application.market_analysis.fundamental_gate_check import (
     check_fundamental_gate,
@@ -402,6 +409,7 @@ class BuyJudgement:
         macro = _macro_adjustment(target, checked, setting)
         legacy = _macro_adjustment(target, checked, setting, legacy=True)
         fund = check_fundamental_gate(verdict.fundamental_check, regime, setting)
+        dist = self._distribution(target, setting, request_id)
         draft = _replace(
             base,
             score=verdict.score,
@@ -439,6 +447,7 @@ class BuyJudgement:
                         **fund.gate(),
                         **recall.gate(),
                         **corr.gate(),
+                        **dist.gate(),
                         **_macro_gate(
                             macro, setting, verdict.score, regime, legacy=legacy
                         ),
@@ -462,7 +471,12 @@ class BuyJudgement:
                 momentum_count=checked.momentum_count,
                 trend_gate_hit=checked.trend_gate_hit,
                 sector_reasons=sector_reasons,
-                extra_reasons=(*reentry.reasons, *fund.reasons, *corr.reasons),
+                extra_reasons=(
+                    *reentry.reasons,
+                    *fund.reasons,
+                    *corr.reasons,
+                    *dist.reasons,
+                ),
             )
             # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
             live = macro.value if macro and setting.macro_mode == BriefMode.LIVE else 0
@@ -484,6 +498,7 @@ class BuyJudgement:
                     **fund.gate(),
                     **recall.gate(),
                     **corr.gate(),
+                    **dist.gate(),
                     **_macro_gate(
                         macro,
                         setting,
@@ -600,6 +615,24 @@ class BuyJudgement:
             regime=target.regime or None,
             setting=setting,
         )
+
+    def _distribution(
+        self,
+        target: AnalysisTarget,
+        setting: MarketAnalysisSetting,
+        request_id: str,
+    ) -> DistributionCheck:
+        """ma-distribution-days §6 — 판정 예외여도 기록은 남긴다(막지 않음)."""
+        try:
+            return check_distribution(target, setting)
+        except Exception as e:  # noqa: BLE001
+            self._logger.warning(
+                "market_analysis distribution check failed",
+                exception=e,
+                request_id=request_id,
+                symbol=target.symbol,
+            )
+            return dist_failed_check(target, setting)
 
     async def _correlation(
         self,

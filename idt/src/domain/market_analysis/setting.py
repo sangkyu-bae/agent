@@ -94,6 +94,8 @@ class MarketAnalysisSetting:
     journal_recall_mode: str = "shadow"
     # ma-correlation-guard §3.3 — 보유 종목 동반 등락 게이트 off|shadow|live
     correlation_mode: str = "shadow"
+    # ma-distribution-days §3.3 — 시장 분산일 게이트 off|shadow|live
+    distribution_mode: str = "shadow"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:

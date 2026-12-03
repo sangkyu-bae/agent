@@ -459,6 +459,29 @@ const SettingsForm = ({
         </div>
       </Card>
 
+      {/* ma-distribution-days §5 — 시장 지수 분산일 게이트 */}
+      <Card title="시장 분산일">
+        <p className="mb-3 text-xs text-fg-subtle">
+          지수가 거래량을 늘리며 내린 날(분산일)이 최근 거래일 안에 기준 이상이면 신규 매수를 하지 않습니다(기본: 0.2% 이상 하락·25거래일·5일). 코스닥 종목은 KOSDAQ, 그 밖은 KOSPI 로 셉니다. 기록만이면 판정 결과만 판단 근거에 남깁니다. 기준은 판단 임계값(distribution_decline_pct·distribution_window·distribution_threshold)으로 바꿉니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.distribution_mode}>
+            <select
+              aria-label="분산일 게이트 모드"
+              value={form.distribution_mode}
+              onChange={(e) => set('distribution_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
       <Card title="매매 원칙">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="판단에 넣을 원칙 수" error={errors.max_principles}>

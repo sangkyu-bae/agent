@@ -194,6 +194,8 @@ class SettingsBody(BaseModel):
     journal_recall_mode: Literal["off", "shadow", "on"] = "shadow"
     # ma-correlation-guard §4
     correlation_mode: Literal["off", "shadow", "live"] = "shadow"
+    # ma-distribution-days §4
+    distribution_mode: Literal["off", "shadow", "live"] = "shadow"
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -240,6 +242,7 @@ class SettingsBody(BaseModel):
             fundamental_gate_mode=self.fundamental_gate_mode,
             journal_recall_mode=self.journal_recall_mode,
             correlation_mode=self.correlation_mode,
+            distribution_mode=self.distribution_mode,
         )
 
 
@@ -288,6 +291,7 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "fundamental_gate_mode": s.fundamental_gate_mode,
         "journal_recall_mode": s.journal_recall_mode,
         "correlation_mode": s.correlation_mode,
+        "distribution_mode": s.distribution_mode,
     }
 
 

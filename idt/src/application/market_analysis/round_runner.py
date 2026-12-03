@@ -473,6 +473,7 @@ class RoundRunner:
             sector=sector,
             brief=briefed.brief if briefed else None,
             index_bars=dict(briefed.index_bars) if briefed else {},
+            index_daily=dict(snapshot.index_bars),
         )
         try:
             result = await self._pipeline.run(

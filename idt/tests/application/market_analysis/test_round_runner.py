@@ -150,6 +150,8 @@ async def test_happy_path_caps_and_records():
     assert t.provisional is True and t.round_id == 1 and t.trade_date == TODAY
     assert "KOSPI" in t.market_context and "4697.51" in t.market_context
     assert t.signals[0]["rule"] == "volume_spike"
+    # ma-distribution-days §3.6 — 체제 단계 지수 봉이 매수 대상까지 간다
+    assert set(t.index_daily) == {"KOSPI", "KOSDAQ"}
     done = [i for i in rounds.items.values() if i["status"] == "done"]
     assert all(i["report_id"] for i in done)
 

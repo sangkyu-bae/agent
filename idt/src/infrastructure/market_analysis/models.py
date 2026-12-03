@@ -225,6 +225,13 @@ class MaSettingModel(Base):
         default="shadow",
         comment="보유 종목 가격 동반 등락 게이트 모드 off|shadow|live",
     )
+    # ma-distribution-days §3.3 (V115)
+    distribution_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="시장 지수 분산일 진입 게이트 모드 off|shadow|live",
+    )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
     )

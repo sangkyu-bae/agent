@@ -10,6 +10,7 @@ import {
   decisionChecks,
   decisionF2Note,
   decisionCorrelationNote,
+  decisionDistributionNote,
   decisionFundamentalGateNote,
   decisionJournalRecallNote,
   decisionReentryNote,
@@ -36,6 +37,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
   const fundamentalGate = decisionFundamentalGateNote(decision.gate);
   const recall = decisionJournalRecallNote(decision.gate);
   const correlation = decisionCorrelationNote(decision.gate);
+  const distribution = decisionDistributionNote(decision.gate);
   return (
     <div data-testid={`decision-evidence-${decision.id}`} className="mt-2 space-y-2 text-sm">
       {showRationale && decision.rationale?.trim() && (
@@ -71,6 +73,8 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
       {recall && <p className="text-xs text-fg-muted">{recall}</p>}
       {/* ma-correlation-guard §5 — 보유 종목 가격 동반 등락 */}
       {correlation && <p className="text-xs text-fg-muted">{correlation}</p>}
+      {/* ma-distribution-days §5 — 시장 분산일 */}
+      {distribution && <p className="text-xs text-fg-muted">{distribution}</p>}
     </div>
   );
 };
