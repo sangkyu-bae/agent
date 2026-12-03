@@ -560,3 +560,20 @@ class FakeSettings:
 
     async def get(self, request_id):
         return self.setting
+
+
+class FakeJournalRecall:
+    """application.ports.JournalRecallReader — ma-journal-recall §3.2."""
+
+    def __init__(self, cases=None, fail=False) -> None:
+        self.cases = list(cases or [])
+        self.fail = fail
+        self.calls = 0
+
+    async def recall_cases(self, *, limit, request_id):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("recall_cases 실패")
+        return sorted(
+            self.cases, key=lambda c: (c.exit_at, c.journal_id), reverse=True
+        )[:limit]

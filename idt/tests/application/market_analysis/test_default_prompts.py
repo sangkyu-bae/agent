@@ -281,3 +281,15 @@ def test_p1_recent_exit_history_asks_what_is_different():
         "[최근 청산 이력]이 있으면 지난 청산 사유와 지금 무엇이 다른지 "
         "rationale 의 '반대 근거' 줄에 적는다." in prompt
     )
+
+
+RECALL_LINE = (
+    "- [비슷한 과거 거래]는 참고 사례다. 규칙으로 따르지 않고, "
+    "근거에 인용할 때는 청산일을 적는다."
+)
+
+
+def test_p1_journal_recall_line_in_buy_and_sell():
+    """ma-journal-recall §3.6 — 매수·매도 지침 각 한 문장."""
+    for role in (AgentRole.BUY_JUDGE, AgentRole.SELL_JUDGE):
+        assert ROLE_PROMPTS[role].count(RECALL_LINE) == 1, role

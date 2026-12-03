@@ -154,3 +154,15 @@ def test_fundamental_max_fails_out_of_range_is_rejected():
     assert "judgement_params" in _errors(
         judgement_params={"fundamental_max_fails_bear": 5}
     )
+
+
+# ma-journal-recall §3.3 — 과거 거래 주입 모드 (on 은 live 가 아님)
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "on"])
+def test_journal_recall_modes_are_valid(mode):
+    assert _errors(journal_recall_mode=mode) == {}
+
+
+def test_live_is_not_a_journal_recall_mode():
+    assert "journal_recall_mode" in _errors(journal_recall_mode="live")

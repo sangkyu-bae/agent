@@ -255,3 +255,21 @@ async def test_fundamental_gate_mode_round_trip_and_default(factory):
     async with factory() as session:
         got = await SettingRepository(session, MagicMock()).get("r")
     assert got.fundamental_gate_mode == "live"
+
+
+async def test_journal_recall_mode_round_trip_and_default(factory):
+    """ma-journal-recall §3.3 — V113 컬럼 저장·조회, 비어 있으면 shadow."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    assert MarketAnalysisSetting.defaults().journal_recall_mode == "shadow"
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(), journal_recall_mode="on"
+    )
+    await SessionSettingWriter(factory, MagicMock()).save(
+        setting, updated_by="7", request_id="r"
+    )
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.journal_recall_mode == "on"

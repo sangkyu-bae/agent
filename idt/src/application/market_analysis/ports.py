@@ -27,6 +27,7 @@ from src.domain.market_analysis.account import (
 )
 from src.domain.market_analysis.entry_diagnostics import GateRow
 from src.domain.market_analysis.index_chart import IndexBar
+from src.domain.market_analysis.journal_recall import JournalCase
 from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.principle import (
     ClosedPosition,
@@ -406,6 +407,17 @@ class PrincipleReader(Protocol):
     async def active(
         self, *, scope: str, limit: int, request_id: str
     ) -> list[ActivePrinciple]: ...
+
+
+class JournalRecallReader(Protocol):
+    """ma-journal-recall §3.2 — 판단용 저널 후보, 최근 청산 순.
+
+    저널 + 청산 포지션 + 진입 체제(매수 판단).
+    """
+
+    async def recall_cases(
+        self, *, limit: int, request_id: str
+    ) -> list[JournalCase]: ...
 
 
 class JournalStore(Protocol):

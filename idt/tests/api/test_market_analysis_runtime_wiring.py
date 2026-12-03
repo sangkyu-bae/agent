@@ -114,3 +114,16 @@ def test_api_dependency_points_at_runtime_or_none(monkeypatch):
     app = FastAPI()
     assert di.wire_market_analysis(app, broken) is True
     assert app.dependency_overrides[ma_router.get_market_analysis_api]() is None
+
+
+def test_journal_recall_reader_is_wired_into_buy_and_sell(monkeypatch):
+    """ma-journal-recall §9 — 매수·매도 판단 모두 저널 저장소를 받는다."""
+    from src.infrastructure.market_analysis.journal_repository import (
+        JournalRepository,
+    )
+
+    monkeypatch.setattr(di, "get_market_analysis", lambda: _parts(ticker=False))
+    assert di.wire_market_analysis(FastAPI(), lambda: _platform([])) is True
+    rr = di.get_runtime().round_runner
+    assert isinstance(rr._after_report._journals, JournalRepository)
+    assert isinstance(rr._positions._journals, JournalRepository)

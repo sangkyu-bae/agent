@@ -27,6 +27,12 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from src.application.market_analysis.evidence import INDICATORS
+from src.application.market_analysis.journal_recall_check import (
+    JournalRecallCheck,
+    check_journal_recall,
+    load_cases,
+    recall_enabled,
+)
 from src.application.market_analysis.judgement import (
     active_principles,
     render_principles,
@@ -34,6 +40,7 @@ from src.application.market_analysis.judgement import (
 from src.application.market_analysis.ports import (
     AgentRunner,
     DecisionStore,
+    JournalRecallReader,
     MarketTools,
     PositionStore,
     PrincipleReader,
@@ -58,6 +65,7 @@ from src.domain.market_analysis.account import (
     StopRatchet,
 )
 from src.domain.market_analysis.disclosure import DisclosureCheck
+from src.domain.market_analysis.journal_recall import JournalCase
 from src.domain.market_analysis.round import RoundSchedulePolicy
 from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.setting import MarketAnalysisSetting
@@ -152,6 +160,7 @@ class PositionManager:
         logger: LoggerInterface,
         now_utc: Callable[[], datetime],
         on_closed: OnClosed | None = None,
+        journals: JournalRecallReader | None = None,
     ) -> None:
         self._tools = tools
         self._runner = runner
@@ -163,6 +172,7 @@ class PositionManager:
         self._logger = logger
         self._now_utc = now_utc
         self._on_closed = on_closed
+        self._journals = journals
 
     async def manage(
         self,
@@ -195,6 +205,7 @@ class PositionManager:
             tuple(p.id for p in principles),
             run_slots,
             late_round=hhmm >= setting.late_exit_time,
+            recall=await self._recall_cases(setting, request_id),
         )
 
         unpriced = tuple(p.symbol for p in held if p.symbol not in prices)
@@ -317,7 +328,10 @@ class PositionManager:
             price_at_decision=price,
             regime=ctx.regime,
             provisional=ctx.provisional,
-            gate={"disclosures": disclosures.to_gate()},
+            gate={
+                "disclosures": disclosures.to_gate(),
+                **_recall(position, ctx).gate(),
+            },
         )
 
     async def _record_exit(
@@ -522,6 +536,15 @@ class PositionManager:
             :INDICATORS_MAX
         ]
 
+    async def _recall_cases(
+        self, setting: MarketAnalysisSetting, request_id: str
+    ) -> tuple[JournalCase, ...] | None | bool:
+        if not recall_enabled(self._journals, setting):
+            return False
+        assert self._journals is not None
+        cases = await load_cases(self._journals, self._logger, request_id)
+        return None if cases is None else tuple(cases)
+
     def _context(
         self,
         position: Position,
@@ -550,10 +573,25 @@ class PositionManager:
                 ),
                 f"[최근 지표 — 도구 결과 그대로]\n{indicators}",
                 f"[매수 당시 근거]\n{position.buy_rationale or '데이터 없음'}",
+                # ma-journal-recall §2.1 — on 이고 고른 사례가 있을 때만 (빈 블록 없음)
+                *filter(None, [_recall(position, ctx).block]),
                 f"[시장 체제]\n{ctx.regime or '데이터 없음'}",
                 ctx.principles_text,
             ]
         )
+
+
+def _recall(position: Position, ctx: _Ctx) -> JournalRecallCheck:
+    """회차에 한 번 받은 저널 후보로 포지션마다 고른다 (순수 — 두 번 불러도 같다)."""
+    if ctx.recall is False:
+        return JournalRecallCheck()
+    return check_journal_recall(
+        None if ctx.recall is None else ctx.recall,
+        symbol=position.symbol,
+        sector=position.sector,
+        regime=ctx.regime,
+        setting=ctx.setting,
+    )
 
 
 def _regime(value: str | None) -> Regime:
@@ -603,3 +641,5 @@ class _Ctx:
     principle_ids: tuple[int, ...]
     run_slots: asyncio.Semaphore
     late_round: bool = True
+    # ma-journal-recall §2.1 — 회차당 1회. False 끔(off·미주입), None 조회 실패
+    recall: tuple[JournalCase, ...] | None | bool = False

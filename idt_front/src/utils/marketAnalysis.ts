@@ -5,6 +5,8 @@ import {
   MACRO_CODE_LABELS,
   MACRO_MODE_LABELS,
   MOMENTUM_SIGNAL_LABELS,
+  RECALL_MATCH_LABELS,
+  RECALL_MODE_LABELS,
   REGIME_LABELS,
   SKIP_REASON_LABELS,
   type MarketAnalysisSettings,
@@ -263,6 +265,23 @@ export const decisionF2Note = (gate: MarketDecision['gate']): string | null => {
   return `서버 F2 ${result} — ${s.reason}${basis} · ${mode}${llm}`;
 };
 
+/** ma-journal-recall §5 — 비슷한 과거 거래 한 줄 (기록 없으면 null). 사례마다 첫 매칭으로 센다 */
+export const decisionJournalRecallNote = (gate: MarketDecision['gate']): string | null => {
+  const r = gate?.journal_recall;
+  if (!r) return null;
+  const mode = RECALL_MODE_LABELS[r.mode] ?? r.mode;
+  if (r.error) return `과거 거래 — ${r.error} · ${mode}`;
+  const picked = r.picked ?? [];
+  if (!picked.length) return `과거 거래 — 비슷한 사례 없음 (후보 ${r.candidates ?? 0}) · ${mode}`;
+  const counts = new Map<string, number>();
+  for (const p of picked) {
+    const key = p.match[0] ?? '';
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const reasons = [...counts].map(([k, n]) => `${RECALL_MATCH_LABELS[k] ?? k} ${n}`).join('·');
+  return `과거 거래 — ${picked.length}건 (${reasons}) · ${mode}`;
+};
+
 /** ma-fundamental-gate §5 — 약세장 재무 게이트 한 줄 (기록 없음·대상 체제 아님이면 null) */
 export const decisionFundamentalGateNote = (gate: MarketDecision['gate']): string | null => {
   const g = gate?.fundamental_gate;
@@ -317,4 +336,5 @@ export const hasDecisionEvidence = (
   decisionMacroNote(d.gate) !== null ||
   decisionF2Note(d.gate) !== null ||
   decisionReentryNote(d.gate) !== null ||
-  decisionFundamentalGateNote(d.gate) !== null;
+  decisionFundamentalGateNote(d.gate) !== null ||
+  decisionJournalRecallNote(d.gate) !== null;

@@ -213,11 +213,12 @@ def build_runtime(
     regimes = RegimeRepository(sf, logger)
     briefs = BriefRepository(sf, logger)
     principles = PrincipleRepository(sf, logger)
+    journals = JournalRepository(sf, logger)
     journal_writer = JournalWriter(
         tools=tools,
         runner=runner,
         roles=roles,
-        journals=JournalRepository(sf, logger),
+        journals=journals,
         principles=principles,
         settings=settings_reader,
         extractor=extractor,
@@ -234,6 +235,8 @@ def build_runtime(
         principles=principles,
         logger=logger,
         now_utc=_utcnow,
+        # ma-journal-recall §9 — 매수·매도 판단에 비슷한 과거 거래
+        journals=journals,
     )
     round_runner = RoundRunner(
         tools=tools,

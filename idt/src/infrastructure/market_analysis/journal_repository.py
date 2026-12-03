@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import ActivePrinciple
+from src.domain.market_analysis.journal_recall import JournalCase
 from src.domain.market_analysis.principle import (
     ClosedPosition,
     DecisionSummary,
@@ -130,6 +131,46 @@ class JournalRepository:
                 return int(row.id)
         except IntegrityError:
             return None
+
+    async def recall_cases(self, *, limit: int, request_id: str) -> list[JournalCase]:
+        """ma-journal-recall §3.2 — 저널 ⨝ 청산 포지션 ⟕ 매수 판단, 최근 청산 순."""
+        j, p, d = MaJournalModel, MaPositionModel, MaDecisionModel
+        stmt = (
+            select(j.id, j.one_line, j.lessons, p, d.regime)
+            .join(p, p.id == j.position_id)
+            .outerjoin(d, d.id == p.buy_decision_id)
+            .where(p.status == "closed", p.exit_at.is_not(None))
+            .order_by(p.exit_at.desc(), j.id.desc())
+            .limit(limit)
+        )
+        async with self._sf() as session:
+            rows = (await session.execute(stmt)).all()
+        return [_case(*row) for row in rows]
+
+
+def _case(
+    journal_id: int, one_line: Any, lessons: Any, p: Any, regime: Any
+) -> JournalCase:
+    return JournalCase(
+        journal_id=int(journal_id),
+        symbol=p.symbol,
+        name=p.name,
+        sector=p.sector,
+        entry_regime=regime,
+        exit_at=p.exit_at,
+        exit_reason=p.exit_reason,
+        profit_rate=_dec(p.profit_rate),
+        holding_days=p.holding_days,
+        one_line=one_line,
+        lessons=_lessons(lessons),
+    )
+
+
+def _lessons(raw: Any) -> tuple[str, ...]:
+    """Analysis G-2 — JSON 이 리스트일 때만, 문자열 항목만 (문자열·dict 는 빈 값)."""
+    if not isinstance(raw, list):
+        return ()
+    return tuple(x for x in raw if isinstance(x, str))
 
 
 class PrincipleRepository:

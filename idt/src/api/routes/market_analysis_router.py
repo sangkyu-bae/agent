@@ -190,6 +190,8 @@ class SettingsBody(BaseModel):
     reentry_mode: Literal["off", "shadow", "live"] = "shadow"
     # ma-fundamental-gate §4 — 약세장 재무 미달 게이트 모드
     fundamental_gate_mode: Literal["off", "shadow", "live"] = "shadow"
+    # ma-journal-recall §4 — 비슷한 과거 거래 주입 모드 (on, live 아님)
+    journal_recall_mode: Literal["off", "shadow", "on"] = "shadow"
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -234,6 +236,7 @@ class SettingsBody(BaseModel):
             industry_f2_mode=self.industry_f2_mode,
             reentry_mode=self.reentry_mode,
             fundamental_gate_mode=self.fundamental_gate_mode,
+            journal_recall_mode=self.journal_recall_mode,
         )
 
 
@@ -280,6 +283,7 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "industry_f2_mode": s.industry_f2_mode,
         "reentry_mode": s.reentry_mode,
         "fundamental_gate_mode": s.fundamental_gate_mode,
+        "journal_recall_mode": s.journal_recall_mode,
     }
 
 
