@@ -497,3 +497,69 @@ def test_render_drops_latest_when_fiscal_year_is_not_december():
 def test_render_marks_unfiled_latest_report():
     text = _latest_text({"year": 2026, "report": "half", "items": []})
     assert "[근거 dart_financials_latest] 데이터 없음 (보고서 미제출)" in text
+
+
+# ── dart-latest-financials Act-1: 연결재무제표가 없는 회사(실측 카카오뱅크) ──
+
+
+def _cfs_less(args):
+    # 실호출(2026-12-03, 323410): CFS 요청은 items=[]·available_fs=["OFS"],
+    # fs="OFS" 로 다시 부르면 항목이 온다
+    if args.get("fs") == "OFS":
+        return {
+            "year": args["year"],
+            "report": args["report"],
+            "fs": "OFS",
+            "available_fs": ["OFS"],
+            "items": [_fin_item("매출액", 1, 1)],
+        }
+    return {
+        "year": args["year"],
+        "report": args["report"],
+        "fs": "CFS",
+        "available_fs": ["OFS"],
+        "items": [],
+    }
+
+
+async def test_run_prefetch_retries_with_ofs_before_falling_back():
+    tools = FakeTools()
+    tools.payloads["get_financials"] = _cfs_less
+    outcomes = await run_prefetch(
+        tools, [_fin_call()], setting=SETTING, run_as_user_id="7", request_id="r"
+    )
+    # 앞 보고서로 내려가지 않고 같은 보고서를 별도재무제표로 다시 부른다
+    assert [(c[2]["report"], c[2].get("fs")) for c in tools.calls] == [
+        ("q3", None),
+        ("q3", "OFS"),
+    ]
+    payload = outcomes[EvidenceKey.DART_FINANCIALS_LATEST].payload
+    assert payload["fs"] == "OFS" and payload["items"]
+
+
+async def test_ofs_retry_carries_into_fallback_when_still_empty():
+    tools = FakeTools()
+
+    def unfiled_q3(args):
+        if args["report"] == "q3":
+            return {**_cfs_less(args), "items": []}
+        return _cfs_less(args)
+
+    tools.payloads["get_financials"] = unfiled_q3
+    await run_prefetch(
+        tools, [_fin_call()], setting=SETTING, run_as_user_id="7", request_id="r"
+    )
+    # q3 CFS(빈) → q3 OFS(빈, 미제출) → half 는 처음부터 OFS
+    assert [(c[2]["report"], c[2].get("fs")) for c in tools.calls] == [
+        ("q3", None),
+        ("q3", "OFS"),
+        ("half", "OFS"),
+    ]
+
+
+def test_render_does_not_call_cfs_less_company_unfiled():
+    text = _latest_text(
+        {"year": 2026, "report": "q3", "available_fs": ["OFS"], "items": []}
+    )
+    assert "보고서 미제출" not in text
+    assert "연결재무제표 없음" in text
