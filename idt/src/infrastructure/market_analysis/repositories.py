@@ -84,6 +84,9 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         # ma-fundamental-gate §3.3 (V112)
         "fundamental_gate_mode": row.fundamental_gate_mode
         or defaults.fundamental_gate_mode,
+        # ma-journal-recall §3.3 (V113)
+        "journal_recall_mode": row.journal_recall_mode
+        or defaults.journal_recall_mode,
     }
 
 
@@ -154,6 +157,7 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "industry_f2_mode": s.industry_f2_mode,
         "reentry_mode": s.reentry_mode,
         "fundamental_gate_mode": s.fundamental_gate_mode,
+        "journal_recall_mode": s.journal_recall_mode,
     }
 
 

@@ -506,3 +506,15 @@ def test_fundamental_gate_mode_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "fundamental_gate_mode": "on"}
     )
     assert res.status_code == 422
+
+
+def test_journal_recall_mode_in_settings():
+    """ma-journal-recall §4 — 설정 응답·저장에 모드, 잘못된 값은 422."""
+    client, api = _client()
+    assert client.get(f"{BASE}/settings").json()["journal_recall_mode"] == "shadow"
+    client.put(f"{BASE}/settings", json={**SETTINGS_BODY, "journal_recall_mode": "on"})
+    assert api.update_settings.execute.call_args.args[0].journal_recall_mode == "on"
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "journal_recall_mode": "live"}
+    )
+    assert res.status_code == 422

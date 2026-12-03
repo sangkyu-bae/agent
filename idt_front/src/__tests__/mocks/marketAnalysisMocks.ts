@@ -328,6 +328,7 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   industry_f2_mode: 'shadow',
   reentry_mode: 'shadow',
   fundamental_gate_mode: 'shadow',
+  journal_recall_mode: 'shadow',
 };
 
 export const MA_ROLE_AGENTS: RoleAgentsResponse = {

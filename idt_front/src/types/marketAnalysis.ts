@@ -215,6 +215,8 @@ export interface MarketDecision {
     reentry?: ReentryRecord;
     // ma-fundamental-gate §3.4 — 약세장 재무 미달 게이트 (모드 off 면 없다)
     fundamental_gate?: FundamentalGateRecord;
+    // ma-journal-recall §3.4 — 비슷한 과거 거래 (모드 off·저장소 없음이면 없다)
+    journal_recall?: JournalRecallRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
     disclosures?: DisclosureGateRecord;
     // ma-entry-gate-diagnostics §3.2 — 매수 가격 조건 진단 (이전 판단에는 없다)
@@ -422,6 +424,8 @@ export interface MarketAnalysisSettings {
   reentry_mode: string;
   // ma-fundamental-gate §3.3 — 약세장 재무 미달 게이트 off|shadow|live
   fundamental_gate_mode: string;
+  // ma-journal-recall §3.3 — 비슷한 과거 거래 주입 off|shadow|on
+  journal_recall_mode: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -785,6 +789,14 @@ export interface FundamentalServerRecord {
   mismatch?: boolean;
 }
 
+/** ma-journal-recall §3.4 — 조회 실패면 mode·error 만 온다 */
+export interface JournalRecallRecord {
+  mode: string;
+  error?: string;
+  candidates?: number;
+  picked?: { journal_id: number; symbol: string; score: number; match: string[] }[];
+}
+
 /** ma-fundamental-gate §3.4 — 대상 체제가 아니면 applies false, 재무 확인이 없으면 fails null */
 export interface FundamentalGateRecord {
   mode: string;
@@ -907,6 +919,18 @@ export const MACRO_MODE_LABELS: Record<string, string> = {
   off: '끔',
   shadow: '기록만',
   live: '적용',
+};
+// ma-journal-recall §5 — 켜는 값이 live 가 아니라 on 이라 표를 따로 둔다
+export const RECALL_MODES = ['off', 'shadow', 'on'] as const;
+export const RECALL_MODE_LABELS: Record<string, string> = {
+  off: '끔',
+  shadow: '기록만',
+  on: '적용',
+};
+export const RECALL_MATCH_LABELS: Record<string, string> = {
+  same_symbol: '같은 종목',
+  same_sector: '같은 섹터',
+  same_regime: '같은 체제',
 };
 export const MACRO_BASES = ['median', 'market'] as const;
 export const MACRO_BASIS_LABELS: Record<string, string> = {

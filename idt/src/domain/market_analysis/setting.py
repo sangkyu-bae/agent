@@ -90,6 +90,8 @@ class MarketAnalysisSetting:
     reentry_mode: str = "shadow"
     # ma-fundamental-gate §3.3 (V112) — 약세장 재무 미달 게이트 off|shadow|live
     fundamental_gate_mode: str = "shadow"
+    # ma-journal-recall §3.3 (V113) — 비슷한 과거 거래 주입 off|shadow|on
+    journal_recall_mode: str = "shadow"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:

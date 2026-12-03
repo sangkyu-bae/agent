@@ -10,6 +10,7 @@ import {
   decisionChecks,
   decisionF2Note,
   decisionFundamentalGateNote,
+  decisionJournalRecallNote,
   decisionReentryNote,
   decisionMacroNote,
   decisionServerFacts,
@@ -32,6 +33,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
   const f2 = decisionF2Note(decision.gate);
   const reentry = decisionReentryNote(decision.gate);
   const fundamentalGate = decisionFundamentalGateNote(decision.gate);
+  const recall = decisionJournalRecallNote(decision.gate);
   return (
     <div data-testid={`decision-evidence-${decision.id}`} className="mt-2 space-y-2 text-sm">
       {showRationale && decision.rationale?.trim() && (
@@ -63,6 +65,8 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
       {reentry && <p className="text-xs text-fg-muted">{reentry}</p>}
       {/* ma-fundamental-gate §5 — 약세장 재무 미달 게이트 */}
       {fundamentalGate && <p className="text-xs text-fg-muted">{fundamentalGate}</p>}
+      {/* ma-journal-recall §5 — 비슷한 과거 거래 */}
+      {recall && <p className="text-xs text-fg-muted">{recall}</p>}
     </div>
   );
 };

@@ -26,9 +26,16 @@ from src.application.market_analysis.facts import judgement_params
 from src.application.market_analysis.fundamental_gate_check import (
     check_fundamental_gate,
 )
+from src.application.market_analysis.journal_recall_check import (
+    JournalRecallCheck,
+    check_journal_recall,
+    load_cases,
+    recall_enabled,
+)
 from src.application.market_analysis.ports import (
     AgentRunner,
     DecisionStore,
+    JournalRecallReader,
     MarketTools,
     PositionStore,
     PrincipleReader,
@@ -254,6 +261,7 @@ class BuyJudgement:
         principles: PrincipleReader | None,
         logger: LoggerInterface,
         now_utc: Callable[[], datetime],
+        journals: JournalRecallReader | None = None,
     ) -> None:
         self._tools = tools
         self._runner = runner
@@ -264,6 +272,7 @@ class BuyJudgement:
         self._principles = principles
         self._logger = logger
         self._now_utc = now_utc
+        self._journals = journals
         self._entry_lock = asyncio.Lock()
 
     async def __call__(
@@ -305,6 +314,7 @@ class BuyJudgement:
         exits = await self._recent_exits(
             target.symbol, base.created_at, setting, request_id
         )
+        recall = await self._recall(target, setting, request_id)
         outcome = await self._runner.run(
             agent_id=agent_id,
             query=(
@@ -312,7 +322,7 @@ class BuyJudgement:
                 "지침의 JSON 코드블록 하나로만 답하라."
             ),
             reference_context=self._context(
-                target, result, setting, regime, held, principles, exits
+                target, result, setting, regime, held, principles, exits, recall.block
             ),
             run_as_user_id=setting.run_as_user_id or "",
             request_id=request_id,
@@ -356,6 +366,7 @@ class BuyJudgement:
             request_id,
             _level_input(target, result),
             check_reentry(exits, setting, base.created_at),
+            recall,
         )
         return cost
 
@@ -369,6 +380,7 @@ class BuyJudgement:
         request_id: str,
         level_input: _LevelInput | None = None,
         reentry: ReentryCheck = ReentryCheck(),
+        recall: JournalRecallCheck = JournalRecallCheck(),
     ) -> None:
         verdict = checked.verdict
         sector = target.sector
@@ -408,6 +420,7 @@ class BuyJudgement:
                         "sector": sector_record,
                         **reentry.gate(),
                         **fund.gate(),
+                        **recall.gate(),
                         **_macro_gate(
                             macro, setting, verdict.score, regime, legacy=legacy
                         ),
@@ -452,6 +465,7 @@ class BuyJudgement:
                     "sector": sector_record,
                     **reentry.gate(),
                     **fund.gate(),
+                    **recall.gate(),
                     **_macro_gate(
                         macro,
                         setting,
@@ -519,6 +533,7 @@ class BuyJudgement:
         held: list[Position],
         principles: list[ActivePrinciple],
         exits: list[RecentExit] | None = None,
+        recall_block: str = "",
     ) -> str:
         header = result.header.render() if result.header is not None else ""
         criteria = render_criteria(
@@ -535,6 +550,7 @@ class BuyJudgement:
         parts = [
             criteria,
             history,
+            recall_block,
             f"[리포트 요약]\n{result.summary[:SUMMARY_MAX]}",
             f"[투자 시나리오]\n{result.strategy[:STRATEGY_MAX]}",
             _fundamentals_block(getattr(result, "fundamentals", None)),
@@ -545,6 +561,27 @@ class BuyJudgement:
             render_principles(principles),
         ]
         return "\n\n".join(p for p in parts if p)
+
+    async def _recall(
+        self,
+        target: AnalysisTarget,
+        setting: MarketAnalysisSetting,
+        request_id: str,
+    ) -> JournalRecallCheck:
+        """ma-journal-recall §2.1 — 판단마다 저널 후보 1회 조회 (고르기·모드는 응용)."""
+        if not recall_enabled(self._journals, setting):
+            return JournalRecallCheck()
+        assert self._journals is not None
+        cases = await load_cases(self._journals, self._logger, request_id)
+        sector = target.sector.name if target.sector else None
+        return check_journal_recall(
+            cases,
+            symbol=target.symbol,
+            sector=sector,
+            # Analysis G-5 — 체제 없음은 None 그대로(neutral 매칭 안 함, 매도와 같게)
+            regime=target.regime or None,
+            setting=setting,
+        )
 
     async def _recent_exits(
         self,

@@ -25,6 +25,7 @@ _ALTERS = (
     _MIGRATION / "V110__ma_setting_industry_f2_mode.sql",
     _MIGRATION / "V111__ma_setting_reentry_mode.sql",
     _MIGRATION / "V112__ma_setting_fundamental_gate_mode.sql",
+    _MIGRATION / "V113__ma_setting_journal_recall_mode.sql",
 )
 
 EXPECTED_TABLES = {

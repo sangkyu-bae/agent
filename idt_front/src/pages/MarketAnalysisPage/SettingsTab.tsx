@@ -10,6 +10,8 @@ import {
   MACRO_BASIS_LABELS,
   MACRO_MODES,
   MACRO_MODE_LABELS,
+  RECALL_MODES,
+  RECALL_MODE_LABELS,
   RANKING_KIND_LABELS,
   RANKING_KINDS,
   REGIME_LABELS,
@@ -381,6 +383,29 @@ const SettingsForm = ({
               {MACRO_MODES.map((m) => (
                 <option key={m} value={m}>
                   {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
+      {/* ma-journal-recall §5 — 비슷한 과거 거래(매매일지) */}
+      <Card title="비슷한 과거 거래(매매일지)">
+        <p className="mb-3 text-xs text-fg-subtle">
+          청산 저널에서 같은 종목·섹터·체제의 과거 거래를 최대 3건 골라 매수·매도 판단에 사실로 보여 줍니다. 기록만이면 고른 결과만 판단 근거에 남깁니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.journal_recall_mode}>
+            <select
+              aria-label="과거 거래 주입 모드"
+              value={form.journal_recall_mode}
+              onChange={(e) => set('journal_recall_mode', e.target.value)}
+              className={inputClass}
+            >
+              {RECALL_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {RECALL_MODE_LABELS[m]}
                 </option>
               ))}
             </select>

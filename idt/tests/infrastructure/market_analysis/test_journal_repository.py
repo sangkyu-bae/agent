@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import AsyncGenerator
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock
 
@@ -220,3 +220,98 @@ async def test_mark_entry_failed_only_reverts_enter(factory):
     async with factory() as s:
         row = await s.get(MaDecisionModel, did)
     assert (row.decision, row.skip_reason) == ("skip", "ENTRY_FAILED: x")
+
+
+# ── ma-journal-recall §3.2 — 판단용 저널 후보 ──
+
+
+async def _closed(factory, symbol, exit_at, *, sector=None, regime=None):
+    async with factory() as s, s.begin():
+        decision_id = None
+        if regime is not None:
+            d = MaDecisionModel(
+                kind="buy",
+                symbol=symbol,
+                decision="enter",
+                created_at=exit_at - timedelta(days=2),
+                regime=regime,
+            )
+            s.add(d)
+            await s.flush()
+            decision_id = int(d.id)
+        p = MaPositionModel(
+            symbol=symbol,
+            name=f"종목{symbol}",
+            sector=sector,
+            status="closed",
+            slot_weight=D("1"),
+            entry_price=D("10000"),
+            entry_at=exit_at - timedelta(days=2),
+            target_price=D("12000"),
+            stop_loss=D("9500"),
+            exit_price=D("9058"),
+            exit_at=exit_at,
+            exit_reason="stop",
+            profit_rate=D("-9.4200"),
+            holding_days=2,
+            buy_decision_id=decision_id,
+            created_at=exit_at,
+            updated_at=exit_at,
+        )
+        s.add(p)
+        await s.flush()
+        return int(p.id)
+
+
+async def test_recall_cases_join_order_and_limit(factory):
+    repo = JournalRepository(factory, MagicMock())
+    old = await _closed(factory, "005930", datetime(2026, 11, 20), regime="neutral")
+    new = await _closed(
+        factory,
+        "060560",
+        datetime(2026, 11, 26, 11),
+        sector="유통",
+        regime="strong_bear",
+    )
+    none = await _closed(factory, "000660", datetime(2026, 11, 25))  # 매수 판단 없음
+    three = ["교훈1", "교훈2", "교훈3"]
+    for pid, lessons in ((old, ["a"]), (new, three), (none, None)):
+        await repo.save_journal(
+            _draft(pid, one_line=f"요약{pid}", lessons=tuple(lessons or ())), "r"
+        )
+    await _position(factory, status="open")  # 저널 없음 — 나오지 않음
+
+    got = await repo.recall_cases(limit=50, request_id="r")
+    assert [c.symbol for c in got] == ["060560", "000660", "005930"]  # 최근 청산 순
+    first = got[0]
+    assert (first.sector, first.entry_regime, first.exit_reason) == (
+        "유통",
+        "strong_bear",
+        "stop",
+    )
+    assert first.profit_rate == D("-9.4200") and first.holding_days == 2
+    assert first.lessons == ("교훈1", "교훈2", "교훈3")
+    assert got[1].entry_regime is None and got[1].lessons == ()
+    assert len(await repo.recall_cases(limit=2, request_id="r")) == 2
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        ("한 줄 문자열", ()),
+        ({"a": "b"}, ()),
+        (["교훈", 3, None, "둘째"], ("교훈", "둘째")),
+    ],
+)
+async def test_recall_cases_keep_only_string_lessons(factory, stored, expected):
+    """Analysis G-2 — lessons 가 리스트가 아니면 비우고, 리스트면 문자열만."""
+    repo = JournalRepository(factory, MagicMock())
+    pid = await _closed(factory, "060560", datetime(2026, 11, 26))
+    async with factory() as s, s.begin():
+        s.add(
+            MaJournalModel(
+                position_id=pid, one_line="요약", lessons=stored, created_at=NOW
+            )
+        )
+    (case,) = await repo.recall_cases(limit=5, request_id="r")
+    assert case.lessons == expected

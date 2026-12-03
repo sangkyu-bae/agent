@@ -1175,3 +1175,97 @@ async def test_fg_j8_live_fundamental_gate_also_blocks_the_macro_would_gate():
     assert "FUNDAMENTAL_GATE(F2, bear)" in d.gate["reasons"]
     assert d.gate["macro"]["would_pass"] is False  # 브리프 +1 만 보면 통과였을 것
     assert positions.rows == {}
+
+
+# ── ma-journal-recall §2.1·§3.4 — 비슷한 과거 거래 (매수) ──
+
+from src.domain.market_analysis.journal_recall import JournalCase  # noqa: E402
+
+from .fakes import FakeJournalRecall  # noqa: E402
+
+RECALL_HEAD = "[비슷한 과거 거래"
+CASE = JournalCase(
+    journal_id=7,
+    symbol="000660",
+    name="SK하이닉스",
+    sector="전기·전자",
+    entry_regime="bull",
+    exit_at=datetime(2026, 11, 20, 6, 0),
+    exit_reason="stop",
+    profit_rate=D("-5.10"),
+    holding_days=3,
+    one_line="돌파 실패 후 손절",
+    lessons=("거래량 없는 돌파는 믿지 않는다",),
+)
+
+
+async def _run_recall(mode, journals="fake", quote_fail=False):
+    setting = dataclasses.replace(SETTING, journal_recall_mode=mode)
+    judge, runner, positions, decisions, tools = _judge(answer=ENTER_V2)
+    fake = FakeJournalRecall([CASE]) if journals == "fake" else journals
+    judge._journals = fake
+    if quote_fail:
+        tools.fail.add("get_quote")
+    await judge(_v2_target(), _v2_result(), setting, "r")
+    return runner.runs[0]["reference_context"], decisions.rows[0], fake
+
+
+async def test_jr1_off_does_not_look_up():
+    ctx, d, fake = await _run_recall("off")
+    assert fake.calls == 0 and "journal_recall" not in d.gate
+    assert RECALL_HEAD not in ctx
+
+
+async def test_jr2_shadow_records_without_changing_the_input():
+    off_ctx, _, _ = await _run_recall("off")
+    ctx, d, fake = await _run_recall("shadow")
+    assert ctx == off_ctx and fake.calls == 1
+    assert d.gate["journal_recall"] == {
+        "mode": "shadow",
+        "candidates": 1,
+        "picked": [
+            {
+                "journal_id": 7,
+                "symbol": "000660",
+                "score": 6,
+                "match": ["same_symbol", "same_sector", "same_regime"],
+            }
+        ],
+    }
+
+
+async def test_jr3_on_puts_the_block_before_the_report_summary():
+    ctx, d, _ = await _run_recall("on")
+    at = ctx.index(RECALL_HEAD)
+    assert ctx.index("[판단 기준") < at < ctx.index("[리포트 요약]")
+    assert "SK하이닉스(000660) · 진입 체제 상승 · 손절가 도달 · -5.10%" in ctx
+    assert d.decision == "enter"  # 진입 판정은 바꾸지 않는다
+
+
+async def test_jr4_quote_failure_still_records():
+    _, d, _ = await _run_recall("shadow", quote_fail=True)
+    assert d.gate["journal_recall"]["picked"][0]["journal_id"] == 7
+
+
+async def test_jr5_lookup_failure_keeps_judging():
+    ctx, d, _ = await _run_recall("on", journals=FakeJournalRecall(fail=True))
+    assert d.decision == "enter" and RECALL_HEAD not in ctx
+    assert d.gate["journal_recall"] == {"mode": "on", "error": "저널 조회 실패"}
+
+
+async def test_jr6_without_a_reader_nothing_is_recorded():
+    ctx, d, _ = await _run_recall("on", journals=None)
+    assert "journal_recall" not in d.gate and RECALL_HEAD not in ctx
+
+
+async def test_jr7_missing_target_regime_does_not_match_by_regime():
+    """Analysis G-5 — 대상 체제가 없으면 체제 매칭을 하지 않는다(매도와 같게)."""
+    neutral_case = dataclasses.replace(
+        CASE, symbol="999999", sector=None, entry_regime="neutral"
+    )
+    setting = dataclasses.replace(SETTING, journal_recall_mode="shadow")
+    judge, _, _, decisions, _ = _judge(answer=ENTER_V2)
+    judge._journals = FakeJournalRecall([neutral_case])
+    target = dataclasses.replace(_v2_target(), regime=None)
+    await judge(target, _v2_result(), setting, "r")
+    assert decisions.rows[0].gate["journal_recall"]["picked"] == []
