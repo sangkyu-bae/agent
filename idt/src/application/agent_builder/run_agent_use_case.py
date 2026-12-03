@@ -1839,9 +1839,7 @@ class RunAgentUseCase:
                     })
             snapshot = self._snapshot_policy.build_snapshot(request.query, items)
             # analysis-source-carryover §4 C-4: 다음 턴 복원용 구조 원천
-            return self._snapshot_policy.attach_sources(
-                snapshot, list(analysis_source or []),
-            )
+            return self._attach_carried_sources(snapshot, list(analysis_source or []))
         except Exception as e:
             self._logger.error("analysis snapshot collect failed", exception=e)
             return None
@@ -1935,10 +1933,29 @@ class RunAgentUseCase:
         if self._snapshot_policy is None or not existing:
             return [], None
         try:
-            return self._snapshot_policy.latest_sources(existing)
+            sources, omitted = self._snapshot_policy.latest_sources(existing)
+            raw = (self._snapshot_policy.latest_snapshot(existing) or {}).get("sources")
+            dropped = len(raw) - len(sources) if isinstance(raw, list) else 0
+            if dropped > 0:
+                # Act-1 G-2 (§6 E-2): 손상 항목 수만 남긴다(원천 값 금지)
+                self._logger.warning(
+                    "carried sources dropped", dropped=dropped, restored=len(sources),
+                )
+            return sources, omitted
         except Exception as e:
             self._logger.warning("carried sources restore failed", exception=e)
             return [], None
+
+    def _attach_carried_sources(
+        self, snapshot: dict | None, sources: list,
+    ) -> dict | None:
+        """구조 원천을 스냅샷에 붙이고, 상한 초과면 셀 수를 로그로 남긴다."""
+        attached = self._snapshot_policy.attach_sources(snapshot, sources)
+        omitted = (attached or {}).get("sources_omitted")
+        if omitted:
+            # Act-1 G-1 (§6 E-1): 다음 턴에 원천을 이어받지 못한 이유를 남긴다
+            self._logger.info("analysis sources omitted", cells=omitted.get("cells"))
+        return attached
 
     async def _conversation_messages(
         self, existing: list[ConversationMessage], query: str,
