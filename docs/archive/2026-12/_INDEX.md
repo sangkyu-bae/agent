@@ -12,6 +12,7 @@
 | ma-fundamental-gate | completed | 100% (Check 98.8% → Act-1 Minor 5, SC 5/6·SC-6 실측 대기, PR #195) | 2026-12-02 | [ma-fundamental-gate/](ma-fundamental-gate/) |
 | agent-stream-noise-fix | completed | 99% (Check 94% → Act-1 Minor 5건, SC 7/7, E2E 3경로·화면 확인, PR #190) | 2026-12-01 | [agent-stream-noise-fix/](agent-stream-noise-fix/) |
 | excel-number-format | completed | 100% (Check 98.8% → Act-1 Important 1·Minor 5, SC 6/6, 화면 재시연 확인, PR #194·#197) | 2026-12-02 | [excel-number-format/](excel-number-format/) |
+| ma-journal-recall | completed | 100% (Check 97.8% → Act-1 Important 1·Minor 5, SC 5/6·SC-6 실측 대기, PR #202) | 2026-12-03 | [ma-journal-recall/](ma-journal-recall/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -64,3 +65,8 @@
 | excel-number-format | 배포: idt만 변경, 마이그레이션 없음. 미리보기가 셀 서식을 적용해 currency 셀이 `1,234`처럼 보임(미리보기 문자열을 숫자로 다시 읽는 코드는 쉼표 제거 필요) | 배포 의존 | 다음 배포 |
 | excel-number-format | 같은 대화의 후속 요청에서 원천 표(analysis_source raw)가 턴 간 전달되지 않아 엑셀 생성이 '데이터 없음'으로 한 번 실패 → 위키 재열람 후 성공(입력 85.3k vs 34.6k). supervisor가 이전 턴 결과 문장만 보고 데이터가 있다고 판단 | 기존 결함 | 별도 사이클 후보 |
 | excel-number-format | G-8 `test_plain_types_unchanged_from_table` 자기 비교(실효 보장은 T-4·T-7) | 경미 | 해당 테스트 수정 시 |
+| **ma-journal-recall** | **배포 순서: V113 → 백엔드 → 프론트 → 매수·매도 지침 초기화(3081·1683자)**. V113 은 `ma_setting.journal_recall_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패 | 배포 의존 | 다음 배포 |
+| ma-journal-recall | SC-6 장중 shadow 실측 — 매수·매도 기록 `gate.journal_recall` 의 고른 사례가 판단과 관련 있는지. 로컬 저널 2건(HC홈센타·[E2E] 삼성전자), 둘 다 섹터 없음이라 섹터 매칭은 아직 안 쓰임 | 실측 | 장중 회차 |
+| ma-journal-recall | on 전환 판단 — 저널 교훈 문장이 지시처럼 읽혀 판단을 끌고 가는지 표본으로 확인 후 결정 | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-journal-recall | 매수 판단 실패(JUDGE_FAILED·PARSE_FAILED) 경로에는 `gate.journal_recall` 기록이 없음(재진입·재무 게이트와 같은 방식) — 표본 해석 때 감안 | 경미 | 표본 해석 시 |
+| ma-journal-recall | 판단 gate 기록이 늘어 판단 근거 화면 줄이 많아짐 — 접기·묶기 검토 | 화면 | 줄이 더 늘 때 |
