@@ -16,6 +16,7 @@
 | analysis-source-carryover | completed | 100% (Check 99.0% → Act-1 Minor 2, SC 6/6, 화면 후속 엑셀 1회·입력 85.3k→43.6k, PR #201·#203·#204) | 2026-12-03 | [analysis-source-carryover/](analysis-source-carryover/) |
 | ma-correlation-guard | completed | 100% (Check 97.6% → Act-1 Minor 10, SC 6/7·SC-7 실측 대기, PR #207) | 2026-12-03 | [ma-correlation-guard/](ma-correlation-guard/) |
 | answer-download-link-guard | completed | 98.25% (Check 97.8% → Act-1 Minor 1, SC 5/6 + SC-5 부분, 실사례 879 재생 확인, PR #208·#211·#212) | 2026-12-03 | [answer-download-link-guard/](answer-download-link-guard/) |
+| ma-distribution-days | completed | 100% (Check 97.2% → Act-1 Important 1·Minor 6, SC 7/8·SC-8 실측 대기, PR #214) | 2026-12-03 | [ma-distribution-days/](ma-distribution-days/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -84,3 +85,8 @@
 | answer-download-link-guard | 배포: idt만 변경, 마이그레이션·설정 없음. 운영 로그 `turn file links appended`(count·file_ids)로 보정 발생 빈도 확인 | 배포 의존 | 다음 배포 |
 | answer-download-link-guard | SC-5 실런 보정 발동 미관측 — LLM 링크 생략이 간헐적. 실사례 879 실데이터 재생으로만 확인 | 실측 | 운영 로그에 발생 시 |
 | answer-download-link-guard | 위임(서브) 에이전트 안에서 만든 파일 링크는 그 에이전트 최종 답변에 남아 있을 때만 상위로 전달 | 후속 후보 | 위임 경로 누락 관측 시 |
+| **ma-distribution-days** | **배포 순서: V115 → 백엔드 → 프론트** (매수 지침 변경 없음 — 초기화 불필요). V115 는 `ma_setting.distribution_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패 | 배포 의존 | 다음 배포 |
+| ma-distribution-days | **live 전 기준 재결정** — 과거 재현(확정 149봉, 2026-04~12): 기본값(0.2%·25일·5)이면 막힘 대상 KOSPI 90%·KOSDAQ 84%. 민감도 KOSPI 0.2% 기준 7→52%·9→21%. shadow 기록의 분산일 수로 `distribution_threshold`·하락률 결정 | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-distribution-days | SC-8 장중 shadow 실측 — 매수 기록 `gate.distribution` (코스닥 종목은 KOSDAQ) | 실측 | 장중 회차 |
+| ma-distribution-days | 분산일 소멸 규칙(분산일 이후 지수 반등 시 지움) — 과민도를 줄이는 다른 방법 | 후속 후보 | 기준 조정으로 부족할 때 |
+| ma-distribution-days | 판단 시점 게이트 넷 + 기록 하나 — `_gate_and_enter` 리팩터, shadow 장치 전환 판단표(여섯 장치 기록 집계) | 구조·후속 후보 | 다음 사이클 |
