@@ -251,10 +251,16 @@ async def run_prefetch(
                 max_results=call.args["max_results"],
                 request_id=request_id,
             )
-        outcome = await invoke(call, call.args)
+        args = call.args
+        outcome = await invoke(call, args)
+        if _fs_unavailable(outcome.payload, args.get("fs", "CFS")):
+            # 연결재무제표가 없는 회사(실측 카카오뱅크) — 같은 보고서를 별도재무제표로
+            args = {**args, "fs": "OFS"}
+            outcome = await invoke(call, args)
         if call.fallback_args is not None and _has_no_items(outcome):
             # 미제출 보고서 — 같은 coroutine 안에서 바로 앞 보고서로 한 번 내려간다
-            outcome = await invoke(call, call.fallback_args)
+            fs = {"fs": args["fs"]} if "fs" in args else {}
+            outcome = await invoke(call, {**call.fallback_args, **fs})
         return outcome
 
     results = await asyncio.gather(*(one(c) for c in calls))
@@ -269,6 +275,18 @@ def _has_no_items(outcome: ToolOutcome) -> bool:
         and isinstance(payload, dict)
         and payload.get("items") == []
     )
+
+
+def _fs_unavailable(payload: Any, fs: str) -> bool:
+    """items 가 비었는데 요청한 재무제표 구분이 없다 — OFS 만 있으면 OFS 로 다시 부른다.
+
+    DART MCP get_financials 는 연결재무제표가 없는 회사에 items=[]·
+    available_fs=["OFS"] 를 돌려준다(보고서 미제출과 다르다).
+    """
+    if not isinstance(payload, dict) or payload.get("items") != []:
+        return False
+    available = payload.get("available_fs") or []
+    return fs not in available and "OFS" in available
 
 
 def _clip(text: str, limit: int) -> str:
@@ -436,8 +454,11 @@ def _fiscal_mismatch(payload: Any) -> bool:
 
 
 def _financial_notice(key: EvidenceKey, outcome: ToolOutcome) -> str | None:
-    """원문 대신 한 줄로 끝낼 재무 근거 — 미제출, 결산월 불일치."""
+    """원문 대신 한 줄로 끝낼 재무 근거 — 미제출, 재무제표 구분 없음, 결산월 불일치."""
     if _has_no_items(outcome):
+        payload = outcome.payload
+        if _fs_unavailable(payload, payload.get("fs") or "CFS"):
+            return f"[근거 {key.value}] 데이터 없음 (연결재무제표 없음)"
         return f"[근거 {key.value}] 데이터 없음 (보고서 미제출)"
     if key is EvidenceKey.DART_FINANCIALS_LATEST and _fiscal_mismatch(outcome.payload):
         return f"[근거 {key.value}] 결산월이 12월이 아니어서 제외"
