@@ -1876,6 +1876,7 @@ class RunAgentUseCase:
 
     def _inject_snapshot_messages(
         self, existing: list[ConversationMessage], messages: list,
+        carried: list[dict] | None = None,
     ) -> list:
         """최신 스냅샷을 검색결과 규약 AIMessage로 새 user 직전에 삽입 (Design §3.4).
 
@@ -1884,21 +1885,47 @@ class RunAgentUseCase:
         """
         if self._snapshot_policy is None:
             return messages
-        injected = [
-            AIMessage(
-                # 저장된 origin 은 상한 도입 전 65자 worker_id 일 수 있다.
-                name=clamp_llm_name(item.get("origin", "")),
-                content=format_search_result(
-                    item.get("origin", ""),
-                    self._snapshot_policy.render_reinjection_body(snap, item),
-                ),
-            )
-            for snap in self._snapshot_policy.select_recent(existing)
-            for item in snap.get("items", [])
-        ]
+        carried_map = {src.get("origin", ""): src for src in carried or []}
+        snaps = self._snapshot_policy.select_recent(existing)
+        injected = []
+        for pos, snap in enumerate(snaps):
+            for item in snap.get("items", []):
+                body = self._reinjection_item_body(
+                    snap, item, carried_map, latest=pos == len(snaps) - 1,
+                )
+                if body is None:
+                    continue
+                injected.append(AIMessage(
+                    # 저장된 origin 은 상한 도입 전 65자 worker_id 일 수 있다.
+                    name=clamp_llm_name(item.get("origin", "")),
+                    content=format_search_result(item.get("origin", ""), body),
+                ))
         if not injected:
             return messages
         return [*messages[:-1], *injected, messages[-1]]
+
+    def _reinjection_item_body(
+        self, snap: dict, item: dict, carried_map: dict, *, latest: bool,
+    ) -> str | None:
+        """재주입 본문 — 구조로 복원된 origin 의 원천 표는 짧은 미리보기로.
+
+        followup-reinjection-trim §3.2 C-3: 같은 origin 은 최신 스냅샷 1개만 남기고,
+        미리보기 렌더가 실패하면 기존 본문을 그대로 쓴다(§6 E-1). None = 건너뜀.
+        """
+        policy = self._snapshot_policy
+        source = carried_map.get(item.get("origin", ""))
+        if item.get("kind") != policy.RAW_SOURCE_KIND or source is None:
+            return policy.render_reinjection_body(snap, item)
+        if not latest:
+            return None
+        preview = policy.render_carried_preview(source)
+        if preview is None:
+            return policy.render_reinjection_body(snap, item)
+        self._logger.info(
+            "reinjection trimmed", origin=item.get("origin", ""),
+            original_chars=len(message_text(item)), trimmed_chars=len(preview),
+        )
+        return policy.render_reinjection_body(snap, {**item, "content": preview})
 
     # ── Conversation helpers (기존 그대로) ──────────────────────────────
 
@@ -1929,10 +1956,11 @@ class RunAgentUseCase:
         # prompt-guard Design §4.5 (OQ2): 차단 턴(공격문 + 안내문)은 LLM 컨텍스트에
         # 재주입하지 않는다. 저장·turn_index 는 _save_*_message 가 원본 조회로 계산한다.
         existing = BlockedTurnPolicy.exclude_blocked_turns(existing)
-        messages = await self._conversation_messages(
-            existing, query, user_id, session_id,
-        )
+        # followup-reinjection-trim §3.2 C-1: 원천을 먼저 꺼내 재주입 축소에 쓴다
         sources, omitted = self._carried_sources(existing)
+        messages = await self._conversation_messages(
+            existing, query, user_id, session_id, carried=sources,
+        )
         return messages, sources, omitted
 
     def _carried_sources(
@@ -1968,7 +1996,7 @@ class RunAgentUseCase:
 
     async def _conversation_messages(
         self, existing: list[ConversationMessage], query: str,
-        user_id: str, session_id: str,
+        user_id: str, session_id: str, carried: list[dict] | None = None,
     ) -> list:
         if not existing:
             return [{"role": "user", "content": query}]
@@ -1983,7 +2011,7 @@ class RunAgentUseCase:
                 for msg in sorted(existing, key=lambda m: m.turn_index.value)
             ]
             messages.append({"role": "user", "content": query})
-        return self._inject_snapshot_messages(existing, messages)
+        return self._inject_snapshot_messages(existing, messages, carried)
 
     async def _build_summarized_context(
         self,
