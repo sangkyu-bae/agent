@@ -273,3 +273,21 @@ async def test_journal_recall_mode_round_trip_and_default(factory):
     async with factory() as session:
         got = await SettingRepository(session, MagicMock()).get("r")
     assert got.journal_recall_mode == "on"
+
+
+async def test_correlation_mode_round_trip_and_default(factory):
+    """ma-correlation-guard §3.3 — V114 컬럼 저장·조회, 기본 shadow."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    assert MarketAnalysisSetting.defaults().correlation_mode == "shadow"
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(), correlation_mode="live"
+    )
+    await SessionSettingWriter(factory, MagicMock()).save(
+        setting, updated_by="7", request_id="r"
+    )
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.correlation_mode == "live"

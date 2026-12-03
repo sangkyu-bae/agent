@@ -969,8 +969,12 @@ async def test_j3_live_lets_a_profit_exit_through():
 async def test_j4_history_block_lines_and_limit():
     setting = dataclasses.replace(SETTING, reentry_mode="shadow")
     positions = FakePositions()
-    for days, rate, reason in ((1, "-2.00", "trend"), (5, "3.10", "trail"),
-                               (8, "-1.00", "judge"), (12, "-4.00", "stop")):
+    for days, rate, reason in (
+        (1, "-2.00", "trend"),
+        (5, "3.10", "trail"),
+        (8, "-1.00", "judge"),
+        (12, "-4.00", "stop"),
+    ):
         _closed_loss(positions, days_ago=days, rate=rate, reason=reason)
     _closed_loss(positions, days_ago=2, symbol="005930")  # 다른 종목
     judge, runner, _, decisions, _ = _judge(answer=ENTER_V2, positions=positions)
@@ -1134,9 +1138,7 @@ async def test_fg_j6_live_reentry_and_fundamental_reasons_together():
     )
     positions = FakePositions()
     _closed_loss(positions)
-    judge, _, positions, decisions, _ = _judge(
-        answer=ENTER_F_FAIL, positions=positions
-    )
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_F_FAIL, positions=positions)
     await judge(_v2_target(regime="strong_bear"), _v2_result(), setting, "r")
     reasons = decisions.rows[0].gate["reasons"]
     assert any(r.startswith("RECENT_LOSS_EXIT(") for r in reasons)
@@ -1149,9 +1151,7 @@ async def test_fg_j7_counts_the_server_f2_when_f2_is_live():
     setting = dataclasses.replace(
         SETTING, fundamental_gate_mode="live", industry_f2_mode="live"
     )
-    healthy = dataclasses.replace(
-        HEALTH, debt_ratio=D("50.00"), basis="KSIC 303"
-    )
+    healthy = dataclasses.replace(HEALTH, debt_ratio=D("50.00"), basis="KSIC 303")
     judge, _, positions, decisions, _ = _judge(answer=ENTER_F_FAIL)
     facts = dataclasses.replace(_facts(), health=healthy)
     await judge(_v2_target(regime="strong_bear"), _v2_result(facts), setting, "r")
@@ -1269,3 +1269,140 @@ async def test_jr7_missing_target_regime_does_not_match_by_regime():
     target = dataclasses.replace(_v2_target(), regime=None)
     await judge(target, _v2_result(), setting, "r")
     assert decisions.rows[0].gate["journal_recall"]["picked"] == []
+
+
+# ── ma-correlation-guard §2.1·§3.4 — 보유 종목 동반 등락 (cg_j1~j7) ──
+
+from src.application.market_analysis.correlation_check import (  # noqa: E402
+    closes_from_payload,
+)
+
+from .test_correlation_check import bars_payload, walk  # noqa: E402
+
+TARGET_CLOSES = closes_from_payload(bars_payload(walk(70, 1)))
+
+
+def _cg_judge(mode, held=("005930",), answer=ENTER_V2, **kw):
+    setting = dataclasses.replace(SETTING, correlation_mode=mode, **kw)
+    positions = FakePositions()
+    for symbol in held:
+        positions.seed(symbol=symbol)
+    judge, runner, positions, decisions, tools = _judge(
+        answer=answer, positions=positions
+    )
+    tools.payloads["get_price_history"] = lambda args: bars_payload(
+        walk(70, 1) if args["symbol"] == "005930" else walk(70, 4)
+    )
+    return judge, setting, positions, decisions, tools, runner
+
+
+def _cg_result():
+    return dataclasses.replace(_v2_result(), daily_closes=TARGET_CLOSES)
+
+
+async def _run_cg(mode, **kw):
+    judge, setting, positions, decisions, tools, runner = _cg_judge(mode, **kw)
+    await judge(_v2_target(), _cg_result(), setting, "r")
+    return decisions.rows[0], positions, tools, runner
+
+
+def _history_calls(tools):
+    return [a["symbol"] for _, t, a in tools.calls if t == "get_price_history"]
+
+
+async def test_cg_j1_off_records_nothing_and_fetches_nothing():
+    d, positions, tools, _ = await _run_cg("off")
+    assert "correlation" not in d.gate
+    assert _history_calls(tools) == []
+    assert d.decision == "enter" and len(_opened(positions)) == 2
+
+
+async def test_cg_j2_shadow_keeps_the_entry_and_records_would_block():
+    off_d, off_pos, _, off_runner = await _run_cg("off")
+    d, positions, _, runner = await _run_cg("shadow")
+    assert (d.decision, d.skip_reason) == (off_d.decision, off_d.skip_reason)
+    assert d.gate["reasons"] == off_d.gate["reasons"]
+    assert len(_opened(positions)) == len(_opened(off_pos))
+    assert (
+        runner.runs[0]["reference_context"] == off_runner.runs[0]["reference_context"]
+    )
+    rec = d.gate["correlation"]
+    assert rec["correlated"] == ["005930"] and rec["would_block"] is True
+
+
+async def test_cg_j3_live_blocks_with_the_reason():
+    d, positions, _, _ = await _run_cg("live")
+    assert d.decision == "skip" and len(_opened(positions)) == 1
+    assert "CORRELATION_LIMIT(005930 1.00)" in d.gate["reasons"]
+
+
+async def test_cg_j3_live_uncorrelated_holding_passes():
+    d, positions, _, _ = await _run_cg("live", held=("035720",))
+    assert d.decision == "enter"
+    assert d.gate["correlation"]["correlated"] == []
+
+
+async def test_cg_j4_live_reason_also_blocks_the_macro_would_gate():
+    answer = _score_answer(6)
+    judge, _, positions, decisions, tools = _judge(answer=answer)
+    positions.seed(symbol="005930")
+    tools.payloads["get_price_history"] = lambda args: bars_payload(walk(70, 1))
+    setting = _mode("shadow", correlation_mode="live")
+    result = dataclasses.replace(_result(), daily_closes=TARGET_CLOSES)
+    await judge(_macro_target("금속"), result, setting, "r")
+    d = decisions.rows[0]
+    assert "CORRELATION_LIMIT(005930 1.00)" in d.gate["reasons"]
+    assert d.gate["macro"]["would_pass"] is False
+
+
+async def test_cg_j5_quote_failure_still_records():
+    judge, setting, _, decisions, tools, _ = _cg_judge("live")
+    tools.fail.add("get_quote")
+    await judge(_v2_target(), _cg_result(), setting, "r")
+    assert decisions.rows[0].gate["correlation"]["would_block"] is True
+
+
+async def test_cg_j6_same_round_fetches_each_holding_once():
+    """Plan SC-4 — 회차 안 매수 판단 2건, 보유 종목 일봉은 1회."""
+    judge, setting, _, _, tools, _ = _cg_judge("shadow", held=("035720",))
+    await judge(_v2_target(), _cg_result(), setting, "r")
+    other = dataclasses.replace(_v2_target(), symbol="111111", name="종목111111")
+    await judge(other, _cg_result(), setting, "r")
+    assert _history_calls(tools).count("035720") == 1
+    # Analysis G-9① — 같은 회차에 먼저 진입한 종목도 다음 판단에서 1회 조회한다
+    assert _history_calls(tools).count("000660") == 1
+
+
+async def test_cg_j7_already_held_symbol_is_not_paired():
+    d, _, tools, _ = await _run_cg("shadow", held=("000660",))
+    assert d.gate["correlation"]["pairs"] == []
+    assert _history_calls(tools) == []
+
+
+async def test_cg_j8_adapter_exception_is_unavailable_not_a_crash():
+    """Analysis G-1 — 일봉 조회가 예외를 던져도 판단은 계속되고 그 종목은 판정 제외."""
+    judge, setting, positions, decisions, tools, _ = _cg_judge("live")
+
+    def boom(args):
+        raise RuntimeError("어댑터 계약 위반")
+
+    tools.payloads["get_price_history"] = boom
+    await judge(_v2_target(), _cg_result(), setting, "r")
+    d = decisions.rows[0]
+    assert d.gate["correlation"]["pairs"][0]["note"] == "bars_unavailable"
+    assert d.decision == "enter" and len(_opened(positions)) == 2
+
+
+async def test_cg_j9_unexpected_check_error_still_records(monkeypatch):
+    """Analysis G-1 — 판정 자체가 예외면 오류 기록을 남기고 막지 않는다."""
+    import src.application.market_analysis.judgement as jm
+
+    async def broken(*args, **kwargs):
+        raise ValueError("계산 실패")
+
+    monkeypatch.setattr(jm, "check_correlation", broken)
+    judge, setting, positions, decisions, _, _ = _cg_judge("live")
+    await judge(_v2_target(), _cg_result(), setting, "r")
+    d = decisions.rows[0]
+    assert d.gate["correlation"] == {"mode": "live", "error": "동반 등락 판정 실패"}
+    assert d.decision == "enter" and len(_opened(positions)) == 2

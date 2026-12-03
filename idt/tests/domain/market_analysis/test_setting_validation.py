@@ -166,3 +166,21 @@ def test_journal_recall_modes_are_valid(mode):
 
 def test_live_is_not_a_journal_recall_mode():
     assert "journal_recall_mode" in _errors(journal_recall_mode="live")
+
+
+# ma-correlation-guard §3.3 — 보유 종목 동반 등락 게이트 모드
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_correlation_modes_are_valid(mode):
+    assert _errors(correlation_mode=mode) == {}
+
+
+def test_unknown_correlation_mode_is_rejected():
+    assert "correlation_mode" in _errors(correlation_mode="on")
+
+
+def test_correlation_threshold_out_of_range_is_rejected():
+    assert "judgement_params" in _errors(
+        judgement_params={"correlation_threshold": "0.99"}
+    )

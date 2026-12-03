@@ -92,6 +92,8 @@ class MarketAnalysisSetting:
     fundamental_gate_mode: str = "shadow"
     # ma-journal-recall §3.3 (V113) — 비슷한 과거 거래 주입 off|shadow|on
     journal_recall_mode: str = "shadow"
+    # ma-correlation-guard §3.3 — 보유 종목 동반 등락 게이트 off|shadow|live
+    correlation_mode: str = "shadow"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:
