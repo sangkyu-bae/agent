@@ -82,6 +82,16 @@ class TestResolveAnswer:
         answer, _ = _uc()._resolve_answer(state)
         assert answer == f"배너를 만들었습니다.\n\n![g.png]({P}{IMG})"
 
+    def test_log_count_matches_appended_lines(self):  # Act-1 G-1
+        state = _StreamState()
+        state.final_messages = _turn(f"파일 id {XLSX} 로 만들었습니다.")
+        uc = _uc()
+        answer, _ = uc._resolve_answer(state)
+        assert answer.endswith(LINE)
+        uc._logger.info.assert_any_call(
+            "turn file links appended", count=1, file_ids=[XLSX],
+        )
+
     def test_no_file_worker_unchanged(self):  # T-10
         state = _StreamState()
         state.final_messages = [HumanMessage(content="q"), AIMessage(content="그냥 답")]

@@ -7,6 +7,7 @@ from src.application.agent_builder.answer_file_links import (
     FileLink,
     append_missing_file_links,
     extract_file_links,
+    missing_file_links,
     turn_file_links,
 )
 from src.application.image_generation.answer_links import FILES_PATH_PREFIX as P
@@ -57,6 +58,16 @@ class TestAppendMissing:  # T-2
 
     def test_no_links_unchanged(self):
         assert append_missing_file_links("답", []) == "답"
+
+
+class TestMissingFileLinks:  # Act-1 G-1: 덧붙임·로그가 같은 판정을 쓴다
+    def test_bare_id_without_prefix_counts_as_missing(self):
+        links = [FileLink("실적.xlsx", XLSX), FileLink("p.pdf", PDF)]
+        answer = f"파일 id {XLSX} 참고. [p]({P}{PDF})"
+        assert missing_file_links(answer, links) == [FileLink("실적.xlsx", XLSX)]
+        assert append_missing_file_links(answer, links).endswith(
+            f"다운로드: [실적.xlsx]({P}{XLSX})"
+        )
 
 
 class TestTurnFileLinks:  # T-3, T-4
