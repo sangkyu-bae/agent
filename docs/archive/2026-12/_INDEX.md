@@ -13,6 +13,7 @@
 | agent-stream-noise-fix | completed | 99% (Check 94% → Act-1 Minor 5건, SC 7/7, E2E 3경로·화면 확인, PR #190) | 2026-12-01 | [agent-stream-noise-fix/](agent-stream-noise-fix/) |
 | excel-number-format | completed | 100% (Check 98.8% → Act-1 Important 1·Minor 5, SC 6/6, 화면 재시연 확인, PR #194·#197) | 2026-12-02 | [excel-number-format/](excel-number-format/) |
 | ma-journal-recall | completed | 100% (Check 97.8% → Act-1 Important 1·Minor 5, SC 5/6·SC-6 실측 대기, PR #202) | 2026-12-03 | [ma-journal-recall/](ma-journal-recall/) |
+| analysis-source-carryover | completed | 100% (Check 99.0% → Act-1 Minor 2, SC 6/6, 화면 후속 엑셀 1회·입력 85.3k→43.6k, PR #201·#203·#204) | 2026-12-03 | [analysis-source-carryover/](analysis-source-carryover/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -63,10 +64,13 @@
 | ma-fundamental-gate | F1·F3·F4 서버 판정 — LLM 판정 흔들림이 live 게이트로 번질 수 있음(F2 는 서버 판정 live 로 안정화 가능) | 후속 후보 | live 전환 전 |
 | ma-fundamental-gate | 판단 시점 게이트 규칙이 둘(재진입·재무) — 세 번째가 생기면 `extra_reasons` 를 만드는 규칙 목록으로 묶는 리팩터 | 구조 | 세 번째 규칙 추가 시 |
 | excel-number-format | 배포: idt만 변경, 마이그레이션 없음. 미리보기가 셀 서식을 적용해 currency 셀이 `1,234`처럼 보임(미리보기 문자열을 숫자로 다시 읽는 코드는 쉼표 제거 필요) | 배포 의존 | 다음 배포 |
-| excel-number-format | 같은 대화의 후속 요청에서 원천 표(analysis_source raw)가 턴 간 전달되지 않아 엑셀 생성이 '데이터 없음'으로 한 번 실패 → 위키 재열람 후 성공(입력 85.3k vs 34.6k). supervisor가 이전 턴 결과 문장만 보고 데이터가 있다고 판단 | 기존 결함 | 별도 사이클 후보 |
+| excel-number-format | 같은 대화의 후속 요청에서 원천 표(analysis_source raw)가 턴 간 전달되지 않아 엑셀 생성이 '데이터 없음'으로 한 번 실패 → 위키 재열람 후 성공(입력 85.3k vs 34.6k). supervisor가 이전 턴 결과 문장만 보고 데이터가 있다고 판단 | 기존 결함 | ✅ analysis-source-carryover 로 해결(2026-12-03) |
 | excel-number-format | G-8 `test_plain_types_unchanged_from_table` 자기 비교(실효 보장은 T-4·T-7) | 경미 | 해당 테스트 수정 시 |
 | **ma-journal-recall** | **배포 순서: V113 → 백엔드 → 프론트 → 매수·매도 지침 초기화(3081·1683자)**. V113 은 `ma_setting.journal_recall_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패 | 배포 의존 | 다음 배포 |
 | ma-journal-recall | SC-6 장중 shadow 실측 — 매수·매도 기록 `gate.journal_recall` 의 고른 사례가 판단과 관련 있는지. 로컬 저널 2건(HC홈센타·[E2E] 삼성전자), 둘 다 섹터 없음이라 섹터 매칭은 아직 안 쓰임 | 실측 | 장중 회차 |
 | ma-journal-recall | on 전환 판단 — 저널 교훈 문장이 지시처럼 읽혀 판단을 끌고 가는지 표본으로 확인 후 결정 | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-journal-recall | 매수 판단 실패(JUDGE_FAILED·PARSE_FAILED) 경로에는 `gate.journal_recall` 기록이 없음(재진입·재무 게이트와 같은 방식) — 표본 해석 때 감안 | 경미 | 표본 해석 시 |
 | ma-journal-recall | 판단 gate 기록이 늘어 판단 근거 화면 줄이 많아짐 — 접기·묶기 검토 | 화면 | 줄이 더 늘 때 |
+| analysis-source-carryover | 배포: idt만 변경, 마이그레이션 없음. 설정 `analysis_snapshot_source_max_cells`(기본 20만) 기본값으로 켜짐. 배포 전에 저장된 대화는 `sources` 키가 없어 첫 후속 요청은 기존처럼 재수집 | 배포 의존 | 다음 배포 |
+| **analysis-source-carryover** | **F-1 후속 턴 최종 답변에서 새 엑셀 다운로드 링크 누락**(세션 5527b04e…, 메시지 879). final_answer 의 링크 결정적 보정이 이미지(`append_generated_images`)에만 있고 엑셀·문서·발표 링크는 LLM 이 빼면 사라짐 | 기존 결함 | **다음 fix 사이클** |
+| analysis-source-carryover | 후속 턴 입력이 첫 턴보다 16.5k 많음(이전 대화 + 같은 원천의 텍스트 재주입) — 구조 원천이 복원되면 같은 origin 텍스트 재주입 축소 검토 | 후속 후보 | 토큰 비용 검토 시 |
