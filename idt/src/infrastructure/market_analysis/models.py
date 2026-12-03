@@ -218,6 +218,13 @@ class MaSettingModel(Base):
         default="shadow",
         comment="매매일지 비슷한 과거 거래 주입 모드 off|shadow|on",
     )
+    # ma-correlation-guard §3.3 (V114)
+    correlation_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="보유 종목 가격 동반 등락 게이트 모드 off|shadow|live",
+    )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
     )

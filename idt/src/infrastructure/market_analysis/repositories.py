@@ -87,6 +87,7 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         # ma-journal-recall §3.3 (V113)
         "journal_recall_mode": row.journal_recall_mode
         or defaults.journal_recall_mode,
+        "correlation_mode": row.correlation_mode or defaults.correlation_mode,
     }
 
 
@@ -158,6 +159,7 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "reentry_mode": s.reentry_mode,
         "fundamental_gate_mode": s.fundamental_gate_mode,
         "journal_recall_mode": s.journal_recall_mode,
+        "correlation_mode": s.correlation_mode,
     }
 
 

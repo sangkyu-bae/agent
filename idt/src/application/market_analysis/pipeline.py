@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from src.application.market_analysis.correlation_check import closes_from_payload
 from src.application.market_analysis.criteria_block import render_facts
 from src.application.market_analysis.evidence import (
     plan_prefetch,
@@ -37,6 +38,7 @@ from src.application.market_analysis.ports import (
     RoleAgentStore,
 )
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.market_analysis.correlation import Closes
 from src.domain.market_analysis.judgement_facts import JudgementFacts
 from src.domain.market_analysis.report import (
     SECTION_EVIDENCE,
@@ -78,6 +80,8 @@ class PipelineResult:
     """재무·기업 섹션 본문 — 매수 판단의 재무 확인(F1~F4) 재료."""
     technical: str | None = None
     """기술적 분석 섹션 본문 — 매수 판단의 손절가·목표가(지지·저항) 재료."""
+    daily_closes: Closes = ()
+    """사전 수집 일봉 확정 종가 — 매수 판단의 동반 등락 재료 (ma-correlation-guard)."""
 
 
 def _when(target: AnalysisTarget) -> str:
@@ -185,6 +189,9 @@ class StockAnalysisPipeline:
         quote = outcomes.get(EvidenceKey.QUOTE)
         # ma-judgement-criteria §2.2: 판단 사실은 서버가 계산해 머리 사실에 싣는다
         facts = compute_facts(outcomes, provisional=target.provisional)
+        daily = outcomes.get(EvidenceKey.DAILY)
+        ok = daily is not None and not daily.is_error
+        daily_closes = closes_from_payload(daily.payload) if ok else ()
         params = judgement_params(setting)
         header = header_facts_from_quote(
             symbol=target.symbol,
@@ -229,6 +236,7 @@ class StockAnalysisPipeline:
                     0,
                     tool_cost,
                     facts=facts,
+                    daily_closes=daily_closes,
                 )
 
             roles = await self._roles.get_all(request_id)
@@ -325,6 +333,7 @@ class StockAnalysisPipeline:
                     s.role for s in sections if s.status is not SectionStatus.DONE
                 ),
                 facts=facts,
+                daily_closes=daily_closes,
                 fundamentals=_fundamentals(sections),
                 technical=_technical(sections),
             )

@@ -373,3 +373,30 @@ async def test_report_roles_run_without_grounding():
     await _run(p)
     assert len(runner.runs) == 8
     assert all(r["grounding"] is False for r in runner.runs)
+
+
+# ── ma-correlation-guard §3.6 — 매수 판단이 다시 쓸 대상 일봉 ──
+
+
+async def test_result_carries_confirmed_daily_closes():
+    tools = _with_kis_facts(FakeTools())
+    tools.payloads["get_price_history"] = {
+        "bars": [
+            {"ts": "2026-11-24T00:00:00", "close": "100", "provisional": False},
+            {"ts": "2026-11-25T00:00:00", "close": "1,010", "provisional": False},
+            {"ts": "2026-11-26T00:00:00", "close": "990", "provisional": True},
+        ]
+    }
+    p, *_ = _pipeline(tools=tools)
+    slots = asyncio.Semaphore(4)
+    result = await p.run(TARGET, SETTING, run_slots=slots, request_id="r")
+    assert result.daily_closes == (("2026-11-24", 100.0), ("2026-11-25", 1010.0))
+
+
+async def test_result_daily_closes_empty_when_bars_fail():
+    tools = _with_kis_facts(FakeTools())
+    tools.fail.add("get_price_history")
+    p, *_ = _pipeline(tools=tools)
+    slots = asyncio.Semaphore(4)
+    result = await p.run(TARGET, SETTING, run_slots=slots, request_id="r")
+    assert result.daily_closes == ()

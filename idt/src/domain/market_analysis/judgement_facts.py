@@ -73,6 +73,10 @@ class JudgementParams:
     # ma-fundamental-gate §3.2 — 약세장 재무 게이트 허용 fail 수 (4 면 사실상 끔)
     fundamental_max_fails_bear: int = 0
     fundamental_max_fails_strong_bear: int = 0
+    # ma-correlation-guard §3.2 — 보유 종목 동반 등락 (거래일·상관 문턱·묶음 한도)
+    correlation_window: int = 60
+    correlation_threshold: Decimal = Decimal("0.70")
+    correlation_max_held: int = 1
 
     @classmethod
     def keys(cls) -> frozenset[str]:
@@ -105,11 +109,15 @@ class JudgementParams:
 
 
 # 범위가 정해진 임계값 — (최소, 최대) 포함
-_RANGES: dict[str, tuple[int, int]] = {
+_RANGES: dict[str, tuple[Decimal | int, Decimal | int]] = {
     "reentry_cooldown_days": (1, 90),
     "reentry_max_losses": (1, 5),
     "fundamental_max_fails_bear": (0, 4),
     "fundamental_max_fails_strong_bear": (0, 4),
+    # 대상 사전 수집이 250봉이라 수익률은 249개까지
+    "correlation_window": (20, 249),
+    "correlation_threshold": (Decimal("0.50"), Decimal("0.95")),
+    "correlation_max_held": (1, 5),
 }
 
 

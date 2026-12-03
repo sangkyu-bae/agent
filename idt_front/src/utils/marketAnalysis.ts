@@ -294,6 +294,26 @@ export const decisionFundamentalGateNote = (gate: MarketDecision['gate']): strin
   return `약세장 재무 게이트 — ${fails} (허용 ${g.max_fails}) · ${regime} · ${mode}${verdict}`;
 };
 
+/** ma-correlation-guard §5 — 가격 동반 등락 한 줄 (기록 없음·보유 없음이면 null) */
+export const decisionCorrelationNote = (gate: MarketDecision['gate']): string | null => {
+  const c = gate?.correlation;
+  if (!c) return null;
+  const mode = MACRO_MODE_LABELS[c.mode] ?? c.mode;
+  if (c.error) return `가격 동반 — ${c.error} · ${mode}`;
+  const pairs = c.pairs ?? [];
+  if (!pairs.length) return null;
+  const corrOf = (s: string) => pairs.find((p) => p.symbol === s)?.corr?.toFixed(2) ?? '-';
+  const correlated = c.correlated ?? [];
+  if (correlated.length) {
+    const names = correlated.map((s) => `${s} ${corrOf(s)}`).join(', ');
+    const verdict = c.would_block ? ' · 막힘 대상' : '';
+    return `가격 동반 — ${names} (문턱 ${c.threshold}, 한도 ${c.max_held}) · ${mode}${verdict}`;
+  }
+  const top = pairs.find((p) => p.corr !== null);
+  const head = top ? `최고 ${top.corr!.toFixed(2)} ${top.symbol}` : `판정 불가 ${pairs.length}종목`;
+  return `가격 동반 — ${head} (문턱 ${c.threshold}) · ${mode}`;
+};
+
 /** ma-reentry-guard §5 — 판단 임계값의 냉각 일수 (없으면 기본 14) */
 export const reentryDays = (params: Record<string, unknown> | null | undefined): number => {
   const days = Number(params?.reentry_cooldown_days);
@@ -337,4 +357,5 @@ export const hasDecisionEvidence = (
   decisionF2Note(d.gate) !== null ||
   decisionReentryNote(d.gate) !== null ||
   decisionFundamentalGateNote(d.gate) !== null ||
-  decisionJournalRecallNote(d.gate) !== null;
+  decisionJournalRecallNote(d.gate) !== null ||
+  decisionCorrelationNote(d.gate) !== null;

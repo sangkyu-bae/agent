@@ -21,6 +21,14 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from src.application.market_analysis.correlation_check import (
+    CorrelationCheck,
+    HeldBarsCache,
+    check_correlation,
+    correlation_mode,
+    failed_check,
+    held_symbols,
+)
 from src.application.market_analysis.criteria_block import render_criteria
 from src.application.market_analysis.facts import judgement_params
 from src.application.market_analysis.fundamental_gate_check import (
@@ -58,6 +66,7 @@ from src.domain.market_analysis.account import (
     Position,
     effective_score,
 )
+from src.domain.market_analysis.correlation import Closes, CorrelationMode
 from src.domain.market_analysis.entry_diagnostics import (
     diagnose_levels,
     read_material,
@@ -273,6 +282,8 @@ class BuyJudgement:
         self._logger = logger
         self._now_utc = now_utc
         self._journals = journals
+        # ma-correlation-guard §3.5 — 보유 종목 일봉 회차 캐시 (조회는 기존 도구)
+        self._held_bars = HeldBarsCache(tools, logger)
         self._entry_lock = asyncio.Lock()
 
     async def __call__(
@@ -315,6 +326,7 @@ class BuyJudgement:
             target.symbol, base.created_at, setting, request_id
         )
         recall = await self._recall(target, setting, request_id)
+        await self._warm_held_bars(target, held, setting, request_id)
         outcome = await self._runner.run(
             agent_id=agent_id,
             query=(
@@ -367,6 +379,7 @@ class BuyJudgement:
             _level_input(target, result),
             check_reentry(exits, setting, base.created_at),
             recall,
+            getattr(result, "daily_closes", ()),
         )
         return cost
 
@@ -381,6 +394,7 @@ class BuyJudgement:
         level_input: _LevelInput | None = None,
         reentry: ReentryCheck = ReentryCheck(),
         recall: JournalRecallCheck = JournalRecallCheck(),
+        target_closes: Closes = (),
     ) -> None:
         verdict = checked.verdict
         sector = target.sector
@@ -399,6 +413,10 @@ class BuyJudgement:
             rationale=verdict.rationale[:RATIONALE_MAX] or None,
         )
         async with self._entry_lock:
+            held = await self._positions.open_positions(request_id)
+            corr = await self._correlation(
+                target, target_closes, held, setting, request_id
+            )
             quote = await self._tools.call(
                 source=ToolSource.KIS,
                 server_id=setting.kis_server_id or "",
@@ -410,7 +428,6 @@ class BuyJudgement:
             price = None if quote.is_error else quote_price(quote.payload)
             levels = self._levels(verdict, price, setting, level_input, request_id)
             if price is None:
-                held = await self._positions.open_positions(request_id)
                 _, sector_record = sector_check(sector, held, setting)
                 # Check M-3: 시세가 없어도 재검증 기록(F1~F4·신호 수·점수 상한)은 남긴다
                 draft = _replace(
@@ -421,6 +438,7 @@ class BuyJudgement:
                         **reentry.gate(),
                         **fund.gate(),
                         **recall.gate(),
+                        **corr.gate(),
                         **_macro_gate(
                             macro, setting, verdict.score, regime, legacy=legacy
                         ),
@@ -433,7 +451,6 @@ class BuyJudgement:
                     request_id=request_id,
                 )
                 return
-            held = await self._positions.open_positions(request_id)
             sector_reasons, sector_record = sector_check(sector, held, setting)
             gate_args: dict[str, Any] = dict(
                 price=price,
@@ -445,7 +462,7 @@ class BuyJudgement:
                 momentum_count=checked.momentum_count,
                 trend_gate_hit=checked.trend_gate_hit,
                 sector_reasons=sector_reasons,
-                extra_reasons=(*reentry.reasons, *fund.reasons),
+                extra_reasons=(*reentry.reasons, *fund.reasons, *corr.reasons),
             )
             # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
             live = macro.value if macro and setting.macro_mode == BriefMode.LIVE else 0
@@ -466,6 +483,7 @@ class BuyJudgement:
                     **reentry.gate(),
                     **fund.gate(),
                     **recall.gate(),
+                    **corr.gate(),
                     **_macro_gate(
                         macro,
                         setting,
@@ -582,6 +600,45 @@ class BuyJudgement:
             regime=target.regime or None,
             setting=setting,
         )
+
+    async def _correlation(
+        self,
+        target: AnalysisTarget,
+        target_closes: Closes,
+        held: list[Position],
+        setting: MarketAnalysisSetting,
+        request_id: str,
+    ) -> CorrelationCheck:
+        """Analysis G-1 — 판정이 예외로 끝나도 판단 기록은 남긴다(막지 않음)."""
+        try:
+            return await check_correlation(
+                target_closes,
+                target.symbol,
+                held,
+                self._held_bars,
+                setting,
+                target.round_id,
+                request_id,
+            )
+        except Exception as e:  # noqa: BLE001
+            self._logger.warning(
+                "market_analysis correlation check failed",
+                exception=e,
+                request_id=request_id,
+            )
+            return failed_check(setting)
+
+    async def _warm_held_bars(
+        self,
+        target: AnalysisTarget,
+        held: list[Position],
+        setting: MarketAnalysisSetting,
+        request_id: str,
+    ) -> None:
+        """ma-correlation-guard §2.1 — 보유 일봉을 미리 채워 잠금 안 조회를 줄인다."""
+        symbols = held_symbols(held, target.symbol)
+        if symbols and correlation_mode(setting) is not CorrelationMode.OFF:
+            await self._held_bars.get(target.round_id, symbols, setting, request_id)
 
     async def _recent_exits(
         self,

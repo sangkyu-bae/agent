@@ -518,3 +518,15 @@ def test_journal_recall_mode_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "journal_recall_mode": "live"}
     )
     assert res.status_code == 422
+
+
+def test_correlation_mode_in_settings():
+    """ma-correlation-guard §4 — 설정 응답·저장에 모드, 잘못된 값은 422."""
+    client, api = _client()
+    assert client.get(f"{BASE}/settings").json()["correlation_mode"] == "shadow"
+    client.put(f"{BASE}/settings", json={**SETTINGS_BODY, "correlation_mode": "live"})
+    assert api.update_settings.execute.call_args.args[0].correlation_mode == "live"
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "correlation_mode": "on"}
+    )
+    assert res.status_code == 422

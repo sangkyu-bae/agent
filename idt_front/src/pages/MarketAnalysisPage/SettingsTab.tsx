@@ -436,6 +436,29 @@ const SettingsForm = ({
         </div>
       </Card>
 
+      {/* ma-correlation-guard §5 — 보유 종목 가격 동반 등락 게이트 */}
+      <Card title="보유 종목 동반 등락">
+        <p className="mb-3 text-xs text-fg-subtle">
+          최근 거래일 가격이 함께 움직인 보유 종목이 한도 이상이면 매수하지 않습니다(기본: 60거래일·상관 0.7 이상·1종목). 기록만이면 판정 결과만 판단 근거에 남깁니다. 기간·문턱·한도는 판단 임계값(correlation_window·correlation_threshold·correlation_max_held)으로 바꿉니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.correlation_mode}>
+            <select
+              aria-label="동반 등락 게이트 모드"
+              value={form.correlation_mode}
+              onChange={(e) => set('correlation_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
       <Card title="매매 원칙">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="판단에 넣을 원칙 수" error={errors.max_principles}>
