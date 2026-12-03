@@ -49,6 +49,10 @@ from src.application.agent_builder.message_content import (
     redact_messages,
 )
 from src.application.agent_builder.message_normalization import ends_on_user_message
+from src.application.agent_builder.answer_file_links import (
+    append_missing_file_links,
+    turn_file_links,
+)
 from src.application.image_generation.answer_links import append_generated_images
 from src.domain.agent_attachment.exceptions import VisionNotSupportedError
 from src.domain.agent_attachment.interfaces import ImageBlockBuilderPort
@@ -840,6 +844,8 @@ class RunAgentUseCase:
                 {"code": _RUN_FAILED_CODE_GRAPH, "message": str(error)[:512]},
             )
             return
+        # answer-download-link-guard §3.2 C-4: 강등 답변에도 이번 턴 파일 링크 보존
+        answer = self._append_turn_file_links(answer, state.final_messages)
 
         snapshot = self._collect_snapshot(
             request, state.final_messages, state.analysis_source,
@@ -1540,7 +1546,9 @@ class RunAgentUseCase:
             self._log_pii_summary(pii_scope, request_id)
         answer, _ = self._parse_result(result)
         # image-generation-tool D-03: 재개 답변에도 생성 이미지 링크 보존
-        return append_generated_images(answer, result.get("generated_images"))
+        answer = append_generated_images(answer, result.get("generated_images"))
+        # answer-download-link-guard §3.2 C-3: 재개 답변에도 이번 턴 파일 링크 보존
+        return self._append_turn_file_links(answer, result.get("messages") or [])
 
     async def _persist_approval_if_pending(
         self, *, agent, state, run_id, request, request_id: str,
@@ -2153,6 +2161,9 @@ class RunAgentUseCase:
         answer, tools_used = self._parse_result({"messages": state.final_messages})
         # image-generation-tool D-03: final_answer 가 링크를 지웠어도 본문에 결정적으로 덧붙인다.
         answer = append_generated_images(answer, state.generated_images)
+        # answer-download-link-guard §3.2 C-2: 이번 턴 파일 링크 보존
+        # (승인 대기면 아래에서 안내문으로 바뀌어 적용되지 않는다)
+        answer = self._append_turn_file_links(answer, state.final_messages)
         pending = state.approval_pending
         if not pending:
             return answer, tools_used
@@ -2166,6 +2177,24 @@ class RunAgentUseCase:
             draft=pending.get("draft", ""),
         )
         return notice, tools_used
+
+    def _append_turn_file_links(self, answer: str, messages: list) -> str:
+        """이번 턴 워커가 만든 파일 링크 중 답변에 없는 것을 끝에 붙인다.
+
+        answer-download-link-guard §3.2 C-1. 실패해도 원 답변을 돌려준다(§6 E-2).
+        """
+        try:
+            links = turn_file_links(messages)
+            fixed = append_missing_file_links(answer, links)
+        except Exception as e:
+            self._logger.warning("turn file links append failed", exception=e)
+            return answer
+        if fixed != answer:
+            appended = [lk.file_id for lk in links if lk.file_id not in (answer or "")]
+            self._logger.info(
+                "turn file links appended", count=len(appended), file_ids=appended,
+            )
+        return fixed
 
     def _parse_result(self, result: dict) -> tuple[str, list[str]]:
         messages = result.get("messages", [])
