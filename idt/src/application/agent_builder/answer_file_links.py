@@ -53,12 +53,17 @@ def turn_file_links(messages: list) -> list[FileLink]:
     return extract_file_links(joined)
 
 
-def append_missing_file_links(answer: str, links: list[FileLink]) -> str:
-    """답변에 `{접두}{id}` 가 없는 링크만 `다운로드: [이름](경로)` 줄로 끝에 붙인다."""
-    missing = [
+def missing_file_links(answer: str, links: list[FileLink]) -> list[FileLink]:
+    """답변에 `{접두}{id}` 경로가 없는 링크 — 덧붙임과 로그가 같은 판정을 쓴다."""
+    return [
         link for link in links
         if f"{FILES_PATH_PREFIX}{link.file_id}" not in (answer or "")
     ]
+
+
+def append_missing_file_links(answer: str, links: list[FileLink]) -> str:
+    """답변에 `{접두}{id}` 가 없는 링크만 `다운로드: [이름](경로)` 줄로 끝에 붙인다."""
+    missing = missing_file_links(answer, links)
     if not missing:
         return answer
     extra = "\n".join(link.markdown() for link in missing)

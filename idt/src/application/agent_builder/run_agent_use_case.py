@@ -51,6 +51,7 @@ from src.application.agent_builder.message_content import (
 from src.application.agent_builder.message_normalization import ends_on_user_message
 from src.application.agent_builder.answer_file_links import (
     append_missing_file_links,
+    missing_file_links,
     turn_file_links,
 )
 from src.application.image_generation.answer_links import append_generated_images
@@ -2184,15 +2185,16 @@ class RunAgentUseCase:
         answer-download-link-guard §3.2 C-1. 실패해도 원 답변을 돌려준다(§6 E-2).
         """
         try:
-            links = turn_file_links(messages)
-            fixed = append_missing_file_links(answer, links)
+            # Act-1 G-1: 덧붙임과 로그가 같은 판정(missing_file_links)을 쓴다
+            missing = missing_file_links(answer, turn_file_links(messages))
+            fixed = append_missing_file_links(answer, missing)
         except Exception as e:
             self._logger.warning("turn file links append failed", exception=e)
             return answer
-        if fixed != answer:
-            appended = [lk.file_id for lk in links if lk.file_id not in (answer or "")]
+        if missing:
             self._logger.info(
-                "turn file links appended", count=len(appended), file_ids=appended,
+                "turn file links appended", count=len(missing),
+                file_ids=[link.file_id for link in missing],
             )
         return fixed
 
