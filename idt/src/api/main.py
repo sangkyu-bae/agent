@@ -2719,6 +2719,8 @@ def _make_analysis_snapshot_policy() -> AnalysisSnapshotPolicy:
         raw_source_max_rows=settings.analysis_snapshot_raw_source_max_rows,
         # analysis-source-carryover §4 C-3
         source_max_cells=settings.analysis_snapshot_source_max_cells,
+        # followup-reinjection-trim §3.4
+        carried_preview_rows=settings.analysis_snapshot_carried_preview_rows,
     )
 
 

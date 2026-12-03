@@ -341,7 +341,9 @@ def _render_carried_sources(sources: list, omitted: dict | None) -> str:
         return ""
     guide = (
         "- 엑셀 생성 워커는 위 원천 표로 바로 계산할 수 있습니다. "
-        "새로 조회하지 않아도 됩니다. 사용자가 최신 값을 원하면 다시 수집하세요."
+        "새로 조회하지 않아도 됩니다. 사용자가 최신 값을 원하면 다시 수집하세요. "
+        # followup-reinjection-trim §3.3: 재주입 글자 사본은 앞 몇 행만 남는다
+        "표의 개별 값(합계·특정 행)이 필요하면 원천을 다시 읽거나 계산 워커를 쓰세요."
         if carried else ""
     )
     tail = f"\n{guide}" if guide else ""

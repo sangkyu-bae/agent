@@ -16,6 +16,11 @@ _QUESTION_MAX_CHARS = 200
 # analysis-source-carryover: 복원된 원천 항목 표시 키(원 질문). 저장 전에 제거.
 CARRIED_FROM_KEY = "carried_from"
 _CONTEXT_BLOCK_HEADER = "[이전 분석 데이터]"
+# followup-reinjection-trim Design §3.1: 구조 원천 미리보기 안내(재주입 본문 끝)
+CARRIED_PREVIEW_NOTE = (
+    "(전체 {rows}행은 엑셀 생성 단계에 구조로 전달됩니다. "
+    "표의 개별 값이 필요하면 원천을 다시 읽거나 계산 워커를 쓰세요.)"
+)
 
 
 class AnalysisSnapshotPolicy:
@@ -33,6 +38,7 @@ class AnalysisSnapshotPolicy:
         raw_source_total_max_chars: int = 8000,
         raw_source_max_rows: int = 200,
         source_max_cells: int = 200_000,
+        carried_preview_rows: int = 5,
     ) -> None:
         self._item_max_chars = item_max_chars
         self._total_max_chars = total_max_chars
@@ -44,6 +50,8 @@ class AnalysisSnapshotPolicy:
         self._raw_source_max_rows = raw_source_max_rows
         # analysis-source-carryover Design §3.2: 구조 원천 보관 셀 상한
         self._source_max_cells = source_max_cells
+        # followup-reinjection-trim Design §3.1: 구조 복원 원천 미리보기 행 수
+        self._carried_preview_rows = carried_preview_rows
 
     def build_snapshot(self, question: str, items: list[dict]) -> dict | None:
         """수집 항목 → 스냅샷 dict. 유효 항목 0개면 None (엔티티 규칙과 일치).
@@ -91,7 +99,9 @@ class AnalysisSnapshotPolicy:
             "items": built,
         }
 
-    def render_raw_source(self, excel: dict) -> str | None:
+    def render_raw_source(
+        self, excel: dict, max_rows: int | None = None,
+    ) -> str | None:
         """ExcelData.to_dict() → 압축 표 텍스트 (행 샘플링 + 상한). 무효 시 None.
 
         형식:
@@ -105,6 +115,7 @@ class AnalysisSnapshotPolicy:
         if not isinstance(sheets, dict) or not sheets:
             return None
         filename = str((excel or {}).get("filename", "")) or "(파일)"
+        limit = self._raw_source_max_rows if max_rows is None else max_rows
         lines: list[str] = [f"[원천 데이터: {filename}]"]
         for name, sheet in sheets.items():
             if not isinstance(sheet, dict):
@@ -112,7 +123,7 @@ class AnalysisSnapshotPolicy:
             columns = sheet.get("columns") or []
             rows = sheet.get("data") or []
             total_rows = sheet.get("row_count", len(rows))
-            shown = rows[: self._raw_source_max_rows]
+            shown = rows[:limit]
             lines.append(
                 f"# 시트 {name} ({total_rows}행 × {len(columns)}열)"
             )
@@ -127,6 +138,20 @@ class AnalysisSnapshotPolicy:
         if len(body) <= 1:
             return None
         return body[: self._raw_source_max_chars]
+
+    def render_carried_preview(self, source: dict) -> str | None:
+        """복원 원천 → 앞 N행 미리보기 + 안내 1줄. 형식 오류면 None (Design §3.1)."""
+        if not _is_source_entry(source):
+            return None
+        excel = source["excel"]
+        body = self.render_raw_source(excel, max_rows=self._carried_preview_rows)
+        if not body:
+            return None
+        rows = sum(
+            int(sheet.get("row_count", len(sheet.get("data") or [])))
+            for sheet in _sheets(source) if isinstance(sheet, dict)
+        )
+        return f"{body}\n{CARRIED_PREVIEW_NOTE.format(rows=rows)}"
 
     def select_recent(self, messages: list[ConversationMessage]) -> list[dict]:
         """turn_index 역순 전체 스캔 → 최신 retention개 (반환은 오래된 것 → 최신).
