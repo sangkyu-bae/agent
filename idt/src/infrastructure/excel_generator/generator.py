@@ -7,6 +7,7 @@ excel-generator-spec-ops: raw 시트 연산 명세(ops)는 pandas 실행기가, 
 (column_types)은 exporter가 처리한다. 계획 파싱·검증 실패 시 위반 사유를 붙여
 1회 재요청한다 (Design §6.1).
 """
+import io
 import json
 import re
 from pathlib import PurePath
@@ -19,6 +20,8 @@ from src.domain.excel_generator.exceptions import (
 )
 from src.domain.excel_generator.policies import (
     MAX_LLM_STRUCTURED_ROWS,
+    SMALL_SHEET_MAX_COLS,
+    SMALL_SHEET_MAX_ROWS,
     parse_raw_index,
     validate_plan,
 )
@@ -26,6 +29,7 @@ from src.domain.excel_generator.schemas import (
     ExcelGenerateResult,
     RawSourceRef,
     SheetPlanItem,
+    SmallSheet,
 )
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
@@ -105,6 +109,7 @@ class ExcelGenerator:
         logger: LoggerInterface,
         excel_parser=None,
         llm_input_max_chars: int = 20000,
+        preview_reader=None,
     ) -> None:
         self._exporter = exporter
         self._store = attachment_store
@@ -112,6 +117,9 @@ class ExcelGenerator:
         # P2 (Design §2.2): 첨부 엑셀 직접 파싱용 — 미주입 시 첨부 경로 비활성.
         self._excel_parser = excel_parser
         self._input_max_chars = llm_input_max_chars
+        # followup-reinjection-trim Act-1: 작은 결과 시트 값 읽기(수식 계산 포함).
+        # 미주입이면 값 반환 없음(기존 동작).
+        self._preview_reader = preview_reader
 
     async def generate(
         self,
@@ -138,7 +146,7 @@ class ExcelGenerator:
         sheets, truncated, used_raw = self._materialize(
             items, sheet_store, request_id, computed
         )
-        stored = self._export_and_save(
+        stored, excel_bytes = self._export_and_save(
             filename, sheets, owner_user_id, request_id
         )
         result = ExcelGenerateResult(
@@ -149,6 +157,7 @@ class ExcelGenerator:
             truncated=truncated,
             used_raw_source=used_raw,
             empty_columns=_empty_columns(sheets),
+            small_sheets=self._small_sheets(excel_bytes, request_id),
         )
         self._log_done(result, request_id, retried, items)
         return result
@@ -506,15 +515,37 @@ class ExcelGenerator:
         )
         try:
             result = self._exporter.export(request)
-            return self._store.save(
+            stored = self._store.save(
                 file_bytes=result.excel_bytes,
                 filename=result.filename,
                 attachment_type=AttachmentType.EXCEL,
                 owner_user_id=owner_user_id,
             )
+            return stored, result.excel_bytes
         except (RuntimeError, OSError) as e:
             # Design §6.1 #6: 변환·디스크 저장 실패 모두 안내 노옵 — 그래프 비중단
             raise ExcelGenerateError(str(e)) from e
+
+    def _small_sheets(self, excel_bytes: bytes, request_id: str) -> tuple:
+        """작은 결과 시트의 표시 값 (Act-1). 읽기 실패는 값 없이 계속."""
+        if self._preview_reader is None or not excel_bytes:
+            return ()
+        try:
+            sheets = self._preview_reader.read(
+                io.BytesIO(excel_bytes), SMALL_SHEET_MAX_ROWS, SMALL_SHEET_MAX_COLS,
+            )
+        except Exception as e:  # noqa: BLE001 — 값 반환은 부가 기능
+            self._logger.warning(
+                "small sheet values skipped", request_id=request_id, error=str(e),
+            )
+            return ()
+        return tuple(
+            SmallSheet(
+                name=s.name, columns=tuple(s.columns),
+                rows=tuple(tuple(r) for r in s.rows),
+            )
+            for s in sheets if not s.truncated
+        )
 
     @staticmethod
     def _safe_filename(filename: str) -> str:

@@ -117,6 +117,20 @@ def render_carried_preview(self, source: dict) -> str | None:
 
 ---
 
+### 3.5 Act-1 — 작은 결과 시트 값 반환 (Check G-1)
+
+값 질문("강남 예금 상반기 합계")을 엑셀로 계산해도 엑셀 워커 출력이 `생성 완료+다운로드` 뿐이라 답변 단계가 값을 몰랐다.
+
+| # | 위치 | 변경 |
+|---|------|------|
+| A-1 | `domain/excel_generator/policies.py` | `SMALL_SHEET_MAX_ROWS = 20`, `SMALL_SHEET_MAX_COLS = 10` |
+| A-2 | `domain/excel_generator/schemas.py` | `SmallSheet(name, columns, rows)`, `ExcelGenerateResult.small_sheets: tuple = ()` |
+| A-3 | `infrastructure/excel_generator/generator.py` | `preview_reader` 주입(선택). 저장한 xlsx 바이트를 `ExcelPreviewReader` 로 읽어(합계 SUM 수식 계산값·셀 서식 반영) 잘리지 않은 시트만 `small_sheets` 로. 읽기 실패는 warning 후 빈 값 |
+| A-4 | `workflow_compiler._render_excel_summary` | `[결과 시트 값]` + 시트마다 `시트 「이름」`·`열 | 열`·행 줄 |
+| A-5 | `api/main.py` | 생성기에 `ExcelPreviewReader()` 주입 |
+
+테스트: 수식 합계 값 포함 / 21행 시트 제외 / 리더 미주입 / 리더 실패 시 결과 유지 / 노드 요약 렌더.
+
 ## 4. Data / API
 
 변경 없음. 스냅샷 저장 형식·DB·API·프론트 그대로.
@@ -201,3 +215,4 @@ def render_carried_preview(self, source: dict) -> str | None:
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-12-03 | 초안 — C안, 구조 원천에서 미리보기 렌더, 같은 origin 최신 1개 | 배상규 |
+| 0.2 | 2026-12-03 | §3.5 Act-1 — 작은 결과 시트 값 반환(Check G-1) | 배상규 |
