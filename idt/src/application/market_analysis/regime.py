@@ -8,19 +8,23 @@ KOSDAQ 은 종가만 쓴다. 지수 조회가 실패해도 예외 없이 neutral
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from src.application.market_analysis.distribution_check import index_bars_from_payload
 from src.application.market_analysis.ports import MarketTools, RegimeStore
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import RegimePolicy, RegimeResult
+from src.domain.market_analysis.distribution import IndexBars
 from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
 KOSPI_BARS = 80
-KOSDAQ_BARS = 5
+# ma-distribution-days §3.6 — 분산일 기간(최대 60) + 비교용 1봉 + 장중 잠정 1봉
+# (Analysis G-1). 호출 수는 그대로
+KOSDAQ_BARS = 62
 # 회차를 계속해도 소용없는 KIS 오류 — 일시 오류(RATE_LIMITED·KIS_TIMEOUT)는 계속한다
 KIS_FATAL = frozenset({"SERVER_UNAVAILABLE", "KIS_AUTH_FAILED"})
 REGIME_LABELS = {
@@ -42,6 +46,8 @@ class MarketSnapshot:
     context: str
     kis_error: str | None = None
     """KIS 를 쓸 수 없는 오류 코드 (서버 비활성·인증 실패). 있으면 회차는 failed."""
+    index_bars: dict[str, IndexBars] = field(default_factory=dict)
+    """KOSPI·KOSDAQ 봉(날짜·종가·거래량) — 매수 판단의 분산일 재료."""
 
 
 def _day(text: Any) -> date | None:
@@ -103,6 +109,10 @@ class MarketRegimeService:
             kosdaq_close=_num(kosdaq[-1].get("close")) if kosdaq else None,
             kospi_bars=len(closes),
             context="\n".join(lines),
+            index_bars={
+                "KOSPI": index_bars_from_payload(kospi),
+                "KOSDAQ": index_bars_from_payload(kosdaq),
+            },
         )
 
     async def save(

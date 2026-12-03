@@ -314,6 +314,16 @@ export const decisionCorrelationNote = (gate: MarketDecision['gate']): string | 
   return `가격 동반 — ${head} (문턱 ${c.threshold}) · ${mode}`;
 };
 
+/** ma-distribution-days §5 — 시장 분산일 한 줄 (기록 없으면 null) */
+export const decisionDistributionNote = (gate: MarketDecision['gate']): string | null => {
+  const d = gate?.distribution;
+  if (!d) return null;
+  const mode = MACRO_MODE_LABELS[d.mode] ?? d.mode;
+  if (d.error) return `분산일 — ${d.index} ${d.error} · ${mode}`;
+  const verdict = d.would_block ? ' · 막힘 대상' : '';
+  return `분산일 — ${d.index} ${d.count}/${d.window} (기준 ${d.threshold}) · ${mode}${verdict}`;
+};
+
 /** ma-reentry-guard §5 — 판단 임계값의 냉각 일수 (없으면 기본 14) */
 export const reentryDays = (params: Record<string, unknown> | null | undefined): number => {
   const days = Number(params?.reentry_cooldown_days);
@@ -358,4 +368,5 @@ export const hasDecisionEvidence = (
   decisionReentryNote(d.gate) !== null ||
   decisionFundamentalGateNote(d.gate) !== null ||
   decisionJournalRecallNote(d.gate) !== null ||
-  decisionCorrelationNote(d.gate) !== null;
+  decisionCorrelationNote(d.gate) !== null ||
+  decisionDistributionNote(d.gate) !== null;

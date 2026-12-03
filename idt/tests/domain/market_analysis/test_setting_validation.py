@@ -184,3 +184,21 @@ def test_correlation_threshold_out_of_range_is_rejected():
     assert "judgement_params" in _errors(
         judgement_params={"correlation_threshold": "0.99"}
     )
+
+
+# ma-distribution-days §3.3 — 시장 분산일 게이트 모드
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_distribution_modes_are_valid(mode):
+    assert _errors(distribution_mode=mode) == {}
+
+
+def test_unknown_distribution_mode_is_rejected():
+    assert "distribution_mode" in _errors(distribution_mode="on")
+
+
+def test_distribution_threshold_out_of_range_is_rejected():
+    assert "judgement_params" in _errors(
+        judgement_params={"distribution_threshold": 16}
+    )

@@ -219,6 +219,8 @@ export interface MarketDecision {
     journal_recall?: JournalRecallRecord;
     // ma-correlation-guard §3.4 — 보유 종목 동반 등락 (모드 off 면 없다)
     correlation?: CorrelationRecord;
+    // ma-distribution-days §3.4 — 시장 분산일 (모드 off 면 없다)
+    distribution?: DistributionRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
     disclosures?: DisclosureGateRecord;
     // ma-entry-gate-diagnostics §3.2 — 매수 가격 조건 진단 (이전 판단에는 없다)
@@ -430,6 +432,8 @@ export interface MarketAnalysisSettings {
   journal_recall_mode: string;
   // ma-correlation-guard §3.3 — 보유 종목 동반 등락 게이트 off|shadow|live
   correlation_mode: string;
+  // ma-distribution-days §3.3 — 시장 분산일 게이트 off|shadow|live
+  distribution_mode: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -615,6 +619,8 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   FUNDAMENTAL_GATE: '약세장 재무 미달',
   // ma-correlation-guard §3.1 — live 모드 보유 종목 동반 등락
   CORRELATION_LIMIT: '보유 종목과 동반 등락',
+  // ma-distribution-days §3.1 — live 모드 시장 분산일
+  DISTRIBUTION_DAYS: '시장 분산일 과다',
   // §5.2 — 매수 판단의 미진입 코드
   SCORE_LOW: '점수 낮음',
   FUNDAMENTAL_FAIL: '재무 확인 미달',
@@ -801,6 +807,19 @@ export interface JournalRecallRecord {
   error?: string;
   candidates?: number;
   picked?: { journal_id: number; symbol: string; score: number; match: string[] }[];
+}
+
+/** ma-distribution-days §3.4 — 지수 봉이 모자라면 mode·index·error 만 온다 */
+export interface DistributionRecord {
+  mode: string;
+  index: string;
+  error?: string;
+  count?: number;
+  window?: number;
+  threshold?: number;
+  decline_pct?: number;
+  days?: string[];
+  would_block?: boolean;
 }
 
 /** ma-correlation-guard §3.4 — 대상 일봉이 없으면 mode·error 만 온다. corr null 은 판정 불가 */

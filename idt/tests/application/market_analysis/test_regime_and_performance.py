@@ -59,7 +59,9 @@ async def test_snapshot_strong_bull_context_and_save():
     assert snap.context.startswith("[시장 체제] 강한 상승(strong_bull)")
     assert "KOSPI: 110 (2026-11-26 (미확정))" in snap.context
     limits = {c[2]["index"]: c[2]["limit"] for c in tools.calls}
-    assert limits == {"KOSPI": 80, "KOSDAQ": 5}
+    # ma-distribution-days §3.6 — KOSDAQ 는 분산일 계산에 61봉 (호출 수는 그대로 2)
+    assert limits == {"KOSPI": 80, "KOSDAQ": 62}
+    assert len(tools.calls) == 2
 
     await service.save(trade_date=DAY, snapshot=snap, request_id="r")
     result, kosdaq, bars = regimes.regimes[DAY]
@@ -112,3 +114,32 @@ async def test_performance_without_base_leaves_index_rates_empty():
     ).record(trade_date=DAY, snapshot=snap, setting=SETTING, request_id="r")
     s = regimes.snapshots[DAY]
     assert s["kospi_cum_rate"] is None and s["realized_cum_rate"] == Decimal("0")
+
+
+# ── ma-distribution-days §3.6 — 체제 단계 지수 봉을 분산일 재료로 담는다 ──
+
+
+async def test_snapshot_keeps_index_bars_for_distribution():
+    tools = _tools()
+    service = MarketRegimeService(tools=tools, regimes=None, logger=MagicMock())
+    snap = await service.snapshot(SETTING, "r")
+    assert set(snap.index_bars) == {"KOSPI", "KOSDAQ"}
+    assert len(snap.index_bars["KOSPI"]) == 80
+    assert snap.index_bars["KOSPI"][-1].provisional is True
+    assert snap.index_bars["KOSDAQ"][0].close == Decimal("900.5")
+
+
+async def test_snapshot_kis_failure_has_no_index_bars():
+    tools = FakeTools()
+    tools.fail.add("get_index_history")
+    service = MarketRegimeService(tools=tools, regimes=None, logger=MagicMock())
+    snap = await service.snapshot(SETTING, "r")
+    assert all(not bars for bars in snap.index_bars.values())
+
+
+def test_kosdaq_bars_cover_the_longest_window_with_a_provisional_bar():
+    """Analysis G-1 — 장중 잠정 봉 1개를 빼도 기간 상한+1 확정 봉이 남아야 한다."""
+    from src.application.market_analysis.regime import KOSDAQ_BARS
+    from src.domain.market_analysis.judgement_facts import _RANGES
+
+    assert KOSDAQ_BARS >= _RANGES["distribution_window"][1] + 2

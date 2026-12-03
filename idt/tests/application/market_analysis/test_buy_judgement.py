@@ -1406,3 +1406,96 @@ async def test_cg_j9_unexpected_check_error_still_records(monkeypatch):
     d = decisions.rows[0]
     assert d.gate["correlation"] == {"mode": "live", "error": "동반 등락 판정 실패"}
     assert d.decision == "enter" and len(_opened(positions)) == 2
+
+
+# ── ma-distribution-days §2.1·§3.4 — 시장 분산일 (dd_j1~dd_j6) ──
+
+from .test_distribution_check import daily  # noqa: E402
+
+
+def _dd_target(board="kospi", kospi=6, kosdaq=0):
+    sector = dataclasses.replace(ELEC, board=board)
+    return dataclasses.replace(
+        _v2_target(sector=sector), index_daily=daily(kospi, kosdaq)
+    )
+
+
+async def _run_dd(mode, target=None, answer=ENTER_V2, **kw):
+    setting = dataclasses.replace(SETTING, distribution_mode=mode, **kw)
+    judge, runner, positions, decisions, tools = _judge(answer=answer)
+    await judge(target or _dd_target(), _v2_result(), setting, "r")
+    return decisions.rows[0], positions, runner
+
+
+async def test_dd_j1_off_records_nothing():
+    d, positions, _ = await _run_dd("off")
+    assert "distribution" not in d.gate
+    assert d.decision == "enter" and len(_opened(positions)) == 1
+
+
+async def test_dd_j2_shadow_keeps_the_entry_and_input():
+    off_d, off_pos, off_runner = await _run_dd("off")
+    d, positions, runner = await _run_dd("shadow")
+    assert (d.decision, d.skip_reason) == (off_d.decision, off_d.skip_reason)
+    assert d.gate["reasons"] == off_d.gate["reasons"]
+    assert len(_opened(positions)) == len(_opened(off_pos))
+    assert (
+        runner.runs[0]["reference_context"] == off_runner.runs[0]["reference_context"]
+    )
+    rec = d.gate["distribution"]
+    assert (rec["index"], rec["count"], rec["would_block"]) == ("KOSPI", 6, True)
+
+
+async def test_dd_j3_live_blocks_with_the_reason():
+    d, positions, _ = await _run_dd("live")
+    assert d.decision == "skip" and _opened(positions) == []
+    assert "DISTRIBUTION_DAYS(KOSPI 6/25)" in d.gate["reasons"]
+
+
+async def test_dd_j4_live_reason_also_blocks_the_macro_would_gate():
+    judge, _, positions, decisions, _ = _judge(answer=_score_answer(6))
+    setting = _mode("shadow", distribution_mode="live")
+    target = dataclasses.replace(_macro_target("금속"), index_daily=daily(6, 0))
+    await judge(target, _result(), setting, "r")
+    d = decisions.rows[0]
+    assert "DISTRIBUTION_DAYS(KOSPI 6/25)" in d.gate["reasons"]
+    assert d.gate["macro"]["would_pass"] is False
+    assert positions.rows == {}
+
+
+async def test_dd_j5_quote_failure_still_records():
+    setting = dataclasses.replace(SETTING, distribution_mode="live")
+    judge, _, _, decisions, tools = _judge(answer=ENTER_V2)
+    tools.fail.add("get_quote")
+    await judge(_dd_target(), _v2_result(), setting, "r")
+    assert decisions.rows[0].gate["distribution"]["would_block"] is True
+
+
+async def test_dd_j6_kosdaq_stock_is_judged_on_kosdaq():
+    d, positions, _ = await _run_dd("live", target=_dd_target("kosdaq", 6, 1))
+    rec = d.gate["distribution"]
+    assert (rec["index"], rec["count"]) == ("KOSDAQ", 1)
+    assert d.decision == "enter" and len(_opened(positions)) == 1
+
+
+async def test_dd_j7_unexpected_error_still_records(monkeypatch):
+    import src.application.market_analysis.judgement as jm
+
+    def broken(*args, **kwargs):
+        raise ValueError("판정 실패")
+
+    monkeypatch.setattr(jm, "check_distribution", broken)
+    setting = dataclasses.replace(SETTING, distribution_mode="live")
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(_dd_target(), _v2_result(), setting, "r")
+    d = decisions.rows[0]
+    # Analysis G-7 — 줄에 '분산일' 이 두 번 나오지 않게 오류는 '판정 실패'
+    assert d.gate["distribution"] == {
+        "mode": "live",
+        "index": "KOSPI",
+        "error": "판정 실패",
+    }
+    assert d.decision == "enter" and len(_opened(positions)) == 1
+    # Analysis G-2 — 예외 로그에 요청·종목을 남긴다
+    kwargs = judge._logger.warning.call_args.kwargs
+    assert kwargs["request_id"] == "r" and kwargs["symbol"] == "000660"

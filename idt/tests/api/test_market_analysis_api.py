@@ -530,3 +530,15 @@ def test_correlation_mode_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "correlation_mode": "on"}
     )
     assert res.status_code == 422
+
+
+def test_distribution_mode_in_settings():
+    """ma-distribution-days §4 — 설정 응답·저장에 모드, 잘못된 값은 422."""
+    client, api = _client()
+    assert client.get(f"{BASE}/settings").json()["distribution_mode"] == "shadow"
+    client.put(f"{BASE}/settings", json={**SETTINGS_BODY, "distribution_mode": "live"})
+    assert api.update_settings.execute.call_args.args[0].distribution_mode == "live"
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "distribution_mode": "on"}
+    )
+    assert res.status_code == 422

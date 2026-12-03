@@ -13,6 +13,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
+from src.domain.market_analysis.distribution import IndexBars
 from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.runtime import ToolOutcome
 from src.domain.market_analysis.sector import SectorInfo
@@ -109,6 +110,11 @@ class AnalysisTarget:
         default_factory=dict, compare=False, hash=False
     )
     """브리프 단계가 받은 지수 봉 (지수 코드 → 결과). 사전 수집이 재사용한다(FR-03)."""
+    index_daily: dict[str, IndexBars] = field(
+        default_factory=dict, compare=False, hash=False
+    )
+    """체제 단계가 받은 시장 지수 봉 (KOSPI·KOSDAQ) — 분산일 판정 재료
+    (ma-distribution-days §3.6)."""
 
 
 @dataclass(frozen=True)

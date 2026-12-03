@@ -77,6 +77,10 @@ class JudgementParams:
     correlation_window: int = 60
     correlation_threshold: Decimal = Decimal("0.70")
     correlation_max_held: int = 1
+    # ma-distribution-days §3.2 — 지수 분산일 (하락률 %·확정 거래일·기준 일수)
+    distribution_decline_pct: Decimal = Decimal("0.20")
+    distribution_window: int = 25
+    distribution_threshold: int = 5
 
     @classmethod
     def keys(cls) -> frozenset[str]:
@@ -118,6 +122,10 @@ _RANGES: dict[str, tuple[Decimal | int, Decimal | int]] = {
     "correlation_window": (20, 249),
     "correlation_threshold": (Decimal("0.50"), Decimal("0.95")),
     "correlation_max_held": (1, 5),
+    # 체제 단계가 KOSDAQ 61봉을 받으므로 기간은 60까지
+    "distribution_decline_pct": (Decimal("0.10"), Decimal("1.00")),
+    "distribution_window": (10, 60),
+    "distribution_threshold": (1, 15),
 }
 
 
