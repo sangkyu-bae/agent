@@ -34,6 +34,22 @@ class TestRenderRawSourceMaxRows:  # T-1
         assert "지점143,143" in policy.render_raw_source(_excel())
 
 
+class TestPreviewNeeded:  # Act-2: 글자 사본이 이미 잘리는 원천만 축소
+    def test_small_table_fits(self):
+        assert AnalysisSnapshotPolicy().carried_preview_needed(_src(144)) is False
+
+    def test_over_row_cap_needs_preview(self):
+        policy = AnalysisSnapshotPolicy(raw_source_max_rows=200)
+        assert policy.carried_preview_needed(_src(250)) is True
+
+    def test_over_char_cap_needs_preview(self):
+        policy = AnalysisSnapshotPolicy(raw_source_max_chars=500)
+        assert policy.carried_preview_needed(_src(144)) is True
+
+    def test_malformed_not_needed(self):
+        assert AnalysisSnapshotPolicy().carried_preview_needed({"origin": "x"}) is False
+
+
 class TestRenderCarriedPreview:  # T-2, T-3
     def test_preview_with_note(self):
         body = AnalysisSnapshotPolicy().render_carried_preview(_src())
