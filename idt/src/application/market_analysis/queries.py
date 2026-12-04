@@ -30,6 +30,7 @@ from src.domain.market_analysis.entry_diagnostics import GateRow, summarize_gate
 from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.round import RoundSchedulePolicy
 from src.domain.market_analysis.sector import sector_distribution
+from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.shadow_review import summarize_devices
 
 PAGE_MAX = 100
@@ -224,12 +225,10 @@ class MarketAnalysisQueries:
         picked = _by_regime(rows, regime)
         summary = summarize_gates(
             picked,
-            min_rr=setting.min_rr,
-            max_stop_pct=setting.max_stop_pct,
-            whatif_min_rr=setting.min_rr if min_rr is None else min_rr,
-            whatif_max_stop_pct=(
-                setting.max_stop_pct if max_stop_pct is None else max_stop_pct
-            ),
+            limits=setting.price_limits,
+            overrides=_price_overrides(setting),
+            whatif_min_rr=min_rr,
+            whatif_max_stop_pct=max_stop_pct,
         )
         return {
             "period": period,
@@ -327,6 +326,16 @@ class MarketAnalysisQueries:
         brief = await self._brief(round_id, request_id)
         setting = await self._settings.get(request_id)
         return {**detail, "brief": brief_view(brief, setting, compact=False)}
+
+
+def _price_overrides(setting: MarketAnalysisSetting) -> dict[str, dict[str, float]]:
+    """ma-regime-price-limits §4.2 — 카드에 보일 체제별 덮어쓰기."""
+    return {
+        "min_rr": {k: float(v) for k, v in setting.min_rr_by_regime.items()},
+        "max_stop_pct": {
+            k: float(v) for k, v in setting.max_stop_pct_by_regime.items()
+        },
+    }
 
 
 def _by_regime(rows: list[GateRow], regime: str | None) -> list[GateRow]:

@@ -212,3 +212,19 @@ def test_block_minimums_are_exactly_what_the_gate_enforces(regime):
     assert not gate(score - 1, momentum).passed
     if momentum > 0:
         assert not gate(score, momentum - 1).passed
+
+
+def test_l4_entry_conditions_use_regime_price_limits():
+    """ma-regime-price-limits §5.2."""
+    import dataclasses
+    from decimal import Decimal
+
+    s = dataclasses.replace(
+        SETTING,
+        min_rr_by_regime={"bear": Decimal("2.5")},
+        max_stop_pct_by_regime={"bear": Decimal("6")},
+    )
+    text = _block(setting=s)
+    assert "손익비 ≥ 2.5" in text and "손절폭 2.00~6%" in text
+    other = _block(setting=s, regime=Regime.BULL)
+    assert "손익비 ≥ 2.00" in other and "손절폭 2.00~7.00%" in other

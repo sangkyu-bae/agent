@@ -417,3 +417,26 @@ def test_d10_effective_score_is_clamped():
     )
     assert r.passed
     assert "SCORE_BELOW_MIN(1<7, bear)" in _adjusted(1, -1).reasons
+
+
+# ── ma-regime-price-limits §5.1 — 체제별 가격 사유 (L2) ──────────────────
+
+REGIME_LIMITS = dataclasses.replace(
+    SETTING,
+    min_rr_by_regime={"strong_bear": D("2.5")},
+    max_stop_pct_by_regime={"strong_bear": D("4")},
+)
+
+
+def test_l2_same_price_passes_default_regime_but_not_overridden_one():
+    v = _buy(target_price=D("11200"))  # stop 5%, RR 2.4
+    assert _gate(v, regime=Regime.BULL, setting=REGIME_LIMITS).passed
+    r = _gate(v, regime=Regime.STRONG_BEAR, setting=REGIME_LIMITS)
+    assert "RR_BELOW_MIN(2.40<2.50, strong_bear)" in r.reasons
+    assert "STOP_TOO_WIDE(5.00>4.00, strong_bear)" in r.reasons
+
+
+def test_l2_without_override_reason_strings_are_unchanged():
+    r = _gate(_buy(stop_loss=D("9000")), regime=Regime.STRONG_BEAR)
+    assert "RR_BELOW_MIN(0.80<2.00)" in r.reasons
+    assert "STOP_TOO_WIDE(10.00>7.00)" in r.reasons

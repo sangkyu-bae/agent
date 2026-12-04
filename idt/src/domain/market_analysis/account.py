@@ -13,7 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from typing import Literal
 
-from src.domain.market_analysis.setting import MarketAnalysisSetting
+from src.domain.market_analysis.setting import MarketAnalysisSetting, PriceLimits
 from src.domain.market_analysis.value_objects import Regime
 
 _TWO = Decimal("0.01")
@@ -156,7 +156,10 @@ class EntryGatePolicy:
         score = effective_score(verdict.score, score_adjustment)
         if score < minimum:
             reasons.append(f"SCORE_BELOW_MIN({score}<{minimum}, {regime.value})")
-        level_reasons, rr, stop_pct = _level_reasons(verdict, price, setting)
+        limits = setting.price_limits(regime.value)  # ma-regime-price-limits §5.1
+        level_reasons, rr, stop_pct = _level_reasons(
+            verdict, price, setting, limits, regime.value
+        )
         reasons += level_reasons
         if open_positions >= setting.slot_count:
             reasons.append("NO_SLOT")
@@ -175,7 +178,11 @@ def effective_score(score: int, adjustment: int) -> int:
 
 
 def _level_reasons(
-    verdict: BuyVerdict, price: Decimal, setting: MarketAnalysisSetting
+    verdict: BuyVerdict,
+    price: Decimal,
+    setting: MarketAnalysisSetting,
+    limits: PriceLimits,
+    regime: str,
 ) -> tuple[list[str], Decimal | None, Decimal | None]:
     """목표가·손절가 위치 · 손절폭 · 손익비 (사유, 손익비, 손절폭)."""
     target, stop = verdict.target_price, verdict.stop_loss
@@ -185,13 +192,15 @@ def _level_reasons(
         return ["LEVELS_INVALID"], None, None
     stop_pct = _q2((price - stop) / price * _HUNDRED)
     rr = _q2((target - price) / (price - stop))
+    # 덮어쓴 체제만 사유에 체제를 붙인다 — 없으면 기존 문자열 그대로
+    tag = f", {regime}" if limits.overridden else ""
     reasons: list[str] = []
-    if stop_pct > setting.max_stop_pct:
-        reasons.append(f"STOP_TOO_WIDE({stop_pct}>{_q2(setting.max_stop_pct)})")
+    if stop_pct > limits.max_stop_pct:
+        reasons.append(f"STOP_TOO_WIDE({stop_pct}>{_q2(limits.max_stop_pct)}{tag})")
     if stop_pct < setting.min_stop_pct:
         reasons.append(f"STOP_TOO_TIGHT({stop_pct}<{_q2(setting.min_stop_pct)})")
-    if rr < setting.min_rr:
-        reasons.append(f"RR_BELOW_MIN({rr}<{_q2(setting.min_rr)})")
+    if rr < limits.min_rr:
+        reasons.append(f"RR_BELOW_MIN({rr}<{_q2(limits.min_rr)}{tag})")
     return reasons, rr, stop_pct
 
 

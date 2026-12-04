@@ -96,3 +96,47 @@ def test_macro_brief_defaults():
 def test_macro_basis_defaults_to_median():
     """design §12 O1 — 시장 지수가 한 업종에 끌리는 날을 피해 기본은 중앙값."""
     assert MarketAnalysisSetting.defaults().macro_basis == "median"
+
+
+# ── ma-regime-price-limits §3.1 — 체제별 손익비·최대 손절폭 (L1) ──────────
+
+
+def test_l1_price_limits_falls_back_to_defaults():
+    import dataclasses
+
+    s = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        min_rr_by_regime={"strong_bear": Decimal("2.5")},
+        max_stop_pct_by_regime={"bull": Decimal("9")},
+    )
+    assert MarketAnalysisSetting.defaults().min_rr_by_regime == {}
+    assert MarketAnalysisSetting.defaults().max_stop_pct_by_regime == {}
+    sb = s.price_limits("strong_bear")
+    assert (sb.min_rr, sb.max_stop_pct, sb.overridden) == (
+        Decimal("2.5"),
+        Decimal("7.00"),
+        True,
+    )
+    bull = s.price_limits("bull")
+    assert (bull.min_rr, bull.max_stop_pct, bull.overridden) == (
+        Decimal("2.00"),
+        Decimal("9"),
+        True,
+    )
+    both = dataclasses.replace(
+        s,
+        min_rr_by_regime={"bear": Decimal("3")},
+        max_stop_pct_by_regime={"bear": Decimal("5")},
+    ).price_limits("bear")
+    assert (both.min_rr, both.max_stop_pct, both.overridden) == (
+        Decimal("3"),
+        Decimal("5"),
+        True,
+    )
+    for regime in ("neutral", None, "unknown"):
+        p = s.price_limits(regime)
+        assert (p.min_rr, p.max_stop_pct, p.overridden) == (
+            Decimal("2.00"),
+            Decimal("7.00"),
+            False,
+        ), regime

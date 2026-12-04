@@ -136,6 +136,19 @@ const SettingsForm = ({
     className: inputClass,
   });
 
+  // ma-regime-price-limits §6 — 빈 칸은 키 삭제(그 체제는 기본값)
+  const setOverride = (
+    key: 'min_rr_by_regime' | 'max_stop_pct_by_regime',
+    regime: string,
+    raw: string,
+  ) =>
+    setForm((f) => {
+      const next = { ...(f[key] ?? {}) };
+      if (raw === '') delete next[regime];
+      else next[regime] = Number(raw);
+      return { ...f, [key]: next };
+    });
+
   const submit = () =>
     save.mutate(
       withoutSwitch({
@@ -233,6 +246,37 @@ const SettingsForm = ({
             <input aria-label="슬롯 수" {...num('slot_count')} />
           </Field>
         </div>
+        <p className="mb-2 mt-3 text-xs text-fg-muted">체제별 손익비 · 최대 손절폭 (비우면 위 값)</p>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {REGIMES.map((r) => (
+            <Field key={r} label={REGIME_LABELS[r]}>
+              <div className="space-y-1">
+                <input
+                  aria-label={`${REGIME_LABELS[r]} 최소 손익비`}
+                  type="number"
+                  step="0.1"
+                  placeholder={String(form.min_rr)}
+                  value={String(form.min_rr_by_regime?.[r] ?? '')}
+                  onChange={(e) => setOverride('min_rr_by_regime', r, e.target.value)}
+                  className={inputClass}
+                />
+                <input
+                  aria-label={`${REGIME_LABELS[r]} 최대 손절폭`}
+                  type="number"
+                  step="0.1"
+                  placeholder={String(form.max_stop_pct)}
+                  value={String(form.max_stop_pct_by_regime?.[r] ?? '')}
+                  onChange={(e) => setOverride('max_stop_pct_by_regime', r, e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </Field>
+          ))}
+        </div>
+        {errors.min_rr_by_regime && <p className="mt-2 text-xs text-danger">{errors.min_rr_by_regime}</p>}
+        {errors.max_stop_pct_by_regime && (
+          <p className="mt-2 text-xs text-danger">{errors.max_stop_pct_by_regime}</p>
+        )}
         <label className="mt-3 inline-flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.intraday_entry_allowed} onChange={(e) => set('intraday_entry_allowed', e.target.checked)} />
           장중(미확정 봉) 진입 허용

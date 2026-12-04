@@ -34,6 +34,15 @@ def _default_min_momentum() -> dict[str, int]:
 
 
 @dataclass(frozen=True)
+class PriceLimits:
+    """ma-regime-price-limits §3.1 — 한 체제의 진입 가격 조건."""
+
+    min_rr: Decimal
+    max_stop_pct: Decimal
+    overridden: bool  # 이 체제에 덮어쓰기가 있음 — 사유 문자열에 체제 표시
+
+
+@dataclass(frozen=True)
 class MarketAnalysisSetting:
     # Plan FR-01: 자동 분석 스위치 — 꺼진 채로 시작한다
     enabled: bool = False
@@ -54,6 +63,9 @@ class MarketAnalysisSetting:
     min_rr: Decimal = Decimal("2.00")
     max_stop_pct: Decimal = Decimal("7.00")
     min_stop_pct: Decimal = Decimal("2.00")
+    # ma-regime-price-limits §3.1 (V116) — 체제별 덮어쓰기, 없는 체제는 위 값
+    min_rr_by_regime: dict[str, Decimal] = field(default_factory=dict)
+    max_stop_pct_by_regime: dict[str, Decimal] = field(default_factory=dict)
     max_principles: int = 10
     # DD9: 원칙 후보는 비활성으로 저장, 운영자가 켠다
     principle_auto_activate: bool = False
@@ -100,3 +112,13 @@ class MarketAnalysisSetting:
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:
         return cls()
+
+    def price_limits(self, regime: str | None) -> PriceLimits:
+        """ma-regime-price-limits §3.1 — 체제의 손익비·최대 손절폭 (결정 지점 하나)."""
+        rr = self.min_rr_by_regime.get(regime) if regime else None
+        stop = self.max_stop_pct_by_regime.get(regime) if regime else None
+        return PriceLimits(
+            min_rr=self.min_rr if rr is None else rr,
+            max_stop_pct=self.max_stop_pct if stop is None else stop,
+            overridden=rr is not None or stop is not None,
+        )

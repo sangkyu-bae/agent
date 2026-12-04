@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+from src.domain.market_analysis.setting import PriceLimits
 
 PRICE_RULE_REASONS = frozenset({"RR_BELOW_MIN", "STOP_TOO_WIDE"})
 _SKIP = "DECISION_SKIP"
@@ -104,13 +106,18 @@ def normalize_reason(code: str) -> str:
 def summarize_gates(
     rows: Sequence[GateRow],
     *,
-    min_rr: Decimal,
-    max_stop_pct: Decimal,
-    whatif_min_rr: Decimal,
-    whatif_max_stop_pct: Decimal,
+    limits: Callable[[str | None], PriceLimits],
+    overrides: dict,
+    whatif_min_rr: Decimal | None = None,
+    whatif_max_stop_pct: Decimal | None = None,
 ) -> dict:
-    """§4.2 응답 본문(기간·since 제외)."""
+    """§4.2 응답 본문(기간·since 제외).
+
+    ma-regime-price-limits §5.4 — 손익비 기준·가격 사유는 각 기록의 체제 값(limits),
+    what-if 값이 주어지면 그 값을 모든 체제에 쓴다.
+    """
     gated = [(r, codes) for r in rows if (codes := _reasons(r)) is not None]
+    base = limits(None)
     return {
         "total": len(rows),
         "entered": sum(1 for r in rows if r.decision == "enter"),
@@ -121,9 +128,15 @@ def summarize_gates(
         "reasons": _reason_counts(gated),
         **_after_score(gated),
         **_missing_counts(gated),
-        "rr": _rr_stats([_dec(r.gate.get("rr")) for r, _ in gated], min_rr),
-        "thresholds": {"min_rr": float(min_rr), "max_stop_pct": float(max_stop_pct)},
-        "whatif": _whatif(gated, whatif_min_rr, whatif_max_stop_pct),
+        "rr": _rr_stats(
+            [(_dec(r.gate.get("rr")), limits(r.regime).min_rr) for r, _ in gated]
+        ),
+        "thresholds": {
+            "min_rr": float(base.min_rr),
+            "max_stop_pct": float(base.max_stop_pct),
+            "regime_overrides": overrides,
+        },
+        "whatif": _whatif(gated, limits, whatif_min_rr, whatif_max_stop_pct),
     }
 
 
@@ -243,8 +256,9 @@ def _both_cause(levels: dict | None) -> str:
     return "material_present" if material["present"] else "material_absent"
 
 
-def _rr_stats(values: list[Decimal | None], min_rr: Decimal) -> dict:
-    rr = sorted(v for v in values if v is not None)
+def _rr_stats(pairs: list[tuple[Decimal | None, Decimal]]) -> dict:
+    """(손익비, 그 기록 체제의 기준) — 기준 이상 수는 행별 기준으로 센다."""
+    rr = sorted(v for v, _ in pairs if v is not None)
     n = len(rr)
 
     def at(i: int) -> float | None:
@@ -255,24 +269,31 @@ def _rr_stats(values: list[Decimal | None], min_rr: Decimal) -> dict:
         "p25": at(n // 4),
         "median": at(n // 2),
         "p75": at(3 * n // 4),
-        "at_or_above_min": sum(1 for v in rr if v >= min_rr),
+        "at_or_above_min": sum(1 for v, m in pairs if v is not None and v >= m),
     }
 
 
 def _whatif(
-    gated: list[tuple[GateRow, frozenset[str]]], min_rr: Decimal, max_stop: Decimal
+    gated: list[tuple[GateRow, frozenset[str]]],
+    limits: Callable[[str | None], PriceLimits],
+    min_rr: Decimal | None,
+    max_stop: Decimal | None,
 ) -> dict:
     cleared = entered = 0
     for row, codes in gated:
         if not codes & PRICE_RULE_REASONS:
             continue
-        if _price_reasons(row, min_rr, max_stop):
+        lim = limits(row.regime)
+        rr_min = lim.min_rr if min_rr is None else min_rr
+        stop_max = lim.max_stop_pct if max_stop is None else max_stop
+        if _price_reasons(row, rr_min, stop_max):
             continue
         cleared += 1
         entered += 0 if codes - PRICE_RULE_REASONS else 1
+    base = limits(None)
     return {
-        "min_rr": float(min_rr),
-        "max_stop_pct": float(max_stop),
+        "min_rr": float(base.min_rr if min_rr is None else min_rr),
+        "max_stop_pct": float(base.max_stop_pct if max_stop is None else max_stop),
         "price_cleared": cleared,
         "would_enter": entered,
         "approximate": True,

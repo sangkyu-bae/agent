@@ -64,6 +64,16 @@ def test_defaults_are_valid():
         ({"trend_exit_down_days": 1}, "trend_exit_down_days"),
         ({"trend_exit_down_days": 11}, "trend_exit_down_days"),
         ({"late_exit_time": "2pm"}, "late_exit_time"),
+        # ma-regime-price-limits §5.5
+        ({"min_rr_by_regime": {"moon": Decimal("2")}}, "min_rr_by_regime"),
+        ({"min_rr_by_regime": {"bear": Decimal("0.1")}}, "min_rr_by_regime"),
+        ({"min_rr_by_regime": {"bear": Decimal("11")}}, "min_rr_by_regime"),
+        ({"max_stop_pct_by_regime": {"moon": Decimal("5")}}, "max_stop_pct_by_regime"),
+        ({"max_stop_pct_by_regime": {"bull": Decimal("31")}}, "max_stop_pct_by_regime"),
+        (
+            {"max_stop_pct_by_regime": {"bull": Decimal("1.5")}},
+            "max_stop_pct_by_regime",
+        ),
     ],
 )
 def test_invalid_values_are_reported_per_field(changes, field):
@@ -133,9 +143,7 @@ def test_unknown_reentry_mode_is_rejected():
 
 
 def test_reentry_params_out_of_range_are_rejected():
-    assert "judgement_params" in _errors(
-        judgement_params={"reentry_cooldown_days": 0}
-    )
+    assert "judgement_params" in _errors(judgement_params={"reentry_cooldown_days": 0})
 
 
 # ma-fundamental-gate §3.3 — 약세장 재무 게이트 모드
@@ -201,4 +209,14 @@ def test_unknown_distribution_mode_is_rejected():
 def test_distribution_threshold_out_of_range_is_rejected():
     assert "judgement_params" in _errors(
         judgement_params={"distribution_threshold": 16}
+    )
+
+
+def test_l3_regime_price_overrides_in_range_are_valid():
+    assert (
+        _errors(
+            min_rr_by_regime={"bear": Decimal("2.5"), "strong_bear": Decimal("3")},
+            max_stop_pct_by_regime={"strong_bull": Decimal("9")},
+        )
+        == {}
     )

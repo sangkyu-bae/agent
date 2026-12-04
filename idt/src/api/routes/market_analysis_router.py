@@ -159,6 +159,9 @@ class SettingsBody(BaseModel):
     min_rr: Decimal
     max_stop_pct: Decimal
     min_stop_pct: Decimal
+    # ma-regime-price-limits §4.1 — 체제별 덮어쓰기, 빠지면 없음
+    min_rr_by_regime: dict[str, Decimal] = Field(default_factory=dict)
+    max_stop_pct_by_regime: dict[str, Decimal] = Field(default_factory=dict)
     max_principles: int
     principle_auto_activate: bool = False
     run_as_user_id: str | None = None
@@ -216,6 +219,8 @@ class SettingsBody(BaseModel):
             min_rr=self.min_rr,
             max_stop_pct=self.max_stop_pct,
             min_stop_pct=self.min_stop_pct,
+            min_rr_by_regime=dict(self.min_rr_by_regime),
+            max_stop_pct_by_regime=dict(self.max_stop_pct_by_regime),
             max_principles=self.max_principles,
             principle_auto_activate=self.principle_auto_activate,
             run_as_user_id=self.run_as_user_id or None,
@@ -265,6 +270,10 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "min_rr": float(s.min_rr),
         "max_stop_pct": float(s.max_stop_pct),
         "min_stop_pct": float(s.min_stop_pct),
+        "min_rr_by_regime": {k: float(v) for k, v in s.min_rr_by_regime.items()},
+        "max_stop_pct_by_regime": {
+            k: float(v) for k, v in s.max_stop_pct_by_regime.items()
+        },
         "max_principles": s.max_principles,
         "principle_auto_activate": s.principle_auto_activate,
         "run_as_user_id": s.run_as_user_id,

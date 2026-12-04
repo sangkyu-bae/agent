@@ -434,7 +434,9 @@ class BuyJudgement:
                 request_id=request_id,
             )
             price = None if quote.is_error else quote_price(quote.payload)
-            levels = self._levels(verdict, price, setting, level_input, request_id)
+            levels = self._levels(
+                verdict, price, setting, regime, level_input, request_id
+            )
             if price is None:
                 _, sector_record = sector_check(sector, held, setting)
                 # Check M-3: 시세가 없어도 재검증 기록(F1~F4·신호 수·점수 상한)은 남긴다
@@ -702,6 +704,7 @@ class BuyJudgement:
         verdict: BuyVerdict,
         price: Decimal | None,
         setting: MarketAnalysisSetting,
+        regime: Regime,
         level_input: _LevelInput | None,
         request_id: str,
     ) -> dict | None:
@@ -718,7 +721,7 @@ class BuyJudgement:
                 target=verdict.target_price,
                 stop=verdict.stop_loss,
                 price=price,
-                min_rr=setting.min_rr,
+                min_rr=setting.price_limits(regime.value).min_rr,  # §5.3
                 high_n=facts.high_n if facts else None,
                 high_n_bars=facts.high_n_bars if facts else None,
                 near_high_pct=facts.near_high_pct if facts else None,
