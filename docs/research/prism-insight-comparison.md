@@ -2,6 +2,7 @@
 
 > 작성 2026-11-30 · 기준 코드 master 722658a (PR #166 시장 브리프, #169 지연 수정 포함)
 > 갱신 2026-12-03 · §4 후보 1~9 처리 끝 (9번은 가격 동반 등락으로 대체). 남은 일은 shadow 표본 확인 후 live·on 전환 결정 — 이월 항목은 `docs/archive/2026-12/_INDEX.md`
+> 갱신 2026-12-04 · §1 차이였던 분산일 kill switch(PR #214)·국면별 손익비·최대 손절폭(PR #228)을 반영. shadow 장치 판단표(PR #219), 최신 분기 재무(PR #180·#217), 회차 멈춤 수정(PR #224)을 기록. 다음 후보는 §4.2
 >
 > prism-insight 는 AGPL 이다. **코드·프롬프트 문장·수치표를 옮기지 않는다.** 구조와 아이디어만 참고하고 문장과 기준값은 새로 정한다.
 > 조사 원본 메모는 세션 임시 파일이었다(`prism-report.md`). 이 문서가 그 요약과 이후 결정을 대신한다.
@@ -15,11 +16,12 @@
 | 판정 방식 | 국면·분산일·T1/T2·트레일링·섹터 한도는 코드, LLM 은 복사 | 같음 (체제·판단 사실·진입/청산 게이트는 코드) | 동일 |
 | 섹터 이름 | KIS 업종 마스터 (넓은 이름은 보수적으로 겹침) | KIS 업종 마스터 + DART KSIC 2자리 보충. 섹터 한도는 '제조' ↔ 하위 13개 업종을 양방향으로 겹쳐 셈. '금융'은 대분류만 있는 종목 대부분이 지주사·스팩이라 겹치지 않음 | **반영 (PR #172)** — 금융 묶음은 세분화 이월 |
 | 주도·소외 섹터 | 매크로 LLM 이 검색으로 판정 → 후보 선정·점수 ±1 | **시장 브리프**: 업종지수 강도(코드) + 리스크·테마(LLM), 점수 ±1 shadow 기록 | **반영 완료 (PR #166)** |
-| 업종별 판단 관점 | DART KSIC + 재무 구조로 금융·지주·수주·적자 바이오·리츠 판별, F 기준 교체 | 재무 건전성(F2)을 서버가 판정(업종 근거 포함), off/shadow/live | **반영 (PR #188)** — F1·F3·F4 는 LLM 판정 |
+| 업종별 판단 관점 | DART KSIC + 재무 구조로 금융·지주·수주·적자 바이오·리츠 판별, F 기준 교체 | 재무 건전성(F2)을 서버가 판정(업종 근거 포함), off/shadow/live. 재무 근거는 전년 사업보고서 + 최신 정기보고서(분기 누적 vs 전년 같은 기간, PR #180·#217) | **반영 (PR #188)** — F1·F3·F4 는 LLM 판정 |
 | 테마 맵 | Infostock 동반 등락 줄을 Jaccard 로 묶음 | 뉴스 소스 대신 KIS 일봉 60거래일 상관으로 보유 종목과 동반 등락 판정(보유 집중 게이트) | **대체 반영 (PR #207)** — 후보 묶음 화면은 없음 |
-| 매수 게이트 | 펀더 하드 게이트(약세장), T1/T2, 상습 손절, 분산일 kill switch, 추가 확인 | 점수표·추세 게이트(AND)·모멘텀 하한·손익비·손절폭·섹터 한도 + 손실 청산 후 재진입 냉각(PR #191)·약세장 재무 게이트(PR #195)·보유 동반 등락(PR #207), 셋 다 기본 shadow | **반영** — 분산일 kill switch·추가 확인은 차이 |
+| 매수 게이트 | 펀더 하드 게이트(약세장), T1/T2, 상습 손절, 분산일 kill switch, 국면별 매트릭스(최소 점수·손익비·최대 손절·모멘텀·추가 확인) | 점수표·추세 게이트(AND)·섹터 한도 + 체제별 최소 점수·모멘텀·손익비·최대 손절폭(PR #228, 비우면 기본값) + 손실 청산 후 재진입 냉각(PR #191)·약세장 재무 게이트(PR #195)·보유 동반 등락(PR #207)·분산일(PR #214, KOSPI·KOSDAQ 종목 시장별), 넷 다 기본 shadow | **반영** — 추가 확인만 차이 |
 | 매도 판단 | 법인 이벤트(공개매수·상폐·거래정지) 최우선 점검, 공시 블록 주입 | 손절·트레일링·추세 약화는 코드, LLM 은 근거 유효성. 진입 이후 DART 공시를 서버가 넣고 중대 공시(9범주)는 코드가 표시만 — 자동 청산 없음 | **반영 (PR #173)** |
 | 매매일지·기억 | 같은 종목·섹터·유사 시장 기억 검색, 최근 매도 시 "왜 다른가" | 최근 청산 이력과 "왜 다른가"(PR #191), 청산 저널에서 같은 종목·섹터·체제 사례 최대 3건을 사실로(PR #202, 기본 shadow). 규칙은 운영자가 켠 원칙만 | **반영** |
+| shadow 장치 전환 판단 | — (국면 매트릭스를 바로 적용) | 기록만 하는 장치 9개의 '막힘 대상·추가 차단·오류'를 미진입 사유 카드 아래 표로 집계, 20건 미만은 표본 부족 (PR #219) | 우리 쪽 추가 |
 | 근거 상태 코드 | `NOT_IN_INPUT` 등 4종 + `BAR_FINALITY_UNKNOWN` | 같은 계열 + `PROVISIONAL` | 동일 |
 | 투자 관점(페르소나) | 매수 에이전트에 오닐(CAN SLIM) 페르소나, "저PER 사냥 아님" | 매수·매도 지침에 `[투자 관점]`(추세·모멘텀, 저평가만으로 가점 없음) — 인물 페르소나 대신 관점 문장 | **반영 (PR #171)** |
 
@@ -77,6 +79,28 @@
 
 **진행 결과 (2026-12-03)**: 1~9 모두 처리했다. 새 판단 장치는 모두 기본 shadow(또는 기록만)라 진입·청산 결정은 아직 바뀌지 않았다. 다음은 장중 회차 표본으로 live·on 전환을 하나씩 정하는 일이다. 배포는 V109~V114 마이그레이션을 먼저 적용하고, 지침이 바뀐 항목은 배포 후 지침을 초기화한다(항목별 순서는 이월 표).
 
+### 4.2 §4 이후 진행과 다음 후보 (2026-12-04)
+
+§4 1~9 이후 §1·§2.2 의 남은 차이와 운영 문제를 이어서 처리했다.
+
+| 항목 | 결과 | PR |
+|---|---|---|
+| 분산일 kill switch | 체제 단계가 받는 KOSPI·KOSDAQ 일봉으로 판단 시점에 분산일 집계, `DISTRIBUTION_DAYS`, V115 기본 shadow. 과거 재현에서 기본값(0.2%·25일·5)이면 막힘 대상 KOSPI 90% — live 전 기준 재결정 필요 | #214 |
+| 국면별 손익비·최대 손절폭 | `price_limits(regime)` 하나로 체제 값(없으면 기본값)을 정하고 게이트·판단 기준·진단·카드가 같이 씀, V116, 바로 적용(덮어쓴 체제가 있을 때만) | #228 |
+| shadow 장치 전환 판단표 | 장치 9개 기록 집계 — live·on 결정 도구 | #219 |
+| 최신 분기 재무 | 근거에 최신 정기보고서(누적·기간 표기), 연결재무제표 없는 회사는 별도재무제표로 | #180·#217 + agent_mcp #7 |
+| 회차 멈춤 수정 | 취소 예외 안전망·단계 상한·회차 전체 상한·루프 멈춤 감지 — 회차가 상한 안에 끝남 | #224 |
+
+다음 후보:
+
+| # | 후보 | 왜 | 선행·주의 |
+|---|---|---|---|
+| A | F1·F3 서버 판정 | 지금 F2 만 서버 판정. 최신 분기 누적 실적·전년 같은 기간 증감을 코드가 계산하게 됐으므로 수익성·성장성도 코드로 판정 가능 | F2 처럼 off/shadow/live. ROE 는 연간 근거로만 |
+| B | 추가 확인 (약세 체제) | prism 국면 매트릭스에서 남은 마지막 차이 — 약한 체제에서 진입 전 추가 조건 | 진입을 줄이는 장치라 shadow 부터. A·E 이후 |
+| C | '금융' 대분류 세분화 | KIS '금융' 대분류만 있는 종목(코스피 100·코스닥 104)이 섹터 한도·브리프 보정에서 빠짐 | DART KSIC 로 나눔 (#172 이월) |
+| D | shadow 장치 live·on 결정 | 재진입·재무 게이트·매매일지·동반 등락·분산일·F2 모두 기록만 | 판단표에서 장치별 표본 20건 이상 쌓인 뒤 하나씩. 분산일은 기준 재결정 먼저 |
+| E | 회차 멈춤 원인 확정 | 회차 451(KIS `scan_signals` 무응답)·474(취소가 새어 나옴) 원인 미확정 | 재발 시 단계 로그·`ROUND_INNER_CANCELLED(<단계>)`·루프 스택으로 좁힘 (서버 출력을 파일로) |
+
 ### 4.1 진행 순서와 병렬 작업
 
 plan 문서는 여러 세션에서 동시에 써도 된다. 구현(Do)은 아래 순서를 따른다.
@@ -121,8 +145,13 @@ plan 문서는 여러 세션에서 동시에 써도 된다. 구현(Do)은 아래
 | 2026-12-01 | 손실 청산 후 14일 안 같은 종목 재진입은 1회만, 기본 shadow | 같은 이유로 다시 손절하는 것을 막되 표본 전에는 진입을 줄이지 않음 (ma-reentry-guard, PR #191) |
 | 2026-12-01 | 목표가·손익비 규칙은 바꾸지 않고 측정부터 — 매수 기록 `gate.levels`(필요 목표가 역산·돌파 필요·가격 비움 원인)와 미진입 사유 집계·what-if 카드 | 로컬 62건에서 손익비 단독 차단 1건, 주 차단은 점수 미달(52) — 규칙 변경 근거 부족. 4·7 진행 여부도 이 카드 수치로 판단 (ma-entry-gate-diagnostics, PR #182) |
 | 2026-12-02 | 약세장(하락·강한 하락) 재무 미달은 게이트 사유 `FUNDAMENTAL_GATE` 로, LLM 미진입 코드와 이름을 나눔, 기본 shadow | 로컬 재판정 추가 차단 0 — 점수표가 이미 걸렀으나 코드 규칙으로 보장할 준비 (ma-fundamental-gate, PR #195) |
+| 2026-12-02 | 재무 근거에 최신 정기보고서 추가 — 분기 손익은 연초 누적 vs 전년 같은 기간, F1·F3 는 최신 기간, ROE 는 연간만 | 전년 사업보고서만 써서 12월에도 11개월 지난 재무로 판단 (dart-latest-financials, PR #180·#217) |
 | 2026-12-03 | 매매일지는 사례(사실)만 보여 주고 규칙은 원칙이 맡는다, 매수·매도 모두, 기본 shadow | 교훈 문장이 지시처럼 읽혀 판단을 끌고 갈 위험 (ma-journal-recall, PR #202) |
 | 2026-12-03 | 테마 맵은 뉴스 소스 대신 KIS 일봉 상관으로 대체, 보유 집중 게이트로 씀, 기본 shadow | 소스 없음. 재현에서 섹터 한도가 못 잡는 다른 섹터 간 동반 등락이 대부분 (ma-correlation-guard, PR #207) |
+| 2026-12-03 | 분산일은 종목 시장별 지수로 세고 기본 기준 5 유지, 기본 shadow | 체제 단계 지수 봉 재사용(추가 호출 0). 기본값이면 막힘 대상이 많아 기록의 분산일 수로 기준을 정한 뒤 live (ma-distribution-days, PR #214) |
+| 2026-12-04 | shadow 장치 전환은 판단표(막힘 대상·추가 차단·오류, 표본 20건 기준)를 보고 장치별로 정한다 | 장치마다 gate JSON 을 직접 세던 일을 집계로 (ma-shadow-review, PR #219) |
+| 2026-12-04 | 손익비·최대 손절폭은 체제별 덮어쓰기, 비우면 기본값, 바로 적용 | 한 체제만 엄하게 하려면 모든 체제 값을 바꿔야 했음. 진입 규칙을 바꾸는 값이라 shadow 없이 설정으로 (ma-regime-price-limits, PR #228) |
+| 2026-12-04 | 회차는 단계별·전체 상한 안에 끝나야 한다 — 멈춘 단계는 건너뛰고, 회차 상한 초과는 failed | 회차 451·474 가 running 으로 남아 다음 회차를 막음 (ma-round-stall-guard, PR #224) |
 
 ---
 
@@ -134,6 +163,7 @@ plan 문서는 여러 세션에서 동시에 써도 된다. 구현(Do)은 아래
 | 판단 기준(이전 사이클) | `docs/archive/2026-11/ma-judgement-criteria/` |
 | 넓은 업종명 겹침 PDCA 문서(업종 계층 실측 Design §0, 금융 제외 근거 Analysis I-1) | `docs/archive/2026-12/sector-broad-overlap/` |
 | §4 1·4·6·7·8·9 PDCA 문서 | `docs/archive/2026-12/{macro-brief-high-scope, ma-reentry-guard, ma-industry-f2, ma-fundamental-gate, ma-journal-recall, ma-correlation-guard}/` |
+| §1 차이·운영 후속 PDCA 문서 (분산일·판단표·국면 가격 한도·최신 재무·회차 멈춤) | `docs/archive/2026-12/{ma-distribution-days, ma-shadow-review, ma-regime-price-limits, dart-latest-financials, ma-round-stall-guard}/` |
 | 2026-12 이월 항목 표(실측·live 전환·배포 순서) | `docs/archive/2026-12/_INDEX.md` |
 | 이월 항목 표 | `docs/archive/2026-11/_INDEX.md` (macro-sector-brief·ma-judgement-criteria 행) |
 | 역할별 지침 | `idt/src/application/market_analysis/default_prompts.py` |
@@ -143,6 +173,9 @@ plan 문서는 여러 세션에서 동시에 써도 된다. 구현(Do)은 아래
 | 시장 브리프 | `idt/src/domain/market_analysis/macro_brief.py`, `idt/src/application/market_analysis/{sector_strength,macro_brief}.py` |
 | 회차 순서 | `idt/src/application/market_analysis/round_runner.py` |
 | 매수·매도 판단 | `idt/src/application/market_analysis/judgement.py`, `positions.py` |
-| 판단 시점 게이트·기록 | `idt/src/application/market_analysis/{reentry_check,fundamental_gate_check,journal_recall_check,correlation_check}.py` |
+| 판단 시점 게이트·기록 | `idt/src/application/market_analysis/{reentry_check,fundamental_gate_check,journal_recall_check,correlation_check,distribution_check}.py` |
+| shadow 장치 판단표 | `idt/src/domain/market_analysis/shadow_review.py` |
+| 재무 근거(최신 정기보고서) | `idt/src/domain/market_analysis/filing_period.py`, `idt/src/application/market_analysis/evidence.py` |
+| 회차 상한·감시 | `idt/src/application/market_analysis/{bounded,scheduler}.py`, `idt/src/infrastructure/runtime/loop_lag_monitor.py` |
 
 질문 예: "prism 비교 문서 §4 의 2번(매도 공시 주입)으로 계획 세워줘", "§4 1번 high 범위를 shadow 기록으로 먼저 비교해볼 수 있어?"
