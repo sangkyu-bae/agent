@@ -21,6 +21,7 @@
 | followup-reinjection-trim | completed | 96.5% (Check 88.25% → Act-1 엑셀 작은 결과 시트 값·Act-2 작은 원천 사본 유지, SC 6/7 + SC-5 부분, 값 질문 정답 7,367, PR #216·#218·#220·#222) | 2026-12-04 | [followup-reinjection-trim/](followup-reinjection-trim/) |
 | dart-latest-financials | completed | 98.8% (Check 정적, Minor 3 문서 보정 → Act-1 연결재무제표 없는 회사 OFS 재조회, SC 7/7, 근거 조회 실측 20/20·실회차 536, PR #180·#198·#217 + agent_mcp #7) | 2026-12-04 | [dart-latest-financials/](dart-latest-financials/) |
 | ma-round-stall-guard | completed | 98.75% (Check 실회차 포함, Minor 4 이월, SC 7/7, 재현으로 가설 정정·실회차 536 done 4분 18초, PR #224·#226) | 2026-12-04 | [ma-round-stall-guard/](ma-round-stall-guard/) |
+| ma-regime-price-limits | completed | 100% (Check 97.2% → Act-1 Minor 7, SC 7/7, PR #228) | 2026-12-04 | [ma-regime-price-limits/](ma-regime-price-limits/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -109,3 +110,7 @@
 | ma-round-stall-guard | G-1 `cap` 단계 로그 없음, G-2 `_run` 151→173·`scan_candidates` 62→68·`build_runtime` 174→182 (이미 40줄 초과) — `_run` 단계별 함수 분리 | 기존 부채 | 해당 파일 작업 시 |
 | ma-round-stall-guard | G-3 응답 없는 MCP 재현은 scratchpad 스크립트만, G-4 실회차 단계 로그·루프 멈춤 로그 미확인(서버 출력 파일 없음) | 경미 | 서버 출력을 파일로 남기는 날 |
 | ma-round-stall-guard | `except Exception` 으로 "running 으로 남지 않게" 하는 다른 백그라운드 작업도 `CancelledError` 빈틈이 있을 수 있음 | 점검 후보 | 요청 시 |
+| **ma-regime-price-limits** | **배포 순서: V116 → 백엔드 → 프론트** (지침 초기화 없음). V116 은 `ma_setting.min_rr_by_regime`·`max_stop_pct_by_regime`(JSON NULL) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패 | 배포 의존 | 다음 배포 |
+| ma-regime-price-limits | 체제별 손익비·최대 손절폭 값 결정 — 기본값 그대로라 판정 불변. 로컬 표본(강한 하락 45·중립 32, 점수 통과 6)으로는 근거 없음, 장중 표본의 미진입 사유 카드(what-if)로 정함 | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-regime-price-limits | 설정 탭 테스트 3개 파일이 프론트 전체 동시 실행 때 간헐 시간 초과(단독 재실행 통과) — 입력칸 증가로 렌더가 무거워졌을 수 있음. 설정 탭 카드 접기·탭 분리 후보 | 화면 | 설정 탭 정리 시 |
+| ma-regime-price-limits | `repositories._setting_values` 40줄 초과(dict 리터럴, 이번 +6줄) — 기존 부채 | 경미 | 저장소 정리 시 |
