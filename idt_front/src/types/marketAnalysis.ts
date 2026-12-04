@@ -410,6 +410,9 @@ export interface MarketAnalysisSettings {
   max_sector_ratio: number;
   sector_ratio_min_positions: number;
   min_momentum_by_regime: Record<string, number>;
+  // ma-regime-price-limits §4.1 — 체제별 덮어쓰기(없는 체제는 min_rr·max_stop_pct)
+  min_rr_by_regime?: Record<string, number>;
+  max_stop_pct_by_regime?: Record<string, number>;
   judgement_params: Record<string, unknown> | null;
   trail_activation_pct: number;
   trail_pct_bull: number;
@@ -686,7 +689,12 @@ export interface GateStats {
   missing: Record<LevelsMissingKind, number>;
   missing_both_cause: { material_absent: number; material_present: number; unknown: number };
   rr: { n: number; p25: number | null; median: number | null; p75: number | null; at_or_above_min: number };
-  thresholds: { min_rr: number; max_stop_pct: number };
+  thresholds: {
+    min_rr: number;
+    max_stop_pct: number;
+    // ma-regime-price-limits §4.2
+    regime_overrides?: { min_rr: Record<string, number>; max_stop_pct: Record<string, number> };
+  };
   whatif: {
     min_rr: number;
     max_stop_pct: number;

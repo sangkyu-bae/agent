@@ -17,6 +17,7 @@ from src.domain.market_analysis.entry_diagnostics import (
     read_material,
     summarize_gates,
 )
+from src.domain.market_analysis.setting import MarketAnalysisSetting
 
 D = Decimal
 SECTION = (
@@ -172,15 +173,18 @@ def _row(
     )
 
 
-def _summary(rows, **kw):
-    args = dict(
-        min_rr=D("2.00"),
-        max_stop_pct=D("7.00"),
-        whatif_min_rr=D("2.00"),
-        whatif_max_stop_pct=D("7.00"),
-    )
+def _summary(rows, setting=None, **kw):
+    s = setting or MarketAnalysisSetting.defaults()
+    args = dict(limits=s.price_limits, overrides=_overrides(s))
     args.update(kw)
     return summarize_gates(rows, **args)
+
+
+def _overrides(s):
+    return {
+        "min_rr": {k: float(v) for k, v in s.min_rr_by_regime.items()},
+        "max_stop_pct": {k: float(v) for k, v in s.max_stop_pct_by_regime.items()},
+    }
 
 
 ROWS = [
@@ -266,6 +270,33 @@ def test_d8_whatif_clears_price_rules_and_counts_entries():
     assert w["would_enter"] == 1
     same = _summary(ROWS)["whatif"]
     assert same["price_cleared"] == 0 and same["would_enter"] == 0
+    assert same["min_rr"] == 2.0 and same["max_stop_pct"] == 7.0
+
+
+# ── ma-regime-price-limits §5.4 — 행별 체제 기준 (L5) ─────────────────────
+
+
+def test_l5_rr_and_whatif_use_each_rows_regime():
+    import dataclasses
+
+    s = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        min_rr_by_regime={"neutral": D("1.5")},
+    )
+    out = _summary(ROWS, setting=s)
+    # neutral 2.5·1.6 은 기준 1.5 이상, strong_bear 0.6·1.6 은 기준 2.00 미만
+    assert out["rr"]["at_or_above_min"] == 2
+    assert out["thresholds"] == {
+        "min_rr": 2.0,
+        "max_stop_pct": 7.0,
+        "regime_overrides": {"min_rr": {"neutral": 1.5}, "max_stop_pct": {}},
+    }
+    # what-if 값이 없으면 각 행의 현재 기준 — neutral 행 4(1.6/5)는 해소
+    w = out["whatif"]
+    assert w["price_cleared"] == 1 and w["would_enter"] == 1
+    # what-if 값이 있으면 모든 체제에 같은 값
+    forced = _summary(ROWS, setting=s, whatif_min_rr=D("2.00"))["whatif"]
+    assert forced["price_cleared"] == 0 and forced["min_rr"] == 2.0
 
 
 def test_d9_missing_from_levels_or_legacy_columns():

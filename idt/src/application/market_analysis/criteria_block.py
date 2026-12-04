@@ -182,11 +182,12 @@ def f2_line(health: FinancialHealth, params: JudgementParams) -> str:
 def _conditions(setting: MarketAnalysisSetting, regime: Regime) -> str:
     score = setting.min_score_by_regime.get(regime.value, 10)
     momentum = setting.min_momentum_by_regime.get(regime.value, 0)
+    limits = setting.price_limits(regime.value)  # ma-regime-price-limits §5.2
     ratio = int(setting.max_sector_ratio * 100)
     return (
         f"진입 조건(모두 충족): 점수 ≥ {score} · 모멘텀 신호 ≥ {momentum} · "
-        f"손익비 ≥ {setting.min_rr} · "
-        f"손절폭 {setting.min_stop_pct}~{setting.max_stop_pct}% · 추세 게이트 통과 · "
+        f"손익비 ≥ {limits.min_rr} · "
+        f"손절폭 {setting.min_stop_pct}~{limits.max_stop_pct}% · 추세 게이트 통과 · "
         f"같은 섹터 최대 {setting.max_same_sector}종목"
         f"(보유 {setting.sector_ratio_min_positions}종목부터 한 섹터 {ratio}% 이하)"
     )

@@ -309,3 +309,40 @@ async def test_distribution_mode_round_trip_and_default(factory):
     async with factory() as session:
         got = await SettingRepository(session, MagicMock()).get("r")
     assert got.distribution_mode == "live"
+
+
+async def test_regime_price_limits_round_trip(factory):
+    """ma-regime-price-limits §3.2 — V116 JSON 저장·조회, 빈 dict ↔ NULL, 소수 유지."""
+    import dataclasses
+    from decimal import Decimal
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    writer = SessionSettingWriter(factory, MagicMock())
+    await writer.save(MarketAnalysisSetting.defaults(), updated_by="7", request_id="r")
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.min_rr_by_regime == {} and got.max_stop_pct_by_regime == {}
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        min_rr_by_regime={"strong_bear": Decimal("2.55")},
+        max_stop_pct_by_regime={"bull": Decimal("9.5")},
+    )
+    await writer.save(setting, updated_by="7", request_id="r")
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.min_rr_by_regime == {"strong_bear": Decimal("2.55")}
+    assert got.max_stop_pct_by_regime == {"bull": Decimal("9.5")}
+
+
+def test_regime_price_limits_skip_broken_values():
+    """ma-regime-price-limits §7 — 깨진 값은 건너뛰고 기본값(회차가 멈추지 않게)."""
+    from src.infrastructure.market_analysis.repositories import _decimal_map
+
+    assert _decimal_map({"bull": "2.5", "bear": "abc", "neutral": None}) == {
+        "bull": __import__("decimal").Decimal("2.5")
+    }
+    assert _decimal_map(None) == {}
+    # Analysis G-2 — 무한·NaN·dict 아닌 JSON 도 건너뛴다(게이트 비교 예외 방지)
+    assert _decimal_map({"bull": "NaN", "bear": "Infinity"}) == {}
+    assert _decimal_map(["bull", 2]) == {}

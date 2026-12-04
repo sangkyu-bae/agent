@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import select
@@ -88,7 +88,25 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         "journal_recall_mode": row.journal_recall_mode or defaults.journal_recall_mode,
         "correlation_mode": row.correlation_mode or defaults.correlation_mode,
         "distribution_mode": row.distribution_mode or defaults.distribution_mode,
+        # ma-regime-price-limits §3.2 (V116) — NULL 은 덮어쓰기 없음
+        "min_rr_by_regime": _decimal_map(row.min_rr_by_regime),
+        "max_stop_pct_by_regime": _decimal_map(row.max_stop_pct_by_regime),
     }
+
+
+def _decimal_map(raw: dict | None) -> dict[str, Decimal]:
+    """체제 → 값. 깨진 값은 건너뛴다(그 체제는 기본값) — 회차가 멈추지 않게."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Decimal] = {}
+    for key, value in raw.items():
+        try:
+            number = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            continue
+        if number.is_finite():  # Analysis G-2 — NaN·무한은 비교에서 예외
+            out[str(key)] = number
+    return out
 
 
 class SettingRepository:
@@ -161,6 +179,12 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "journal_recall_mode": s.journal_recall_mode,
         "correlation_mode": s.correlation_mode,
         "distribution_mode": s.distribution_mode,
+        # 문자열로 저장 — JSON 숫자 변환 없이 소수 그대로
+        "min_rr_by_regime": {k: str(v) for k, v in s.min_rr_by_regime.items()} or None,
+        "max_stop_pct_by_regime": {
+            k: str(v) for k, v in s.max_stop_pct_by_regime.items()
+        }
+        or None,
     }
 
 

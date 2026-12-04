@@ -232,6 +232,17 @@ class MaSettingModel(Base):
         default="shadow",
         comment="시장 지수 분산일 진입 게이트 모드 off|shadow|live",
     )
+    # ma-regime-price-limits §3.2 (V116)
+    min_rr_by_regime: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+        comment="체제별 최소 손익비 덮어쓰기 {체제: 값} (없는 체제는 min_rr)",
+    )
+    max_stop_pct_by_regime: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+        comment="체제별 최대 손절폭(%) 덮어쓰기 {체제: 값} (없는 체제는 max_stop_pct)",
+    )
     updated_by: Mapped[str | None] = mapped_column(
         String(100), nullable=True, comment="마지막 수정자 (사용자 ID)"
     )

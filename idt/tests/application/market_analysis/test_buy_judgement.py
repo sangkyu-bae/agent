@@ -1499,3 +1499,14 @@ async def test_dd_j7_unexpected_error_still_records(monkeypatch):
     # Analysis G-2 — 예외 로그에 요청·종목을 남긴다
     kwargs = judge._logger.warning.call_args.kwargs
     assert kwargs["request_id"] == "r" and kwargs["symbol"] == "000660"
+
+
+# ── ma-regime-price-limits §5.3 — 필요 목표가가 체제 손익비 (L6) ──────────
+
+
+async def test_l6_levels_use_regime_min_rr():
+    s = dataclasses.replace(SETTING, min_rr_by_regime={"bear": Decimal("3")})
+    judge, _, _, decisions, _ = _judge(answer=ENTER_V2)
+    await judge(_v2_target(regime="bear"), _result(), s, "r")
+    levels = decisions.rows[0].gate["levels"]
+    assert levels["min_rr"] == "3.00" and levels["required_target"] == "11500"

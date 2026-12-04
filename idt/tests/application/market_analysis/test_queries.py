@@ -322,7 +322,11 @@ async def test_q1_filters_and_whatif_defaults_from_settings():
     store.buy_gate_rows.return_value = GATE_ROWS
     out = await q.entry_gate_stats(period="7d", request_id="r")
     assert out["total"] == 3
-    assert out["thresholds"] == {"min_rr": 2.0, "max_stop_pct": 7.0}
+    assert out["thresholds"] == {
+        "min_rr": 2.0,
+        "max_stop_pct": 7.0,
+        "regime_overrides": {"min_rr": {}, "max_stop_pct": {}},
+    }
     assert out["whatif"]["min_rr"] == 2.0 and out["whatif"]["price_cleared"] == 0
 
     only = await q.entry_gate_stats(
@@ -387,3 +391,22 @@ async def test_q2_devices_are_added_and_sell_rows_are_filtered_too():
     ) == (1, 1)
     # 기존 키는 그대로
     assert out["total"] == 1 and "whatif" in out and "reasons" in out
+
+
+async def test_g4_regime_overrides_flow_into_gate_stats():
+    """ma-regime-price-limits Analysis G-4 — 덮어쓴 설정이 카드 응답까지."""
+    s = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        enabled=True,
+        min_rr_by_regime={"neutral": Decimal("1.5")},
+    )
+    q, store = _queries(setting=s)
+    store.buy_gate_rows.return_value = [
+        dataclasses.replace(GATE_ROWS[1], gate={**GATE_ROWS[1].gate, "rr": "1.6"})
+    ]
+    out = await q.entry_gate_stats(period="7d", request_id="r")
+    assert out["thresholds"]["regime_overrides"] == {
+        "min_rr": {"neutral": 1.5},
+        "max_stop_pct": {},
+    }
+    assert out["rr"]["at_or_above_min"] == 1

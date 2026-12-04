@@ -188,10 +188,18 @@ const Summary = ({ data }: { data: GateStats }) => {
       <li>
         {rr.median === null
           ? '손익비 기록 없음'
-          : `손익비 중앙값 ${rr.median} (기준 ${data.thresholds.min_rr} 이상 ${rr.at_or_above_min}건 / ${rr.n}건)`}
+          : `손익비 중앙값 ${rr.median} (${rrBasis(data.thresholds)} 이상 ${rr.at_or_above_min}건 / ${rr.n}건)`}
       </li>
     </ul>
   );
 };
+
+// ma-regime-price-limits §6 — 체제별 기준이 하나라도 있으면 표시
+const hasOverrides = (o?: { min_rr: Record<string, number>; max_stop_pct: Record<string, number> }) =>
+  !!o && (Object.keys(o.min_rr).length > 0 || Object.keys(o.max_stop_pct).length > 0);
+
+// Analysis G-7 — 덮어쓰기가 있으면 건수는 행별 체제 기준이라 기본 기준값 대신 '체제별 기준'
+const rrBasis = (t: GateStats['thresholds']) =>
+  hasOverrides(t.regime_overrides) ? '체제별 기준' : `기준 ${t.min_rr}`;
 
 export default GateStatsCard;

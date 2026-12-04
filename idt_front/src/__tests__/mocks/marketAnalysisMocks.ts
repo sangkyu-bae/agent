@@ -314,6 +314,8 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   max_sector_ratio: 0.3,
   sector_ratio_min_positions: 4,
   min_momentum_by_regime: { strong_bull: 1, bull: 1, neutral: 1, bear: 2, strong_bear: 2 },
+  min_rr_by_regime: {},
+  max_stop_pct_by_regime: {},
   judgement_params: null,
   trail_activation_pct: 5,
   trail_pct_bull: 8,
@@ -397,7 +399,7 @@ export const MA_GATE_STATS: GateStats = {
   missing: { none: 35, both: 21, target_only: 1, stop_only: 1 },
   missing_both_cause: { material_absent: 0, material_present: 0, unknown: 21 },
   rr: { n: 34, p25: 0.2, median: 0.64, p75: 1.27, at_or_above_min: 4 },
-  thresholds: { min_rr: 2, max_stop_pct: 7 },
+  thresholds: { min_rr: 2, max_stop_pct: 7, regime_overrides: { min_rr: {}, max_stop_pct: {} } },
   whatif: { min_rr: 2, max_stop_pct: 7, price_cleared: 0, would_enter: 0, approximate: true },
 };
 

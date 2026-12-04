@@ -550,3 +550,17 @@ def test_a2_gate_stats_passes_devices_through():
     devices = [{"id": "reentry", "records": 3, "hits": 1}]
     api.queries.entry_gate_stats.return_value = {"total": 0, "devices": devices}
     assert client.get(f"{BASE}/decisions/gate-stats").json()["devices"] == devices
+
+
+def test_regime_price_limits_in_settings():
+    """ma-regime-price-limits §4.1 — 체제별 덮어쓰기 왕복, 빠지면 빈 dict."""
+    client, api = _client()
+    body = client.get(f"{BASE}/settings").json()
+    assert body["min_rr_by_regime"] == {} and body["max_stop_pct_by_regime"] == {}
+    client.put(
+        f"{BASE}/settings",
+        json={**SETTINGS_BODY, "min_rr_by_regime": {"bear": 2.5}},
+    )
+    saved = api.update_settings.execute.call_args.args[0]
+    assert saved.min_rr_by_regime == {"bear": Decimal("2.5")}
+    assert saved.max_stop_pct_by_regime == {}

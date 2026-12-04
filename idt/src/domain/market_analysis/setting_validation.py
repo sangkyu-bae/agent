@@ -75,21 +75,43 @@ class SettingValidationPolicy:
         elif any(not 1 <= int(v) <= 10 for v in scores.values()):
             errors["min_score_by_regime"] = "최소 점수는 1~10 사이여야 합니다"
 
-        if not Decimal("0.5") <= s.min_rr <= Decimal("10"):
-            errors["min_rr"] = "0.5~10 사이여야 합니다"
-        if not Decimal("0.5") <= s.min_stop_pct <= Decimal("30"):
-            errors["min_stop_pct"] = "0.5~30 사이여야 합니다"
-        if not Decimal("0.5") <= s.max_stop_pct <= Decimal("30"):
-            errors["max_stop_pct"] = "0.5~30 사이여야 합니다"
-        if (
-            "min_stop_pct" not in errors
-            and "max_stop_pct" not in errors
-            and s.min_stop_pct > s.max_stop_pct
-        ):
-            errors["min_stop_pct"] = "최소 손절폭이 최대 손절폭보다 큽니다"
+        _price_errors(errors, s)
         _judgement_errors(errors, s)
         _macro_errors(errors, s)
         return errors
+
+
+def _price_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
+    """손익비·손절폭 기본값과 체제별 덮어쓰기 (Analysis G-5 — validate 에서 분리)."""
+    if not Decimal("0.5") <= s.min_rr <= Decimal("10"):
+        errors["min_rr"] = "0.5~10 사이여야 합니다"
+    if not Decimal("0.5") <= s.min_stop_pct <= Decimal("30"):
+        errors["min_stop_pct"] = "0.5~30 사이여야 합니다"
+    if not Decimal("0.5") <= s.max_stop_pct <= Decimal("30"):
+        errors["max_stop_pct"] = "0.5~30 사이여야 합니다"
+    if (
+        "min_stop_pct" not in errors
+        and "max_stop_pct" not in errors
+        and s.min_stop_pct > s.max_stop_pct
+    ):
+        errors["min_stop_pct"] = "최소 손절폭이 최대 손절폭보다 큽니다"
+    _regime_price_errors(errors, s)
+
+
+def _regime_price_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
+    """ma-regime-price-limits §5.5 — 체제별 손익비·최대 손절폭 덮어쓰기."""
+    regimes = {r.value for r in Regime}
+    rr, stop = s.min_rr_by_regime, s.max_stop_pct_by_regime
+    if set(rr) - regimes:
+        errors["min_rr_by_regime"] = "알 수 없는 체제가 있습니다"
+    elif any(not Decimal("0.5") <= v <= Decimal("10") for v in rr.values()):
+        errors["min_rr_by_regime"] = "체제별 손익비는 0.5~10 사이여야 합니다"
+    if set(stop) - regimes:
+        errors["max_stop_pct_by_regime"] = "알 수 없는 체제가 있습니다"
+    elif any(not Decimal("0.5") <= v <= Decimal("30") for v in stop.values()):
+        errors["max_stop_pct_by_regime"] = "체제별 최대 손절폭은 0.5~30 사이여야 합니다"
+    elif any(v < s.min_stop_pct for v in stop.values()):
+        errors["max_stop_pct_by_regime"] = "최소 손절폭보다 작은 체제가 있습니다"
 
 
 def _pct(
