@@ -1916,6 +1916,9 @@ class RunAgentUseCase:
         source = carried_map.get(item.get("origin", ""))
         if item.get("kind") != policy.RAW_SOURCE_KIND or source is None:
             return policy.render_reinjection_body(snap, item)
+        # Act-2 (Check G-1): 사본이 잘리지 않는 작은 원천은 그대로 — 값 질문 보존
+        if not policy.carried_preview_needed(source):
+            return policy.render_reinjection_body(snap, item)
         if not latest:
             return None
         preview = policy.render_carried_preview(source)

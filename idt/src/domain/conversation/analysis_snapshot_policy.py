@@ -139,6 +139,19 @@ class AnalysisSnapshotPolicy:
             return None
         return body[: self._raw_source_max_chars]
 
+    def carried_preview_needed(self, source: dict) -> bool:
+        """글자 사본이 이미 잘리는 큰 원천만 미리보기로 바꾼다 (Act-2, Check G-1).
+
+        행 상한·글자 상한 안에 다 들어가는 작은 원천은 사본을 그대로 둬,
+        계산 도구가 없는 에이전트도 이전 표의 값을 답할 수 있게 한다.
+        """
+        if not _is_source_entry(source):
+            return False
+        body = self.render_raw_source(source["excel"])
+        if not body:
+            return False
+        return "... (총 " in body or len(body) >= self._raw_source_max_chars
+
     def render_carried_preview(self, source: dict) -> str | None:
         """복원 원천 → 앞 N행 미리보기 + 안내 1줄. 형식 오류면 None (Design §3.1)."""
         if not _is_source_entry(source):

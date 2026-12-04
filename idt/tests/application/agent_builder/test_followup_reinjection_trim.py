@@ -18,7 +18,8 @@ from tests.application.agent_builder.test_run_agent_raw_source import (
     _saved_analysis_data,
 )
 
-ROWS = 144
+# Act-2: 축소는 글자 사본이 이미 잘리는 큰 원천만 — 200행 상한을 넘는 250행 표
+ROWS = 250
 
 
 def _excel() -> dict:
@@ -80,9 +81,32 @@ class TestTrimCarried:  # T-4, T-7
         body = injected[0].content
         assert REINJECTED_MARKER in body and "(질문: 엑셀 만들어줘)" in body
         assert "지점4,4" in body and "지점5,5" not in body
-        assert "전체 144행은 엑셀 생성 단계에 구조로 전달됩니다" in body
+        assert "전체 250행은 엑셀 생성 단계에 구조로 전달됩니다" in body
         assert len(body) < len(_full_text()) // 3
         assert [s["origin"] for s in state["analysis_source"]] == ["wiki_read_worker"]
+
+
+class TestSmallSourceKept:  # Act-2 (Check G-1 후속)
+    @pytest.mark.asyncio
+    async def test_small_source_keeps_full_text(self):
+        small = {"filename": "wiki_read", "sheets": {"표1": {
+            "columns": ["지점", "실적"],
+            "data": [{"지점": f"지점{i}", "실적": i} for i in range(144)],
+            "row_count": 144,
+        }}}
+        policy = AnalysisSnapshotPolicy()
+        full = policy.render_raw_source(small)
+        snap = {
+            "version": 1, "question": "엑셀 만들어줘",
+            "items": [{"origin": "wiki_read_worker", "kind": "raw_source",
+                       "content": full, "truncated": False}],
+            "sources": [{"origin": "wiki_read_worker", "kind": "raw_source",
+                         "excel": small}],
+        }
+        injected, state = await _injected(_existing(snap))
+        assert "지점143,143" in injected[0].content
+        assert "구조로 전달됩니다" not in injected[0].content
+        assert len(state["analysis_source"]) == 1
 
 
 class TestUnchanged:  # T-5, T-10
