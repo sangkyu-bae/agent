@@ -18,6 +18,7 @@
 | answer-download-link-guard | completed | 98.25% (Check 97.8% → Act-1 Minor 1, SC 5/6 + SC-5 부분, 실사례 879 재생 확인, PR #208·#211·#212) | 2026-12-03 | [answer-download-link-guard/](answer-download-link-guard/) |
 | ma-distribution-days | completed | 100% (Check 97.2% → Act-1 Important 1·Minor 6, SC 7/8·SC-8 실측 대기, PR #214) | 2026-12-03 | [ma-distribution-days/](ma-distribution-days/) |
 | ma-shadow-review | completed | 100% (Check 97.4% → Act-1 Minor 7, SC 6/6, PR #219) | 2026-12-04 | [ma-shadow-review/](ma-shadow-review/) |
+| followup-reinjection-trim | completed | 96.5% (Check 88.25% → Act-1 엑셀 작은 결과 시트 값·Act-2 작은 원천 사본 유지, SC 6/7 + SC-5 부분, 값 질문 정답 7,367, PR #216·#218·#220·#222) | 2026-12-04 | [followup-reinjection-trim/](followup-reinjection-trim/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -77,7 +78,7 @@
 | ma-journal-recall | 판단 gate 기록이 늘어 판단 근거 화면 줄이 많아짐 — 접기·묶기 검토 | 화면 | 줄이 더 늘 때 |
 | analysis-source-carryover | 배포: idt만 변경, 마이그레이션 없음. 설정 `analysis_snapshot_source_max_cells`(기본 20만) 기본값으로 켜짐. 배포 전에 저장된 대화는 `sources` 키가 없어 첫 후속 요청은 기존처럼 재수집 | 배포 의존 | 다음 배포 |
 | **analysis-source-carryover** | **F-1 후속 턴 최종 답변에서 새 엑셀 다운로드 링크 누락**(세션 5527b04e…, 메시지 879). final_answer 의 링크 결정적 보정이 이미지(`append_generated_images`)에만 있고 엑셀·문서·발표 링크는 LLM 이 빼면 사라짐 | 기존 결함 | ✅ answer-download-link-guard 로 해결(2026-12-03) |
-| analysis-source-carryover | 후속 턴 입력이 첫 턴보다 16.5k 많음(이전 대화 + 같은 원천의 텍스트 재주입) — 구조 원천이 복원되면 같은 origin 텍스트 재주입 축소 검토 | 후속 후보 | 토큰 비용 검토 시 |
+| analysis-source-carryover | 후속 턴 입력이 첫 턴보다 16.5k 많음(이전 대화 + 같은 원천의 텍스트 재주입) — 구조 원천이 복원되면 같은 origin 텍스트 재주입 축소 검토 | 후속 후보 | ✅ followup-reinjection-trim 으로 큰 원천만 축소(2026-12-04, 작은 원천은 값 질문 보존 위해 유지) |
 | **ma-correlation-guard** | **배포 순서: V114 → 백엔드 → 프론트** (매수 지침 변경 없음 — 초기화 불필요). V114 는 `ma_setting.correlation_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패 | 배포 의존 | 다음 배포 |
 | ma-correlation-guard | SC-7 장중 shadow 실측 — 보유가 있는 회차의 매수 기록 `gate.correlation`. 재현(리포트 근거 일봉 31종목 465쌍): ≥0.7 28쌍 중 22쌍이 다른 섹터 | 실측 | 보유가 있는 장중 회차 |
 | ma-correlation-guard | live 전환·문턱 판단 — 다른 섹터끼리도 평균 상관 0.43 으로 시장 동조가 커서 급락장에 묶임이 늘 수 있음. 체제별 상관 분포를 보고 결정(`judgement_params` 기간·문턱·한도) | 설정 결정 | 표본이 쌓인 뒤 |
@@ -94,3 +95,7 @@
 | ma-shadow-review | 배포: 백엔드 → 프론트, 마이그레이션·지침 변경 없음. 프론트는 `devices` 가 없으면 표를 그리지 않아 순서가 바뀌어도 깨지지 않음 | 배포 의존 | 다음 배포 |
 | **ma-shadow-review** | **장치별 live/on 결정** — 로컬 30일(매수 74·매도 3) 표본은 게이트 기록 0~9건·매도 0건으로 작음. 운영 기록이 장치마다 20건 이상 쌓이면 '판단 장치' 표(추가 차단·오류)로 판단 | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-shadow-review | 체제 선택지는 매수 행 기준으로 만들어짐(매도에만 있는 체제는 선택지에 없음) | 경미 | 매도 표본이 늘 때 |
+| followup-reinjection-trim | 배포: idt만 변경, 마이그레이션 없음. 설정 `analysis_snapshot_carried_preview_rows`(5). 엑셀 생성기에 `ExcelPreviewReader` 주입(작은 결과 시트 값 반환) | 배포 의존 | 다음 배포 |
+| followup-reinjection-trim | 200행 초과 큰 원천으로 후속 턴 축소·값 질문 실측 안 함(위키 8,000자 상한으로 시연 불가) | 실측 | DB·첨부 원천 시연 때 |
+| followup-reinjection-trim | 값 질문을 엑셀로 계산하면 요청하지 않은 파일이 생김 — 파일 없이 계산하는 경로·계산 전용 워커 검토 | 후속 후보 | 요청 시 |
+| followup-reinjection-trim | 후속 턴 첫 supervisor +1.9k(이전 질문·답변 본문), 20행 초과 결과 시트 값 미반환 | 경미 | 대화 요약·상한 검토 시 |
