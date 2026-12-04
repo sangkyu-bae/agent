@@ -19,11 +19,19 @@ Design Ref: stock-analysis-agents §2.2, §10, Plan FR-02~FR-04 · FR-17 · SC-4
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+import contextlib
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from src.application.market_analysis.bounded import (
+    Bounded,
+    BoundedStatus,
+    StallBudget,
+    bounded,
+)
 from src.application.market_analysis.candidates import (
     ScanUnavailableError,
     collect_candidates,
@@ -73,6 +81,11 @@ AfterReport = Callable[
 ]
 JUDGE_ROLES = (AgentRole.BUY_JUDGE, AgentRole.SELL_JUDGE)
 _ZERO = Decimal("0")
+_STOCK_ERRORS = {
+    BoundedStatus.TIMEOUT: "STOCK_TIMEOUT",
+    BoundedStatus.ABANDONED: "STOCK_TIMEOUT",
+    BoundedStatus.INNER_CANCELLED: "STOCK_CANCELLED",
+}
 
 
 class RoundRunner:
@@ -93,7 +106,11 @@ class RoundRunner:
         tracer: RoundTracer | None = None,
         sectors: SectorResolver | None = None,
         brief: MacroBriefService | None = None,
+        budget: StallBudget | None = None,
     ) -> None:
+        # ma-round-stall-guard §3.5·§3.7 — 단계 상한과 지금 단계(감시 태스크가 읽는다)
+        self._budget = budget or StallBudget()
+        self._stages: dict[int, str] = {}
         self._tools = tools
         self._sectors = sectors
         self._brief = brief
@@ -142,6 +159,11 @@ class RoundRunner:
     ) -> None:
         try:
             await self._run(round_id, trade_date, kind, setting, request_id)
+        except asyncio.CancelledError:
+            # ma-round-stall-guard §3.2 — CancelledError 는 except Exception 을 빠져나가
+            # 회차가 running 으로 남았다(회차 451·474). 닫고 그대로 올린다.
+            await self._close_cancelled(round_id, request_id)
+            raise
         except Exception as e:  # noqa: BLE001 — 회차 행이 running 으로 남지 않게
             self._logger.error(
                 "market_analysis round failed",
@@ -155,6 +177,62 @@ class RoundRunner:
                 counts=RoundCounts(),
                 error=f"ROUND_ERROR: {str(e)[:300]}",
                 request_id=request_id,
+            )
+        finally:
+            self._stages.pop(round_id, None)
+
+    def current_stage(self, round_id: int) -> str:
+        """지금 도는 단계 이름 — 감시 태스크가 실패 사유에 쓴다 (design §3.4)."""
+        return self._stages.get(round_id, "unknown")
+
+    async def _close_cancelled(self, round_id: int, request_id: str) -> None:
+        task = asyncio.current_task()
+        external = task is not None and task.cancelling() > 0
+        reason = "ROUND_CANCELLED" if external else "ROUND_INNER_CANCELLED"
+        stage = self.current_stage(round_id)
+        self._logger.error(
+            "market_analysis round cancelled",
+            request_id=request_id,
+            round_id=round_id,
+            reason=reason,
+            stage=stage,
+        )
+        try:
+            await asyncio.shield(
+                self._rounds.fail_if_running(
+                    round_id=round_id, error=f"{reason}({stage})", request_id=request_id
+                )
+            )
+        except Exception as e:  # noqa: BLE001 — 닫기 실패는 회수(recover)에 맡긴다
+            self._logger.error(
+                "market_analysis cancelled round close failed",
+                exception=e,
+                request_id=request_id,
+                round_id=round_id,
+            )
+
+    @contextlib.asynccontextmanager
+    async def _stage(
+        self, round_id: int, name: str, request_id: str
+    ) -> AsyncIterator[None]:
+        """단계 시작·끝·소요를 남긴다 — 다음 멈춤의 위치를 알 수 있게 (design §3.5)."""
+        self._stages[round_id] = name
+        started = time.perf_counter()
+        log = {"request_id": request_id, "round_id": round_id, "stage": name}
+        self._logger.info("market_analysis stage started", **log)
+        outcome = "ok"
+        try:
+            yield
+        except BaseException as e:
+            outcome = type(e).__name__
+            raise
+        finally:
+            elapsed = round(time.perf_counter() - started, 3)
+            self._logger.info(
+                "market_analysis stage finished",
+                elapsed_s=elapsed,
+                outcome=outcome,
+                **log,
             )
 
     async def _run(
@@ -179,7 +257,8 @@ class RoundRunner:
             return
 
         # ① 체제
-        snapshot = await self._market.snapshot(setting, request_id)
+        async with self._stage(round_id, "regime", request_id):
+            snapshot = await self._market.snapshot(setting, request_id)
         if snapshot.kis_error:
             # Design §10: KIS 서버 비활성·인증 실패 → 회차 failed ('신호 없음'과 구분)
             await self._fail(
@@ -196,14 +275,18 @@ class RoundRunner:
             trade_date=trade_date, snapshot=snapshot, request_id=request_id
         )
         # ①-1 시장 브리프 (macro-sector-brief §2.1) — 실패는 빈 결과(회차는 계속)
-        briefed = await self._build_brief(
-            round_id, trade_date, setting, snapshot, request_id
-        )
+        async with self._stage(round_id, "brief", request_id):
+            briefed = await self._build_brief(
+                round_id, trade_date, setting, snapshot, request_id
+            )
         run_slots = asyncio.Semaphore(max(1, setting.max_concurrent_runs))
 
         # ② 보유 관리 — 후보보다 먼저 (청산된 종목은 오늘 다시 후보가 될 수 있다)
         if self._positions is not None:
-            async with self._tracer.span("보유 관리"):
+            async with (
+                self._stage(round_id, "manage", request_id),
+                self._tracer.span("보유 관리"),
+            ):
                 managed = await self._manage(
                     setting, snapshot, kind, run_slots, request_id
                 )
@@ -213,13 +296,22 @@ class RoundRunner:
         # ③④⑤ 후보 · 스캔 · 상한
         scan_error: str | None = None
         signaled: list[SignaledCandidate] = []
-        async with self._tracer.span("후보·신호 스캔") as span:
+        async with (
+            self._stage(round_id, "scan", request_id),
+            self._tracer.span("후보·신호 스캔") as span,
+        ):
             candidates = await collect_candidates(
                 self._tools, setting, request_id=request_id
             )
             try:
                 signaled = await scan_candidates(
-                    self._tools, setting, candidates, request_id=request_id
+                    self._tools,
+                    setting,
+                    candidates,
+                    request_id=request_id,
+                    chunk_limit_s=self._budget.scan_chunk_max_s,
+                    grace_s=self._budget.step_grace_s,
+                    logger=self._logger,
                 )
             except ScanUnavailableError as e:
                 scan_error = e.code
@@ -261,16 +353,20 @@ class RoundRunner:
         )
 
         # ⑤-1 섹터 (ma-judgement-criteria §2.1 ④) — 분석 대상 전체를 한 번에
-        sectors = await self._resolve_sectors(
-            [c.symbol for c in decision.selected], setting, request_id
-        )
+        async with self._stage(round_id, "sectors", request_id):
+            sectors = await self._resolve_sectors(
+                [c.symbol for c in decision.selected], setting, request_id
+            )
 
         # ⑥ 종목 분석 + 매수 판단
         stock_slots = asyncio.Semaphore(max(1, setting.max_concurrent_stocks))
 
         async def analyze(candidate: SignaledCandidate) -> tuple[bool, int, Decimal]:
             async with stock_slots:
-                return await self._analyze(
+                return await self._analyze_bounded(
+                    candidate.symbol,
+                    ids[candidate.symbol],
+                    request_id,
                     candidate,
                     sectors.get(candidate.symbol),
                     ids[candidate.symbol],
@@ -284,11 +380,15 @@ class RoundRunner:
                     briefed,
                 )
 
-        results = await asyncio.gather(*(analyze(c) for c in decision.selected))
+        async with self._stage(round_id, "analyze", request_id):
+            results = await asyncio.gather(*(analyze(c) for c in decision.selected))
 
         # ⑧ 성과 스냅샷 (close 회차)
         if kind is RoundKind.CLOSE:
-            await self._record_performance(trade_date, snapshot, setting, request_id)
+            async with self._stage(round_id, "performance", request_id):
+                await self._record_performance(
+                    trade_date, snapshot, setting, request_id
+                )
 
         analyzed = sum(1 for ok, _, _ in results if ok)
         await self._rounds.finish_round(
@@ -320,13 +420,25 @@ class RoundRunner:
         if self._brief is None:
             return BriefOutcome.empty()
         async with self._tracer.span("시장 브리프") as span:
-            out = await self._brief.build(
-                round_id=round_id,
-                trade_date=trade_date,
-                setting=setting,
-                market_context=snapshot.context,
+            # 브리프 서비스 자체도 상한을 둔다 — 이건 서비스 밖 멈춤까지 덮는 바깥 상한
+            grace = self._budget.step_grace_s
+            result = await bounded(
+                self._brief.build(
+                    round_id=round_id,
+                    trade_date=trade_date,
+                    setting=setting,
+                    market_context=snapshot.context,
+                    request_id=request_id,
+                ),
+                limit_s=self._budget.brief_max_s + 2 * grace,
+                grace_s=grace,
+                label=f"brief round={round_id}",
+                logger=self._logger,
                 request_id=request_id,
             )
+            out = result.value if result.ok else None
+            if out is None:
+                return BriefOutcome.empty()
             brief = out.brief
             span.set_output(
                 {
@@ -354,21 +466,24 @@ class RoundRunner:
     ) -> ManageResult:
         if self._positions is None:
             return ManageResult()
-        try:
-            return await self._positions.manage(
+        # 보유 관리 실패·멈춤이 신규 분석을 막지 않는다 (bounded 가 경고를 남긴다)
+        result = await bounded(
+            self._positions.manage(
                 setting,
                 regime=snapshot.regime.regime.value,
                 provisional=kind is RoundKind.INTRADAY,
                 run_slots=run_slots,
                 request_id=request_id,
-            )
-        except Exception as e:  # noqa: BLE001 — 보유 관리 실패가 신규 분석을 막지 않는다
-            self._logger.warning(
-                "market_analysis position management failed",
-                exception=e,
-                request_id=request_id,
-            )
-            return ManageResult()
+            ),
+            limit_s=self._budget.manage_max_s,
+            grace_s=self._budget.step_grace_s,
+            label="position management",
+            logger=self._logger,
+            request_id=request_id,
+        )
+        if result.ok and result.value is not None:
+            return result.value
+        return ManageResult()
 
     async def _resolve_sectors(
         self, symbols: list[str], setting: MarketAnalysisSetting, request_id: str
@@ -407,6 +522,28 @@ class RoundRunner:
                 exception=e,
                 request_id=request_id,
             )
+
+    async def _analyze_bounded(
+        self, symbol: str, item_id: int, request_id: str, *args: Any
+    ) -> tuple[bool, int, Decimal]:
+        """종목 하나가 멈춰도 그 종목만 failed (design §3.7)."""
+        result: Bounded[tuple[bool, int, Decimal]] = await bounded(
+            self._analyze(*args),
+            limit_s=self._budget.stock_max_s,
+            grace_s=self._budget.stock_grace_s,
+            label=f"stock {symbol}",
+            logger=self._logger,
+            request_id=request_id,
+        )
+        if result.ok and result.value is not None:
+            return result.value
+        await self._rounds.update_item(
+            item_id=item_id,
+            status=ItemStatus.FAILED,
+            error=_STOCK_ERRORS.get(result.status, "STOCK_ERROR"),
+            request_id=request_id,
+        )
+        return False, 0, _ZERO
 
     async def _analyze(
         self,

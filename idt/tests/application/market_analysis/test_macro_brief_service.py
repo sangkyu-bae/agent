@@ -414,3 +414,28 @@ async def test_market_brief_runs_without_grounding():
     service, _, runner, _ = _service()
     await _build(service)
     assert [r["grounding"] for r in runner.runs] == [False]
+
+
+async def test_stubborn_or_leaking_runner_still_gives_empty_brief():
+    """ma-round-stall-guard §3.7 — 회차 474: 브리프가 취소된 뒤 회차가 넘어가지
+    않았다. 취소를 무시하는 실행·새어 나온 취소 모두 빈 브리프로 돌아온다."""
+    import contextlib
+
+    class Stubborn(FakeRunner):
+        async def run(self, **kw):
+            loop = asyncio.get_running_loop()
+            end = loop.time() + 1.0
+            while loop.time() < end:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.sleep(0.05)
+            return await super().run(**kw)
+
+    class Leaks(FakeRunner):
+        async def run(self, **kw):
+            raise asyncio.CancelledError
+
+    for runner in (Stubborn(), Leaks()):
+        service, *_ = _service(runner=runner, timeout_s=0.1)
+        async with asyncio.timeout(3):
+            out = await _build(service)
+        assert out.brief is None

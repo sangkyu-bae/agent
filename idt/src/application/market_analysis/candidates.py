@@ -11,15 +11,18 @@ DD11(설정한 규칙이 하나라도 난 종목 전부), DD12(마감 후 전 �
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from typing import Any
 
+from src.application.market_analysis.bounded import BoundedStatus, bounded
 from src.application.market_analysis.ports import MarketTools
+from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.round import (
     Candidate,
     EquityPolicy,
     SignaledCandidate,
 )
-from src.domain.market_analysis.runtime import ToolSource
+from src.domain.market_analysis.runtime import ToolOutcome, ToolSource
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
 SCAN_CHUNK = 30
@@ -95,12 +98,50 @@ async def collect_candidates(
     return found
 
 
+async def _scan_chunk(
+    call: Awaitable[ToolOutcome],
+    limit_s: float | None,
+    grace_s: float,
+    logger: LoggerInterface | None,
+    request_id: str,
+    start: int,
+) -> ToolOutcome:
+    """묶음 하나에 상한 (ma-round-stall-guard §3.7). 상한 없이 부르면 지금처럼."""
+    if limit_s is None or logger is None:
+        return await call
+    result = await bounded(
+        call,
+        limit_s=limit_s,
+        grace_s=grace_s,
+        label=f"scan_signals chunk@{start}",
+        logger=logger,
+        request_id=request_id,
+    )
+    if result.ok and result.value is not None:
+        return result.value
+    code = (
+        "STAGE_TIMEOUT"
+        if result.status is not BoundedStatus.FAILED
+        else ("TOOL_CALL_FAILED")
+    )
+    return ToolOutcome(
+        source=ToolSource.KIS,
+        tool="scan_signals",
+        is_error=True,
+        error_code=code,
+        text=f"scan_signals {result.status.value}",
+    )
+
+
 async def scan_candidates(
     tools: MarketTools,
     setting: MarketAnalysisSetting,
     candidates: dict[str, Candidate],
     *,
     request_id: str,
+    chunk_limit_s: float | None = None,
+    grace_s: float = 10.0,
+    logger: LoggerInterface | None = None,
 ) -> list[SignaledCandidate]:
     """설정 규칙으로 스캔해 신호가 하나라도
     난 종목만 돌려준다 (종목별로 신호를 묶는다).
@@ -118,13 +159,16 @@ async def scan_candidates(
         if setting.rule_params:
             args["rule_params"] = setting.rule_params
         chunks += 1
-        outcome = await tools.call(
+        call = tools.call(
             source=ToolSource.KIS,
             server_id=setting.kis_server_id or "",
             tool="scan_signals",
             args=args,
             run_as_user_id=setting.run_as_user_id or "",
             request_id=request_id,
+        )
+        outcome = await _scan_chunk(
+            call, chunk_limit_s, grace_s, logger, request_id, start
         )
         if outcome.is_error:
             failed += 1

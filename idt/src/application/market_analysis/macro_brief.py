@@ -16,6 +16,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from src.application.market_analysis.bounded import bounded
 from src.application.market_analysis.evidence import RESEARCH_MAX, _body, _clip
 from src.application.market_analysis.ports import (
     AgentRunner,
@@ -44,6 +45,7 @@ from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.domain.market_analysis.value_objects import AgentRole
 
 MACRO_TIMEOUT_S = 90
+MACRO_GRACE_S = 10
 RESEARCH_TEXT_MAX = 12_000
 _ZERO = Decimal("0")
 
@@ -95,7 +97,9 @@ class MacroBriefService:
         extractor: StructuredExtractor | None,
         logger: LoggerInterface,
         timeout_s: float = MACRO_TIMEOUT_S,
+        grace_s: float = MACRO_GRACE_S,
     ) -> None:
+        self._grace_s = grace_s
         self._strength = strength
         self._tools = tools
         self._runner = runner
@@ -116,19 +120,20 @@ class MacroBriefService:
     ) -> BriefOutcome:
         if setting.macro_mode == BriefMode.OFF:
             return BriefOutcome.empty()
-        try:
-            return await asyncio.wait_for(
-                self._build(round_id, trade_date, setting, market_context, request_id),
-                timeout=self._timeout_s,
-            )
-        except Exception as e:  # noqa: BLE001 — Plan SC-5: 브리프가 회차를 멈추지 않는다
-            self._logger.warning(
-                "market_analysis brief failed",
-                exception=e,
-                request_id=request_id,
-                round_id=round_id,
-            )
-            return BriefOutcome.empty()
+        # ma-round-stall-guard §3.7 — wait_for 는 취소된 작업이 끝날 때까지 기다려
+        # 회차 474 에서 브리프 뒤로 넘어가지 않았다. 상한·유예 뒤 반드시 반환한다.
+        outcome = await bounded(
+            self._build(round_id, trade_date, setting, market_context, request_id),
+            limit_s=self._timeout_s,
+            grace_s=self._grace_s,
+            label=f"brief round={round_id}",
+            logger=self._logger,
+            request_id=request_id,
+        )
+        if outcome.ok and outcome.value is not None:
+            return outcome.value
+        # Plan SC-5: 브리프가 회차를 멈추지 않는다 (bounded 가 이미 경고를 남겼다)
+        return BriefOutcome.empty()
 
     async def _build(
         self,
