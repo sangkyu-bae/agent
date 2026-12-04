@@ -127,3 +127,36 @@ def test_journal_recall_reader_is_wired_into_buy_and_sell(monkeypatch):
     rr = di.get_runtime().round_runner
     assert isinstance(rr._after_report._journals, JournalRepository)
     assert isinstance(rr._positions._journals, JournalRepository)
+
+
+# ── ma-round-stall-guard module-6: 단계 상한을 설정에서 받아 조립 ──
+
+
+def test_stall_budget_comes_from_settings():
+    s = SimpleNamespace(
+        ma_brief_max_s=11.0,
+        ma_manage_max_s=12.0,
+        ma_scan_chunk_max_s=13.0,
+        ma_stock_max_s=14.0,
+        ma_round_max_s=15.0,
+        ma_step_grace_s=1.0,
+        ma_stock_grace_s=2.0,
+        ma_round_grace_s=3.0,
+    )
+    budget = di.stall_budget_from(s)
+    assert (budget.brief_max_s, budget.round_max_s, budget.round_grace_s) == (
+        11.0,
+        15.0,
+        3.0,
+    )
+
+
+def test_runtime_hands_one_budget_to_runner_scheduler_and_brief():
+    from src.application.market_analysis.bounded import StallBudget
+
+    budget = StallBudget(brief_max_s=7.0, round_max_s=99.0, step_grace_s=2.0)
+    runtime = di.build_runtime(_platform([]), MagicMock(), budget=budget)
+    assert runtime.round_runner._budget is budget
+    assert runtime.scheduler._budget is budget
+    brief = runtime.round_runner._brief
+    assert (brief._timeout_s, brief._grace_s) == (7.0, 2.0)
