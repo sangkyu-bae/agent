@@ -17,6 +17,7 @@
 | ma-correlation-guard | completed | 100% (Check 97.6% → Act-1 Minor 10, SC 6/7·SC-7 실측 대기, PR #207) | 2026-12-03 | [ma-correlation-guard/](ma-correlation-guard/) |
 | answer-download-link-guard | completed | 98.25% (Check 97.8% → Act-1 Minor 1, SC 5/6 + SC-5 부분, 실사례 879 재생 확인, PR #208·#211·#212) | 2026-12-03 | [answer-download-link-guard/](answer-download-link-guard/) |
 | ma-distribution-days | completed | 100% (Check 97.2% → Act-1 Important 1·Minor 6, SC 7/8·SC-8 실측 대기, PR #214) | 2026-12-03 | [ma-distribution-days/](ma-distribution-days/) |
+| ma-shadow-review | completed | 100% (Check 97.4% → Act-1 Minor 7, SC 6/6, PR #219) | 2026-12-04 | [ma-shadow-review/](ma-shadow-review/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -90,3 +91,6 @@
 | ma-distribution-days | SC-8 장중 shadow 실측 — 매수 기록 `gate.distribution` (코스닥 종목은 KOSDAQ) | 실측 | 장중 회차 |
 | ma-distribution-days | 분산일 소멸 규칙(분산일 이후 지수 반등 시 지움) — 과민도를 줄이는 다른 방법 | 후속 후보 | 기준 조정으로 부족할 때 |
 | ma-distribution-days | 판단 시점 게이트 넷 + 기록 하나 — `_gate_and_enter` 리팩터, shadow 장치 전환 판단표(여섯 장치 기록 집계) | 구조·후속 후보 | 다음 사이클 |
+| ma-shadow-review | 배포: 백엔드 → 프론트, 마이그레이션·지침 변경 없음. 프론트는 `devices` 가 없으면 표를 그리지 않아 순서가 바뀌어도 깨지지 않음 | 배포 의존 | 다음 배포 |
+| **ma-shadow-review** | **장치별 live/on 결정** — 로컬 30일(매수 74·매도 3) 표본은 게이트 기록 0~9건·매도 0건으로 작음. 운영 기록이 장치마다 20건 이상 쌓이면 '판단 장치' 표(추가 차단·오류)로 판단 | 설정 결정 | 표본이 쌓인 뒤 |
+| ma-shadow-review | 체제 선택지는 매수 행 기준으로 만들어짐(매도에만 있는 체제는 선택지에 없음) | 경미 | 매도 표본이 늘 때 |
