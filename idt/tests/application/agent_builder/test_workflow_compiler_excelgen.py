@@ -187,6 +187,29 @@ class TestNode:
         assert "비어 있습니다" in content
 
     @pytest.mark.asyncio
+    async def test_small_sheet_values_in_summary(self):
+        # followup-reinjection-trim Act-1 (G-1): 계산된 작은 표 값이 답변 단계로 간다
+        from src.domain.excel_generator.schemas import SmallSheet
+
+        result = ExcelGenerateResult(
+            file_id="e" * 32, filename="합계.xlsx", sheet_count=1, total_rows=7,
+            truncated=False, used_raw_source=True,
+            small_sheets=(SmallSheet(
+                name="강남 예금", columns=("월", "실적"),
+                rows=(("2026-01", "1,237"), ("상반기 합계", "7,367")),
+            ),),
+        )
+        generator = MagicMock()
+        generator.generate = AsyncMock(return_value=result)
+        node = _compiler(generator=generator)._create_excel_generator_node(
+            MagicMock(), _worker(), auth_ctx=None, request_id="req",
+        )
+        content = (await node(_state()))["messages"][0].content
+        assert "[결과 시트 값]" in content
+        assert "시트 「강남 예금」" in content
+        assert "월 | 실적" in content and "상반기 합계 | 7,367" in content
+
+    @pytest.mark.asyncio
     async def test_no_empty_columns_no_warning(self):
         generator = MagicMock()
         generator.generate = AsyncMock(return_value=_result())
