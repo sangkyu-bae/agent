@@ -17,6 +17,7 @@ import contextlib
 from collections.abc import Callable
 from datetime import datetime
 
+from src.application.market_analysis.bounded import StallBudget
 from src.application.market_analysis.ports import RoundStore, SettingReader
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.round import (
@@ -36,7 +37,11 @@ class RoundScheduler:
         runner: object,
         logger: LoggerInterface,
         now_utc: Callable[[], datetime],
+        budget: StallBudget | None = None,
     ) -> None:
+        # ma-round-stall-guard §3.4 — 회차 전체 상한·유예
+        self._budget = budget or StallBudget()
+        self._watchers: set[asyncio.Task] = set()
         self._settings = settings
         self._rounds = rounds
         self._runner = runner
@@ -94,16 +99,7 @@ class RoundScheduler:
                 )
                 actions.append((due.slot, f"skipped:{reason}"))
                 continue
-            self._task = asyncio.create_task(
-                self._runner.run(  # type: ignore[attr-defined]
-                    round_id=round_id,
-                    trade_date=due.trade_date,
-                    kind=due.kind,
-                    setting=setting,
-                    request_id=request_id,
-                ),
-                name=f"market-analysis-round-{round_id}",
-            )
+            self._start(round_id, due.trade_date, due.kind, setting, request_id)
             actions.append((due.slot, "started"))
         return actions
 
@@ -129,17 +125,91 @@ class RoundScheduler:
         )
         if round_id is None:
             return None
-        self._task = asyncio.create_task(
+        self._start(round_id, now_kst.date(), kind, setting, request_id)
+        return round_id
+
+    def _start(
+        self,
+        round_id: int,
+        trade_date,
+        kind: RoundKind,
+        setting,
+        request_id: str,
+    ) -> None:
+        """회차 태스크 + 끝 확인 콜백 + 감시 태스크 (design §3.3·§3.4)."""
+        task = asyncio.create_task(
             self._runner.run(  # type: ignore[attr-defined]
                 round_id=round_id,
-                trade_date=now_kst.date(),
+                trade_date=trade_date,
                 kind=kind,
                 setting=setting,
                 request_id=request_id,
             ),
             name=f"market-analysis-round-{round_id}",
         )
-        return round_id
+        task.add_done_callback(self._on_round_done(round_id, request_id))
+        self._task = task
+        watcher = asyncio.create_task(
+            self._watch_round(round_id, task, request_id),
+            name=f"market-analysis-watch-{round_id}",
+        )
+        self._watchers.add(watcher)
+        watcher.add_done_callback(self._watchers.discard)
+
+    def _on_round_done(self, round_id: int, request_id: str):
+        """회차 태스크가 어떻게 끝났는지 남긴다 — 예전엔 아무도 보지 않아 조용히
+        죽은 회차의 흔적이 없었다 (회차 451·474)."""
+
+        def callback(task: asyncio.Task) -> None:
+            log = {"request_id": request_id, "round_id": round_id}
+            if task.cancelled():
+                self._logger.warning("market_analysis round task cancelled", **log)
+                return
+            error = task.exception()
+            if error is not None:
+                self._logger.error(
+                    "market_analysis round task ended with error",
+                    exception=error,
+                    **log,
+                )
+                return
+            self._logger.info("market_analysis round task finished", **log)
+
+        return callback
+
+    async def _watch_round(
+        self, round_id: int, task: asyncio.Task, request_id: str
+    ) -> None:
+        """회차 전체 상한 — 넘으면 취소 → 유예 → running 이면 failed 로 닫는다."""
+        done, _ = await asyncio.wait({task}, timeout=self._budget.round_max_s)
+        if done:
+            return
+        stage = self._stage_of(round_id)
+        self._logger.error(
+            "market_analysis round over budget",
+            request_id=request_id,
+            round_id=round_id,
+            stage=stage,
+            limit_s=self._budget.round_max_s,
+        )
+        task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=self._budget.round_grace_s)
+        if not done and self._task is task:
+            # 취소도 듣지 않는 태스크 — 놓아 주어 다음 회차를 막지 않는다
+            self._logger.error(
+                "market_analysis round task abandoned",
+                request_id=request_id,
+                round_id=round_id,
+                stage=stage,
+            )
+            self._task = None
+        await self._rounds.fail_if_running(
+            round_id=round_id, error=f"ROUND_TIMEOUT({stage})", request_id=request_id
+        )
+
+    def _stage_of(self, round_id: int) -> str:
+        current = getattr(self._runner, "current_stage", None)
+        return current(round_id) if callable(current) else "unknown"
 
     async def _skip_reason(
         self, enabled: bool, trade_date, round_id: int, request_id: str

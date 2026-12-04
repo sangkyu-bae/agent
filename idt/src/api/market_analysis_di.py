@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.routes import market_analysis_router
 from src.application.market_analysis.access import GetAccessUseCase
 from src.application.market_analysis.bootstrap_agents import BootstrapAgentsUseCase
+from src.application.market_analysis.bounded import StallBudget
 from src.application.market_analysis.commands import (
     ResetRolePromptUseCase,
     RunNowUseCase,
@@ -172,10 +173,34 @@ def build_market_analysis(
         return None
 
 
+def stall_budget_from(settings: Any) -> StallBudget:
+    """config 의 ma_*_s → 회차 단계 상한·유예 (ma-round-stall-guard §3.7)."""
+    return StallBudget(
+        brief_max_s=settings.ma_brief_max_s,
+        manage_max_s=settings.ma_manage_max_s,
+        scan_chunk_max_s=settings.ma_scan_chunk_max_s,
+        stock_max_s=settings.ma_stock_max_s,
+        round_max_s=settings.ma_round_max_s,
+        step_grace_s=settings.ma_step_grace_s,
+        stock_grace_s=settings.ma_stock_grace_s,
+        round_grace_s=settings.ma_round_grace_s,
+    )
+
+
+def _configured_budget() -> StallBudget:
+    from src.config import settings
+
+    return stall_budget_from(settings)
+
+
 def build_runtime(
-    platform: MarketAnalysisPlatform, logger: LoggerInterface
+    platform: MarketAnalysisPlatform,
+    logger: LoggerInterface,
+    *,
+    budget: StallBudget | None = None,
 ) -> MarketAnalysisRuntime:
     """어댑터 → 파이프라인 → 회차 → 스케줄러 → 틱. 네트워크는 타지 않는다."""
+    budget = budget or _configured_budget()
     sf = platform.session_factory
     # 회차 하나를 LangSmith 트리 하나로 (market-analysis 프로젝트)
     tracer = LangSmithRoundTracer()
@@ -263,7 +288,10 @@ def build_runtime(
             briefs=briefs,
             extractor=extractor,
             logger=logger,
+            timeout_s=budget.brief_max_s,
+            grace_s=budget.step_grace_s,
         ),
+        budget=budget,
     )
     setting_writer = SessionSettingWriter(sf, logger)
     checker = PlatformReferenceChecker(
@@ -278,6 +306,7 @@ def build_runtime(
         runner=round_runner,
         logger=logger,
         now_utc=_utcnow,
+        budget=budget,
     )
     return MarketAnalysisRuntime(
         pipeline=pipeline,

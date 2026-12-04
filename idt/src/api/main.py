@@ -6619,6 +6619,16 @@ async def lifespan(app: FastAPI):
     if _background_job_worker is not None:
         _background_job_worker.start()
 
+    # ma-round-stall-guard §3.6: 루프가 막히면 루프 스레드 스택을 남긴다 (로그만)
+    loop_lag_monitor = None
+    if settings.loop_lag_monitor_enabled:
+        from src.infrastructure.runtime.loop_lag_monitor import LoopLagMonitor
+
+        loop_lag_monitor = LoopLagMonitor(
+            logger=get_app_logger(), lag_s=settings.loop_lag_warn_s
+        )
+        loop_lag_monitor.start()
+
     # stock-analysis-agents DD6: 회차 실행기 (모듈·실행기 플래그가 꺼져 있으면 no-op)
     start_market_analysis()
 
@@ -6642,6 +6652,9 @@ async def lifespan(app: FastAPI):
     await close_graph_rag()
     # firewall-admin-console §6.3: fwctl·Grafana HTTP 클라이언트 정리 (조립 안 했으면 no-op)
     await close_firewall_admin()
+
+    if loop_lag_monitor is not None:
+        await loop_lag_monitor.stop()
 
     # Shutdown: Cleanup (if needed)
     _document_processor = None

@@ -199,3 +199,46 @@ async def test_collect_keeps_only_equities():
     candidates = await collect_candidates(tools, SETTING, request_id="r")
     assert list(candidates) == ["005930", "000660"]
     assert candidates["005930"].group == "ST" and candidates["000660"].group is None
+
+
+async def test_stuck_scan_chunk_times_out_and_only_that_chunk_is_skipped():
+    """ma-round-stall-guard §3.7 — 묶음 하나가 끝나지 않아도 스캔은 상한 안에 끝난다."""
+    import asyncio
+    import contextlib
+    from unittest.mock import MagicMock
+
+    from src.domain.market_analysis.round import Candidate
+
+    cands = {
+        f"{i:06d}": Candidate(symbol=f"{i:06d}", name="n", volume=0) for i in range(35)
+    }
+    tools = FakeTools()
+    tools.payloads["scan_signals"] = lambda args: {
+        "signals": {"gap": [{"symbol": args["symbols"][0]}]}
+    }
+    original = tools.call
+    seen = {"scan": 0}
+
+    async def first_chunk_stuck(**kw):
+        if kw["tool"] == "scan_signals":
+            seen["scan"] += 1
+            if seen["scan"] == 1:
+                loop = asyncio.get_running_loop()
+                end = loop.time() + 1.0
+                while loop.time() < end:
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await asyncio.sleep(0.05)
+        return await original(**kw)
+
+    tools.call = first_chunk_stuck
+    async with asyncio.timeout(3):
+        signaled = await scan_candidates(
+            tools,
+            SETTING,
+            cands,
+            request_id="r",
+            chunk_limit_s=0.2,
+            grace_s=0.1,
+            logger=MagicMock(),
+        )
+    assert [s.symbol for s in signaled] == ["000030"]

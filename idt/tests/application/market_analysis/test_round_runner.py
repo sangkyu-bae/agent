@@ -650,3 +650,171 @@ async def test_m4_failed_round_after_brief_keeps_brief_cost():
     r = await _run(runner, rounds)
     assert r["status"] == "failed"
     assert (r["counts"].tokens, r["counts"].cost_usd) == (300, Decimal("0.02"))
+
+
+# ── ma-round-stall-guard §3.2·§3.5·§3.7·§8.2: 멈춘 단계와 새어 나온 취소 ──
+
+def _budget():
+    from src.application.market_analysis.bounded import StallBudget
+
+    return StallBudget(
+        brief_max_s=0.2,
+        manage_max_s=0.2,
+        scan_chunk_max_s=0.2,
+        stock_max_s=0.2,
+        round_max_s=5,
+        step_grace_s=0.1,
+        stock_grace_s=0.1,
+        round_grace_s=0.1,
+    )
+
+
+async def _stubborn():
+    """취소를 삼키며 오래 버틴다 — 회차 451·474 처럼 끝나지 않는 단계."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + 1.0
+    while loop.time() < end:
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.sleep(0.05)
+
+
+def _guarded_runner(tools, *, pipeline=None, brief=None, positions=None, logger=None):
+    rounds = FakeRounds()
+    runner = RoundRunner(
+        tools=tools,
+        pipeline=pipeline or FakePipeline(),
+        rounds=rounds,
+        held=FakeHeld(),
+        logger=logger or MagicMock(),
+        now_utc=lambda: NOW_UTC,
+        brief=brief,
+        positions=positions,
+        budget=_budget(),
+    )
+    return runner, rounds
+
+
+async def _run_bounded(runner, rounds):
+    async with asyncio.timeout(5):  # 무한 대기면 테스트 실패
+        return await _run(runner, rounds)
+
+
+async def test_stuck_brief_is_skipped_and_round_continues():
+    from src.application.market_analysis.macro_brief import BriefOutcome
+
+    class StuckBrief:
+        async def build(self, **_):
+            await _stubborn()
+            return BriefOutcome.empty()
+
+    runner, rounds = _guarded_runner(_tools(), brief=StuckBrief())
+    r = await _run_bounded(runner, rounds)
+    assert r["status"] == "done" and r["counts"].analyzed == 2
+
+
+async def test_stuck_position_management_is_skipped():
+    class StuckManager:
+        async def manage(self, setting, **_):
+            await _stubborn()
+
+    runner, rounds = _guarded_runner(_tools(), positions=StuckManager())
+    r = await _run_bounded(runner, rounds)
+    assert r["status"] == "done" and r["counts"].analyzed == 2
+
+
+async def test_stuck_scan_fails_round_with_stage_timeout_instead_of_hanging():
+    tools = _tools()
+    original = tools.call
+
+    async def stuck_scan(**kw):
+        if kw["tool"] == "scan_signals":
+            await _stubborn()
+        return await original(**kw)
+
+    tools.call = stuck_scan
+    runner, rounds = _guarded_runner(tools)
+    r = await _run_bounded(runner, rounds)
+    # 묶음이 하나뿐이라 전부 실패 → 기존 규칙대로 SCAN_FAILED
+    assert r["status"] == "failed"
+    assert r["error"] == "SCAN_FAILED(STAGE_TIMEOUT)"
+
+
+async def test_stuck_stock_fails_only_that_stock():
+    class OneStuck(FakePipeline):
+        async def run(self, target, setting, **kw):
+            if target.symbol == "000030":
+                await _stubborn()
+            return await super().run(target, setting, **kw)
+
+    runner, rounds = _guarded_runner(_tools(), pipeline=OneStuck())
+    r = await _run_bounded(runner, rounds)
+    assert r["status"] == "done" and r["counts"].analyzed == 1
+    by_status = {
+        i["symbol"]: (i["status"], i.get("error")) for i in rounds.items.values()
+    }
+    assert by_status["000030"] == ("failed", "STOCK_TIMEOUT")
+    assert by_status["000020"][0] == "done"
+
+
+async def test_stock_leaking_cancelled_error_fails_only_that_stock():
+    class Leaks(FakePipeline):
+        async def run(self, target, setting, **kw):
+            if target.symbol == "000030":
+                raise asyncio.CancelledError
+            return await super().run(target, setting, **kw)
+
+    runner, rounds = _guarded_runner(_tools(), pipeline=Leaks())
+    r = await _run_bounded(runner, rounds)
+    assert r["status"] == "done"
+    by_status = {
+        i["symbol"]: (i["status"], i.get("error")) for i in rounds.items.values()
+    }
+    assert by_status["000030"] == ("failed", "STOCK_CANCELLED")
+
+
+async def test_cancelled_error_leaking_from_a_stage_fails_the_round():
+    """회차 474 추정 경로: 취소 예외가 except Exception 을 빠져나가 회차가
+    running 으로 남았다 — 이제 failed 로 닫고 단계 이름을 남긴다."""
+    tools = _tools()
+    original = tools.call
+
+    async def leaks(**kw):
+        if kw["tool"] == "get_rankings":
+            raise asyncio.CancelledError
+        return await original(**kw)
+
+    tools.call = leaks
+    runner, rounds = _guarded_runner(tools)
+    rid = await _claim(rounds)
+    task = asyncio.create_task(
+        runner.run(
+            round_id=rid,
+            trade_date=TODAY,
+            kind=RoundKind.INTRADAY,
+            setting=SETTING,
+            request_id="r",
+        )
+    )
+    async with asyncio.timeout(5):
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    assert rounds.rounds[rid]["status"] == "failed"
+    assert rounds.failed_if_running == [(rid, "ROUND_INNER_CANCELLED(scan)")]
+
+
+async def test_stages_are_logged_with_elapsed_time():
+    logger = MagicMock()
+    runner, rounds = _guarded_runner(_tools(), logger=logger)
+    await _run_bounded(runner, rounds)
+    finished = [
+        c.kwargs["stage"]
+        for c in logger.info.call_args_list
+        if c.args and c.args[0] == "market_analysis stage finished"
+    ]
+    assert finished[:2] == ["regime", "brief"]
+    assert "scan" in finished and "analyze" in finished
+    assert all(
+        "elapsed_s" in c.kwargs
+        for c in logger.info.call_args_list
+        if c.args and c.args[0] == "market_analysis stage finished"
+    )

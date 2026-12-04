@@ -514,6 +514,20 @@ class Settings(BaseSettings):
     graph_aura_free_node_limit: int = 200000
     graph_aura_free_rel_limit: int = 400000
 
+    # ma-round-stall-guard §3.7: 시장 분석 회차 단계 상한·유예(초)
+    ma_brief_max_s: float = 90.0
+    ma_manage_max_s: float = 600.0
+    ma_scan_chunk_max_s: float = 90.0
+    ma_stock_max_s: float = 900.0
+    ma_round_max_s: float = 3600.0
+    ma_step_grace_s: float = 10.0
+    ma_stock_grace_s: float = 15.0
+    ma_round_grace_s: float = 30.0
+
+    # ma-round-stall-guard §3.6: 이벤트 루프 멈춤 감지 (로그만 남긴다)
+    loop_lag_monitor_enabled: bool = True
+    loop_lag_warn_s: float = 10.0
+
     # Application
     debug: bool = False
 
