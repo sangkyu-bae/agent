@@ -187,6 +187,7 @@ class FakeRounds:
         self.attempts: int = 0
         self.abandoned = 0
         self.abandon_calls = 0
+        self.failed_if_running: list[tuple[int, str]] = []
 
     async def try_claim(self, *, trade_date, slot, kind, trigger, request_id):
         key = (trade_date, slot, trigger)
@@ -269,6 +270,14 @@ class FakeRounds:
                 n += 1
         self.abandoned += n
         return n
+
+    async def fail_if_running(self, *, round_id, error, request_id):
+        rnd = self.rounds[round_id]
+        if rnd["status"] != "running":
+            return False
+        rnd["status"], rnd["error"] = "failed", error
+        self.failed_if_running.append((round_id, error))
+        return True
 
 
 class FakeHeld:

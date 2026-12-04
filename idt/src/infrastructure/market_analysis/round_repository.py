@@ -234,6 +234,27 @@ class RoundRepository:
         return [(rid, max(t for t in times if t is not None)) for rid, *times in rows]
 
     async def abandon_rounds(self, round_ids: list[int], request_id: str) -> int:
+        return await self._close_running(
+            round_ids,
+            round_values={"status": RoundStatus.ABANDONED.value},
+            item_error="ABANDONED",
+        )
+
+    async def fail_if_running(
+        self, *, round_id: int, error: str, request_id: str
+    ) -> bool:
+        """ma-round-stall-guard §3.2 — 멈춘·취소된 회차를 failed 로 닫는다.
+        안전망·감시 태스크·회수가 겹쳐도 running 일 때만 한 번 바뀐다."""
+        closed = await self._close_running(
+            [round_id],
+            round_values={"status": RoundStatus.FAILED.value, "error": error[:500]},
+            item_error=error[:500],
+        )
+        return closed == 1
+
+    async def _close_running(
+        self, round_ids: list[int], *, round_values: dict[str, Any], item_error: str
+    ) -> int:
         if not round_ids:
             return 0
         async with self._sf() as session, session.begin():
@@ -253,13 +274,13 @@ class RoundRepository:
             await session.execute(
                 update(MaRoundModel)
                 .where(MaRoundModel.id.in_(ids))
-                .values(status=RoundStatus.ABANDONED.value, finished_at=_now())
+                .values(**round_values, finished_at=_now())
             )
             await session.execute(
                 update(MaRoundItemModel)
                 .where(MaRoundItemModel.round_id.in_(ids))
                 .where(MaRoundItemModel.status.in_(_PENDING))
-                .values(status=ItemStatus.FAILED.value, error="ABANDONED")
+                .values(status=ItemStatus.FAILED.value, error=item_error)
             )
             # 중간 점검 I2: 그 회차에서 쓰다 만 리포트도 running 으로 남기지 않는다
             await session.execute(

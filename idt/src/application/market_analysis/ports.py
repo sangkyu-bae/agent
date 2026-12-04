@@ -247,6 +247,13 @@ class RoundStore(Protocol):
         종목은 failed 로, running 리포트는 failed 로. 바꾼 회차 수를 돌려준다."""
         ...
 
+    async def fail_if_running(
+        self, *, round_id: int, error: str, request_id: str
+    ) -> bool:
+        """ma-round-stall-guard §3.2 — 아직 running 이면 failed + error 로 닫고
+        (남은 종목·리포트도 같이) True. 이미 끝났으면 아무것도 안 하고 False."""
+        ...
+
 
 class HeldReader(Protocol):
     """보유 중인 종목 — 매수 분석 대신 매도 판단으로

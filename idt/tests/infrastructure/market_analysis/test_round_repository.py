@@ -332,3 +332,52 @@ async def test_abandon_rounds_also_fails_running_reports_of_that_round(factory):
             await s.execute(select(MaReportModel).order_by(MaReportModel.id))
         ).scalars()
         assert [r.status for r in rows] == ["failed", "done", "running"]
+
+
+# ── ma-round-stall-guard §3.2·§8.4: 멈춘 회차를 실패로 닫기 ──
+
+
+async def test_fail_if_running_closes_round_items_and_reports(factory):
+    repo = RoundRepository(factory, MagicMock())
+    rid = await _claim(repo)
+    await repo.add_items(
+        round_id=rid,
+        request_id="r",
+        items=[
+            RoundItemDraft("A", "a", (), ItemStatus.ANALYZING.value),
+            RoundItemDraft("B", "b", (), ItemStatus.DONE.value),
+        ],
+    )
+    closed = await repo.fail_if_running(
+        round_id=rid, error="ROUND_TIMEOUT(analyze)", request_id="r"
+    )
+    assert closed is True
+    async with factory() as s:
+        r = await s.get(MaRoundModel, rid)
+        items = {
+            i.symbol: i for i in (await s.execute(select(MaRoundItemModel))).scalars()
+        }
+    assert (r.status, r.error) == ("failed", "ROUND_TIMEOUT(analyze)")
+    assert r.finished_at is not None
+    assert (items["A"].status, items["A"].error) == ("failed", "ROUND_TIMEOUT(analyze)")
+    assert items["B"].status == "done"
+    assert await repo.any_running(exclude_id=None, request_id="r") is False
+
+
+async def test_fail_if_running_leaves_finished_rounds_alone(factory):
+    repo = RoundRepository(factory, MagicMock())
+    rid = await _claim(repo)
+    await repo.finish_round(
+        round_id=rid,
+        status=RoundStatus.DONE,
+        counts=RoundCounts(),
+        error=None,
+        request_id="r",
+    )
+    closed = await repo.fail_if_running(
+        round_id=rid, error="ROUND_TIMEOUT(x)", request_id="r"
+    )
+    assert closed is False
+    async with factory() as s:
+        r = await s.get(MaRoundModel, rid)
+    assert (r.status, r.error) == ("done", None)
