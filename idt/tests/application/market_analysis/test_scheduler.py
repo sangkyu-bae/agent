@@ -190,3 +190,80 @@ async def test_run_now_is_refused_while_a_round_runs_or_same_minute_twice():
     await s.wait_idle()
     rounds.rounds[1]["status"] = "done"
     assert await s.run_now(RoundKind.INTRADAY, "r") is None  # 같은 분 = 같은 슬롯
+
+
+# ── ma-round-stall-guard §3.3·§3.4·§8.3: 회차 전체 상한과 끝 확인 ──
+
+
+def _small_budget():
+    from src.application.market_analysis.bounded import StallBudget
+
+    return StallBudget(round_max_s=0.2, round_grace_s=0.1)
+
+
+def _guarded(runner, logger=None):
+    rounds = FakeRounds()
+    s = RoundScheduler(
+        settings=FakeSettings(ON),
+        rounds=rounds,
+        runner=runner,
+        logger=logger or MagicMock(),
+        now_utc=lambda: THU_1005,
+        budget=_small_budget(),
+    )
+    return s, rounds
+
+
+class StageRunner(FakeRunner):
+    def current_stage(self, round_id):
+        return "analyze"
+
+
+class StubbornRunner(StageRunner):
+    async def run(self, **kw):
+        self.calls.append(kw["round_id"])
+        loop = asyncio.get_running_loop()
+        end = loop.time() + 1.0
+        while loop.time() < end:
+            try:
+                await asyncio.sleep(0.05)
+            except asyncio.CancelledError:
+                continue
+
+
+async def test_round_over_budget_is_cancelled_and_failed_with_stage():
+    s, rounds = _guarded(StageRunner(gate=asyncio.Event()))  # 끝나지 않는 회차
+    rid = await s.run_now(RoundKind.INTRADAY, "r")
+    await asyncio.sleep(0.6)
+    assert rounds.failed_if_running == [(rid, "ROUND_TIMEOUT(analyze)")]
+    assert s.running is False
+    assert await rounds.any_running(exclude_id=None, request_id="r") is False
+
+
+async def test_round_ignoring_cancel_is_let_go_after_grace():
+    s, rounds = _guarded(StubbornRunner())
+    rid = await s.run_now(RoundKind.INTRADAY, "r")
+    await asyncio.sleep(0.6)  # 상한 0.2 + 유예 0.1 — 러너는 1초 버틴다
+    assert rounds.failed_if_running == [(rid, "ROUND_TIMEOUT(analyze)")]
+    assert s.running is False  # 다음 회차를 막지 않는다
+    await asyncio.sleep(0.6)  # 버린 태스크가 끝나도록
+
+
+async def test_round_task_error_is_logged_when_it_ends():
+    class Boom(FakeRunner):
+        async def run(self, **kw):
+            raise RuntimeError("boom")
+
+    logger = MagicMock()
+    s, rounds = _guarded(Boom(), logger)
+    await s.run_now(RoundKind.INTRADAY, "r")
+    await asyncio.sleep(0.05)
+    messages = [c.args[0] for c in logger.error.call_args_list if c.args]
+    assert "market_analysis round task ended with error" in messages
+
+
+async def test_normal_round_is_not_touched_by_watch():
+    s, rounds = _guarded(StageRunner())
+    await s.run_now(RoundKind.INTRADAY, "r")
+    await asyncio.sleep(0.4)
+    assert rounds.failed_if_running == []

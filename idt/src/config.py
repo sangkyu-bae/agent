@@ -514,6 +514,10 @@ class Settings(BaseSettings):
     graph_aura_free_node_limit: int = 200000
     graph_aura_free_rel_limit: int = 400000
 
+    # ma-round-stall-guard §3.6: 이벤트 루프 멈춤 감지 (로그만 남긴다)
+    loop_lag_monitor_enabled: bool = True
+    loop_lag_warn_s: float = 10.0
+
     # Application
     debug: bool = False
 
