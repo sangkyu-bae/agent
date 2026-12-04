@@ -656,6 +656,20 @@ export interface GateStatsParams {
   max_stop_pct?: number;
 }
 
+/** ma-shadow-review §3.3 — shadow 판단 장치 한 줄 (extra null = 추가 차단 개념 없음) */
+export interface ShadowDevice {
+  id: string;
+  side: 'buy' | 'sell';
+  kind: 'gate' | 'f2' | 'macro' | 'recall' | 'disclosure';
+  mode: string;
+  records: number;
+  hits: number;
+  extra: number | null;
+  errors: number;
+  sample_short: boolean;
+  detail: Record<string, number>;
+}
+
 export interface GateStats {
   period: WatchlistPeriod;
   since: string;
@@ -680,6 +694,8 @@ export interface GateStats {
     would_enter: number;
     approximate: boolean;
   };
+  // ma-shadow-review §3.3 — 이전 서버 응답에는 없다
+  devices?: ShadowDevice[];
 }
 
 export const LEVELS_MISSING_LABELS: Record<LevelsMissingKind, string> = {
@@ -687,6 +703,26 @@ export const LEVELS_MISSING_LABELS: Record<LevelsMissingKind, string> = {
   both: '둘 다 비움',
   target_only: '목표가만 비움',
   stop_only: '손절가만 비움',
+};
+
+// ma-shadow-review §5 — 판단 장치 이름과 '해당' 열의 뜻 (장치 종류별)
+export const SHADOW_DEVICE_LABELS: Record<string, string> = {
+  reentry: '재진입 냉각',
+  fundamental_gate: '약세장 재무 게이트',
+  correlation: '보유 동반 등락',
+  distribution: '시장 분산일',
+  industry_f2: 'F2 서버 판정',
+  macro: '시장 브리프 보정',
+  journal_recall_buy: '과거 거래(매수)',
+  journal_recall_sell: '과거 거래(매도)',
+  sell_disclosures: '보유 중 공시(매도)',
+};
+export const SHADOW_HIT_LABELS: Record<string, string> = {
+  gate: '막힘 대상',
+  f2: 'LLM 과 다름',
+  macro: '통과 여부 바뀜',
+  recall: '사례 고름',
+  disclosure: '중대 공시',
 };
 
 export const WATCHLIST_PERIODS = ['today', '7d', '30d'] as const;
