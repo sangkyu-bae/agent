@@ -1,0 +1,139 @@
+"""ma-shadow-review §3.1 — shadow 판단 장치 집계 (V1~V5)."""
+
+from __future__ import annotations
+
+import dataclasses
+from datetime import datetime
+
+import pytest
+from src.domain.market_analysis.entry_diagnostics import GateRow
+from src.domain.market_analysis.setting import MarketAnalysisSetting
+from src.domain.market_analysis.shadow_review import (
+    DEVICES,
+    SAMPLE_MIN,
+    summarize_devices,
+)
+
+SETTING = MarketAnalysisSetting.defaults()
+NOW = datetime(2026, 12, 3, 1, 0)
+
+
+def row(gate: dict | None, decision: str = "skip") -> GateRow:
+    return GateRow(
+        created_at=NOW,
+        regime="neutral",
+        provisional=False,
+        decision=decision,
+        skip_reason=None,
+        gate=gate,
+    )
+
+
+def device(out: list[dict], device_id: str) -> dict:
+    return next(d for d in out if d["id"] == device_id)
+
+
+def buy(*gates: dict | None) -> list[dict]:
+    return summarize_devices([row(g) for g in gates], [], SETTING)
+
+
+# V1 — 게이트 4종
+
+
+@pytest.mark.parametrize(
+    "key", ["reentry", "fundamental_gate", "correlation", "distribution"]
+)
+def test_gate_devices_count_hits_extra_and_errors(key):
+    out = buy(
+        None,  # 이전 기록 — 세지 않음
+        {"passed": True},  # 키 없음 — 세지 않음
+        {"passed": True, key: {"mode": "shadow", "would_block": True}},
+        {"passed": False, key: {"mode": "shadow", "would_block": True}},
+        {key: {"mode": "shadow", "would_block": True}},  # 시세 없음 경로 — passed 없음
+        {"passed": True, key: {"mode": "shadow", "would_block": False}},
+        {"passed": True, key: {"mode": "shadow", "error": "실패"}},
+        {key: "깨진 값"},
+    )
+    d = device(out, key)
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (5, 3, 1, 1)
+    assert d["side"] == "buy" and d["kind"] == "gate"
+
+
+# V2 — F2 서버 판정
+
+
+def test_f2_counts_mismatch_new_fails_and_undetermined():
+    out = buy(
+        {"fundamental_server": {"f2": "fail", "llm_f2": "pass", "mismatch": True}},
+        {"fundamental_server": {"f2": "fail", "llm_f2": "fail", "mismatch": False}},
+        {"fundamental_server": {"f2": "pass", "llm_f2": "fail", "mismatch": True}},
+        {"fundamental_server": {"f2": None, "reason": "판단 사실 없음"}},
+    )
+    d = device(out, "industry_f2")
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (4, 2, 1, 1)
+    assert d["detail"] == {"server_fail": 2}
+
+
+# V3 — 브리프 보정
+
+
+def test_macro_counts_changed_pass_both_ways():
+    out = buy(
+        {"macro": {"would_pass": False, "actual_pass": True}},  # 켜면 새로 막힘
+        {"macro": {"would_pass": True, "actual_pass": False}},  # 켜면 새로 통과
+        {"macro": {"would_pass": True, "actual_pass": True}},
+        {"macro": {"would_pass": None, "actual_pass": None}},  # 시세 없음
+    )
+    d = device(out, "macro")
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (4, 2, 1, 0)
+    assert d["detail"] == {"to_pass": 1, "to_block": 1}
+
+
+# V4 — 과거 거래·공시
+
+
+def test_recall_buy_and_sell_are_separate():
+    picked = {"journal_recall": {"mode": "shadow", "candidates": 2, "picked": [{}]}}
+    empty = {"journal_recall": {"mode": "shadow", "candidates": 2, "picked": []}}
+    failed = {"journal_recall": {"mode": "shadow", "error": "저널 조회 실패"}}
+    out = summarize_devices(
+        [row(picked), row(empty)], [row(picked), row(failed)], SETTING
+    )
+    b, s = device(out, "journal_recall_buy"), device(out, "journal_recall_sell")
+    assert (b["records"], b["hits"], b["extra"], b["errors"]) == (2, 1, None, 0)
+    assert (s["records"], s["hits"], s["errors"]) == (2, 1, 1)
+    assert s["side"] == "sell"
+
+
+def test_sell_disclosures_count_critical_and_errors():
+    out = summarize_devices(
+        [],
+        [
+            row({"disclosures": {"count": 2, "error": None, "critical": [{}]}}),
+            row({"disclosures": {"count": 0, "error": None, "critical": []}}),
+            row({"disclosures": {"count": 0, "error": "DART_TIMEOUT", "critical": []}}),
+        ],
+        SETTING,
+    )
+    d = device(out, "sell_disclosures")
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (3, 1, None, 1)
+    assert d["mode"] == "always"
+
+
+# V5 — 표본·모드·순서
+
+
+@pytest.mark.parametrize(("n", "short"), [(SAMPLE_MIN - 1, True), (SAMPLE_MIN, False)])
+def test_sample_short_boundary(n, short):
+    gate = {"passed": True, "reentry": {"would_block": False}}
+    d = device(buy(*[gate] * n), "reentry")
+    assert d["sample_short"] is short
+
+
+def test_modes_come_from_settings_and_order_is_fixed():
+    s = dataclasses.replace(SETTING, correlation_mode="live", macro_mode="off")
+    out = summarize_devices([], [], s)
+    assert [d["id"] for d in out] == [d.id for d in DEVICES]
+    assert device(out, "correlation")["mode"] == "live"
+    assert device(out, "macro")["mode"] == "off"
+    assert all(d["records"] == 0 and d["sample_short"] for d in out)

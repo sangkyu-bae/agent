@@ -374,3 +374,15 @@ async def test_r1_buy_gate_rows_since_and_kind(factory):
     assert [r.decision for r in both] == ["enter", "skip"]
     assert both[0].gate == {"passed": True} and both[0].provisional is False
     assert both[0].created_at == T0 and both[0].target is None
+
+
+async def test_r2_gate_rows_reads_the_requested_kind(factory):
+    """ma-shadow-review §3.2 — 매도 기록도 같은 모양으로 읽는다. 매수 조회는 그대로."""
+    await _seed(factory)
+    q = QueryRepository(factory, MagicMock())
+    sells = await q.gate_rows(kind="sell", since=datetime(2026, 11, 1), request_id="r")
+    assert [r.decision for r in sells] == ["sell"]
+    assert sells[0].created_at == T1 and sells[0].gate is None
+    buys = await q.gate_rows(kind="buy", since=datetime(2026, 11, 1), request_id="r")
+    old = await q.buy_gate_rows(since=datetime(2026, 11, 1), request_id="r")
+    assert [r.decision for r in buys] == [r.decision for r in old] == ["enter", "skip"]

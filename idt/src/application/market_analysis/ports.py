@@ -536,6 +536,12 @@ class QueryStore(Protocol):
         """ma-entry-gate-diagnostics §3.3 — since(UTC) 이후 매수 기록, 오래된 순."""
         ...
 
+    async def gate_rows(
+        self, *, kind: str, since: datetime, request_id: str
+    ) -> list[GateRow]:
+        """ma-shadow-review §3.2 — since(UTC) 이후 kind(buy·sell) 기록, 오래된 순."""
+        ...
+
     async def list_reports(
         self,
         *,

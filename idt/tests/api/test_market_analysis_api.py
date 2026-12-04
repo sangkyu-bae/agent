@@ -542,3 +542,11 @@ def test_distribution_mode_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "distribution_mode": "on"}
     )
     assert res.status_code == 422
+
+
+def test_a2_gate_stats_passes_devices_through():
+    """ma-shadow-review Analysis G-5 — 응답의 devices 를 그대로 넘긴다."""
+    client, api = _client()
+    devices = [{"id": "reentry", "records": 3, "hits": 1}]
+    api.queries.entry_gate_stats.return_value = {"total": 0, "devices": devices}
+    assert client.get(f"{BASE}/decisions/gate-stats").json()["devices"] == devices

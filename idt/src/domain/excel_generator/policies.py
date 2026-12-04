@@ -13,6 +13,10 @@ from src.domain.excel_generator.spec_policies import (
 MAX_LLM_STRUCTURED_ROWS = 300
 # 계획 폭주 방지 상한.
 MAX_SHEETS = 10
+# followup-reinjection-trim Act-1: 결과 시트 값을 답변 단계로 넘기는 크기 상한
+# (헤더 제외 행 수·열 수). 넘는 시트는 값 없이 다운로드 링크만 안내한다.
+SMALL_SHEET_MAX_ROWS = 20
+SMALL_SHEET_MAX_COLS = 10
 
 _RAW_PREFIX = "raw:"
 

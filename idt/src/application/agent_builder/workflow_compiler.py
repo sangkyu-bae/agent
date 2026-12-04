@@ -2793,6 +2793,9 @@ class WorkflowCompiler:
                 "⚠️ 다음 컬럼은 원천 값으로 계산할 수 없어 비어 있습니다: "
                 + ", ".join(empty)
             )
+        # followup-reinjection-trim Act-1 (Check G-1): 작은 결과 시트의 계산된 값을
+        # 답변 단계에 전달 — 값 질문을 엑셀로 계산했을 때 숫자를 답할 수 있게 한다.
+        lines.extend(_render_small_sheets(getattr(result, "small_sheets", ())))
         return "\n".join(lines)
 
     def _create_presentation_generator_node(
@@ -3438,6 +3441,18 @@ def _last_human_text(messages: list) -> str:
         if getattr(m, "type", "") == "human":
             return message_text(m)
     return ""
+
+
+def _render_small_sheets(small_sheets) -> list[str]:
+    """작은 결과 시트 값 → `[결과 시트 값]` 줄들 (followup-reinjection-trim Act-1)."""
+    if not small_sheets:
+        return []
+    lines = ["[결과 시트 값]"]
+    for sheet in small_sheets:
+        lines.append(f"시트 「{sheet.name}」")
+        lines.append(" | ".join(sheet.columns))
+        lines.extend(" | ".join(row) for row in sheet.rows)
+    return lines
 
 
 def _render_presentation_summary(blueprint, result) -> str:

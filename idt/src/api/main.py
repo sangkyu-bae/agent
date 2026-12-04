@@ -3391,6 +3391,8 @@ def create_agent_builder_factories():
         excel_parser=PandasExcelParser(),
         # excel-generator-node Act-1 (D-5): 문서생성기와 동일 상한 설정 공유
         llm_input_max_chars=settings.document_generator_llm_input_max_chars,
+        # followup-reinjection-trim Act-1: 작은 결과 시트 값(수식 계산 포함)을 답변으로
+        preview_reader=ExcelPreviewReader(),
     )
 
     # golden-sample-blueprint §2.1: 발표자료 생성 노드 의존 (문서생성기와 어댑터·저장소 공유)

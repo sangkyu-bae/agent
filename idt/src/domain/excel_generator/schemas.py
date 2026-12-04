@@ -40,6 +40,18 @@ class SheetPlanItem:
 
 
 @dataclass(frozen=True)
+class SmallSheet:
+    """답변 단계로 넘기는 작은 결과 시트 값 (followup-reinjection-trim Act-1).
+
+    셀은 화면 표시 문자열(서식·수식 계산값 반영).
+    """
+
+    name: str
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
 class ExcelGenerateResult:
     """엑셀 생성 결과 — 노드가 다운로드 링크 렌더링에 소비."""
 
@@ -51,3 +63,5 @@ class ExcelGenerateResult:
     used_raw_source: bool  # 무손실(raw) 경로 사용 여부
     # claude-agent-e2e-fixes Design §3.5: 행이 있는데 값이 전부 빈 컬럼 "시트/컬럼"
     empty_columns: tuple[str, ...] = ()
+    # followup-reinjection-trim Act-1: 작은 결과 시트의 계산된 값(없으면 빈 튜플)
+    small_sheets: tuple[SmallSheet, ...] = ()
