@@ -19,6 +19,8 @@
 | ma-distribution-days | completed | 100% (Check 97.2% → Act-1 Important 1·Minor 6, SC 7/8·SC-8 실측 대기, PR #214) | 2026-12-03 | [ma-distribution-days/](ma-distribution-days/) |
 | ma-shadow-review | completed | 100% (Check 97.4% → Act-1 Minor 7, SC 6/6, PR #219) | 2026-12-04 | [ma-shadow-review/](ma-shadow-review/) |
 | followup-reinjection-trim | completed | 96.5% (Check 88.25% → Act-1 엑셀 작은 결과 시트 값·Act-2 작은 원천 사본 유지, SC 6/7 + SC-5 부분, 값 질문 정답 7,367, PR #216·#218·#220·#222) | 2026-12-04 | [followup-reinjection-trim/](followup-reinjection-trim/) |
+| dart-latest-financials | completed | 98.8% (Check 정적, Minor 3 문서 보정 → Act-1 연결재무제표 없는 회사 OFS 재조회, SC 7/7, 근거 조회 실측 20/20·실회차 536, PR #180·#198·#217 + agent_mcp #7) | 2026-12-04 | [dart-latest-financials/](dart-latest-financials/) |
+| ma-round-stall-guard | completed | 98.75% (Check 실회차 포함, Minor 4 이월, SC 7/7, 재현으로 가설 정정·실회차 536 done 4분 18초, PR #224·#226) | 2026-12-04 | [ma-round-stall-guard/](ma-round-stall-guard/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -99,3 +101,11 @@
 | followup-reinjection-trim | 200행 초과 큰 원천으로 후속 턴 축소·값 질문 실측 안 함(위키 8,000자 상한으로 시연 불가) | 실측 | DB·첨부 원천 시연 때 |
 | followup-reinjection-trim | 값 질문을 엑셀로 계산하면 요청하지 않은 파일이 생김 — 파일 없이 계산하는 경로·계산 전용 워커 검토 | 후속 후보 | 요청 시 |
 | followup-reinjection-trim | 후속 턴 첫 supervisor +1.9k(이전 질문·답변 본문), 20행 초과 결과 시트 값 미반환 | 경미 | 대화 요약·상한 검토 시 |
+| **dart-latest-financials** | **배포 순서: agent_mcp DART MCP(#7, 누적 금액 필드) 재빌드 → 백엔드 → 재무 섹션·매수 지침 "기본 지침으로 바꾸기"**(로컬 reset `prompt_chars` 재무 1237·매수 3081 — 매수는 이후 기능 포함). 마이그레이션 없음 | 배포 의존 | 배포 시 |
+| dart-latest-financials | 12월 결산이 아닌 법인의 최신 보고서(지금은 재무상태 기준일로 걸러 제외만), 최근 4분기 합(TTM) | 후속 후보 | 요청 시 |
+| dart-latest-financials | 종목당 DART 재무 호출이 4회가 되는 경우(연간·최신 둘 다 내려감, 연결재무제표 없는 회사) 빈도 — 실측 20종목 중 1 | 관찰 | 운영 로그 |
+| **ma-round-stall-guard** | **배포: 백엔드만, 마이그레이션 없음.** 상한 기본값(회차 3600초·종목 900초·브리프 90초 등)으로 켜짐, `MA_*_S`·`LOOP_LAG_*` 로 조정 | 배포 의존 | 다음 배포 |
+| ma-round-stall-guard | 451 KIS `scan_signals` 무응답(직전 `kis.rate_throttled`)·474 취소가 새어 나온 지점 미확정 — 다음 발생 시 `ROUND_INNER_CANCELLED(<단계>)`·단계 로그·루프 스택으로 좁힘 | 원인 미확정 | 재발 시 |
+| ma-round-stall-guard | G-1 `cap` 단계 로그 없음, G-2 `_run` 151→173·`scan_candidates` 62→68·`build_runtime` 174→182 (이미 40줄 초과) — `_run` 단계별 함수 분리 | 기존 부채 | 해당 파일 작업 시 |
+| ma-round-stall-guard | G-3 응답 없는 MCP 재현은 scratchpad 스크립트만, G-4 실회차 단계 로그·루프 멈춤 로그 미확인(서버 출력 파일 없음) | 경미 | 서버 출력을 파일로 남기는 날 |
+| ma-round-stall-guard | `except Exception` 으로 "running 으로 남지 않게" 하는 다른 백그라운드 작업도 `CancelledError` 빈틈이 있을 수 있음 | 점검 후보 | 요청 시 |
