@@ -158,6 +158,10 @@ from src.domain.agent_builder.policies import (
     ToolErrorPolicy,
 )
 from src.domain.agent_builder.schemas import SupervisorConfig, WorkerDefinition, WorkflowDefinition
+from src.domain.hallucination.computed_values import (
+    RESULT_SHEET_MARKER,
+    TABLE_COMPUTE_MARKER,
+)
 from src.domain.agent_builder.table_compute_policy import is_table_compute
 from src.domain.agent_builder.tool_registry import get_tool_meta
 from src.domain.excel_generator.policies import (
@@ -3537,7 +3541,7 @@ def _function_node_reply(state, worker_id: str, content: str) -> dict:
 def _render_table_compute(result) -> str:
     """표 계산 결과 → `[표 계산 결과]` 글자 (table-compute-worker §3.3 C-3)."""
     cut = set(result.cut_sheets)
-    lines = ["[표 계산 결과]"]
+    lines = [TABLE_COMPUTE_MARKER]
     for sheet in result.sheets:
         lines.append(f"시트 「{sheet.name}」")
         lines.append(" | ".join(sheet.columns))
@@ -3555,7 +3559,7 @@ def _render_small_sheets(small_sheets) -> list[str]:
     """작은 결과 시트 값 → `[결과 시트 값]` 줄들 (followup-reinjection-trim Act-1)."""
     if not small_sheets:
         return []
-    lines = ["[결과 시트 값]"]
+    lines = [RESULT_SHEET_MARKER]
     for sheet in small_sheets:
         lines.append(f"시트 「{sheet.name}」")
         lines.append(" | ".join(sheet.columns))

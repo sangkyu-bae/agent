@@ -155,12 +155,17 @@ class GroundedGenerator:
                 stack="".join(traceback.format_tb(e.__traceback__)),
             )
             return None
-        filtered = verdict.excluding_found_in(sources)
+        literal = verdict.excluding_found_in(sources)
+        # grounding-computed-values §2.1: 코드 계산 블록 숫자로 뒷받침되는 주장도 뺀다
+        filtered = literal.excluding_computed(sources)
+        before, mid = len(verdict.unsupported_claims), len(literal.unsupported_claims)
+        after = len(filtered.unsupported_claims)
         self._logger.info(
             "grounding judged", target=target, request_id=request_id,
             high_count=len(filtered.high_claims),
-            low_count=len(filtered.unsupported_claims) - len(filtered.high_claims),
-            literal_dropped=len(verdict.unsupported_claims) - len(filtered.unsupported_claims),
+            low_count=after - len(filtered.high_claims),
+            literal_dropped=before - mid,
+            computed_dropped=mid - after,
             hint_count=len(hints),
         )
         return filtered
