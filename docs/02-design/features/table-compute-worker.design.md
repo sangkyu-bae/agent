@@ -111,13 +111,14 @@ def is_table_compute(worker: WorkerDefinition) -> bool:
 
 ```python
 async def compute(self, llm, *, analysis_source, attachments, evidence_block,
-                  conversation_block, request_id, worker_context_block="",
-                  max_rows: int, max_cols: int) -> TableComputeResult:
+                  conversation_block, request_id, max_rows: int, max_cols: int,
+                  owner_user_id: str = "", worker_context_block: str = "",
+                  ) -> TableComputeResult:
     """generate 와 같은 카탈로그·계획·연산 → exporter.export(메모리) → preview_reader 로 읽기.
     저장(attachment_store) 호출 없음. 원천 없음/빈 계획은 NoExcelDataError."""
 ```
 
-- 공유: `_build_catalog`·`_plan_sheets`·`_materialize`·`exporter.export` 를 `generate` 와 같이 쓴다. `generate` 의 앞부분을 `_compute_sheets(...)` 헬퍼로 분리해 두 메서드가 호출(중복 없음).
+- 공유: `_build_catalog`·`_plan_sheets`·`_materialize`·`exporter.export` 를 `generate` 와 같이 쓴다. `generate` 의 앞부분을 `_prepare(...)` 헬퍼로 분리해 두 메서드가 호출(중복 없음). 저장 없는 변환은 `_export_bytes`, 읽기는 `_read_compute_result`. `owner_user_id` 는 첨부 엑셀 소유 확인(`_build_catalog`)에 쓰이며 노드가 실행자 id 를 넘긴다.
 - 계획 프롬프트에 "파일 이름은 쓰지 않음" 등 변경 없음 — 같은 계획을 쓴다.
 - 읽기: `preview_reader.read(BytesIO, max_rows, max_cols)`. `truncated` 인 시트는 `cut_sheets` 에 이름을, `total_rows` 에 전체 행 수를 담는다.
 - `preview_reader` 미주입이면 `ExcelGenerateError("표 계산 리더 미구성")`.
@@ -229,3 +230,4 @@ async def compute(self, llm, *, analysis_source, attachments, evidence_block,
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-12-04 | 초안 — C안, tool_id 공유·tool_config 모드, 생성기 compute, 50행·10열 | 배상규 |
+| 0.2 | 2026-12-04 | Check G-1 — §3.2 헬퍼 이름(_prepare)·compute 인자(owner_user_id) 구현에 맞춤 | 배상규 |
