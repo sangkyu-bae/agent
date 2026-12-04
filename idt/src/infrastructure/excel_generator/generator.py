@@ -30,6 +30,7 @@ from src.domain.excel_generator.schemas import (
     RawSourceRef,
     SheetPlanItem,
     SmallSheet,
+    TableComputeResult,
 )
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
@@ -133,19 +134,11 @@ class ExcelGenerator:
         request_id: str,
         worker_context_block: str = "",
     ) -> ExcelGenerateResult:
-        catalog, sheet_store = self._build_catalog(
-            analysis_source, attachments, owner_user_id, request_id
+        prep = await self._prepare(
+            llm, analysis_source, attachments, evidence_block,
+            conversation_block, owner_user_id, request_id, worker_context_block,
         )
-        filename, items, retried, computed = await self._plan_sheets(
-            llm, catalog, sheet_store, evidence_block, conversation_block,
-            request_id, worker_context_block,
-        )
-        if not items:
-            raise NoExcelDataError("엑셀로 정리할 데이터가 없습니다")
-
-        sheets, truncated, used_raw = self._materialize(
-            items, sheet_store, request_id, computed
-        )
+        filename, items, retried, sheets, truncated, used_raw = prep
         stored, excel_bytes = self._export_and_save(
             filename, sheets, owner_user_id, request_id
         )
@@ -161,6 +154,82 @@ class ExcelGenerator:
         )
         self._log_done(result, request_id, retried, items)
         return result
+
+    async def compute(
+        self,
+        llm,
+        *,
+        analysis_source: list[dict],
+        attachments: list[dict],
+        evidence_block: str,
+        conversation_block: str,
+        request_id: str,
+        max_rows: int,
+        max_cols: int,
+        owner_user_id: str = "",
+        worker_context_block: str = "",
+    ) -> TableComputeResult:
+        """파일 없는 표 계산 (table-compute-worker §3.2).
+
+        generate 와 같은 카탈로그·계획·연산 → 메모리 xlsx → 리더로 표시 값(합계 수식
+        계산값 포함). 저장·링크 없음. 원천 없음은 NoExcelDataError.
+        """
+        if self._preview_reader is None:
+            raise ExcelGenerateError("표 계산 리더가 구성되지 않았습니다")
+        prep = await self._prepare(
+            llm, analysis_source, attachments, evidence_block,
+            conversation_block, owner_user_id, request_id, worker_context_block,
+        )
+        filename, _items, _retried, sheets, _truncated, _used_raw = prep
+        excel_bytes = self._export_bytes(filename, sheets, owner_user_id, request_id)
+        result = self._read_compute_result(excel_bytes, sheets, max_rows, max_cols)
+        self._logger.info(
+            "ExcelGenerator compute done", request_id=request_id,
+            sheet_count=len(result.sheets), cut_count=len(result.cut_sheets),
+        )
+        return result
+
+    async def _prepare(
+        self, llm, analysis_source, attachments, evidence_block,
+        conversation_block, owner_user_id, request_id, worker_context_block,
+    ) -> tuple:
+        """카탈로그→계획→연산 (generate·compute 공유, table-compute-worker §3.2)."""
+        catalog, sheet_store = self._build_catalog(
+            analysis_source, attachments, owner_user_id, request_id
+        )
+        filename, items, retried, computed = await self._plan_sheets(
+            llm, catalog, sheet_store, evidence_block, conversation_block,
+            request_id, worker_context_block,
+        )
+        if not items:
+            raise NoExcelDataError("엑셀로 정리할 데이터가 없습니다")
+        sheets, truncated, used_raw = self._materialize(
+            items, sheet_store, request_id, computed
+        )
+        return filename, items, retried, sheets, truncated, used_raw
+
+    def _read_compute_result(
+        self, excel_bytes: bytes, sheets, max_rows: int, max_cols: int,
+    ) -> TableComputeResult:
+        """메모리 xlsx → 표시 값 (상한 초과 시트는 cut_sheets·전체 행 수 기록)."""
+        try:
+            read = self._preview_reader.read(
+                io.BytesIO(excel_bytes), max_rows, max_cols,
+            )
+        except Exception as e:  # noqa: BLE001 — 리더 실패는 계산 실패로 안내
+            raise ExcelGenerateError(f"계산 결과를 읽지 못했습니다: {e}") from e
+        totals = {s.sheet_name: len(s.rows) + (1 if s.totals else 0) for s in sheets}
+        return TableComputeResult(
+            sheets=tuple(
+                SmallSheet(
+                    name=r.name, columns=tuple(r.columns),
+                    rows=tuple(tuple(row) for row in r.rows),
+                )
+                for r in read
+            ),
+            cut_sheets=tuple(r.name for r in read if r.truncated),
+            total_rows={r.name: totals.get(r.name, len(r.rows)) for r in read},
+        )
 
     def _log_done(self, result, request_id: str, retried: bool, items) -> None:
         self._logger.info(
@@ -506,13 +575,25 @@ class ExcelGenerator:
         return candidate
 
     # ── 변환 + 저장 ─────────────────────────────────────────────────────────
-    def _export_and_save(self, filename, sheets, owner_user_id, request_id):
-        request = ExcelExportRequest(
+    def _export_bytes(self, filename, sheets, owner_user_id, request_id) -> bytes:
+        """저장 없이 xlsx 바이트만 (table-compute-worker §3.2)."""
+        try:
+            return self._exporter.export(
+                self._export_request(filename, sheets, owner_user_id, request_id)
+            ).excel_bytes
+        except RuntimeError as e:
+            raise ExcelGenerateError(str(e)) from e
+
+    def _export_request(self, filename, sheets, owner_user_id, request_id):
+        return ExcelExportRequest(
             filename=self._safe_filename(filename),
             sheets=sheets,
             request_id=request_id,
             user_id=owner_user_id or "agent",
         )
+
+    def _export_and_save(self, filename, sheets, owner_user_id, request_id):
+        request = self._export_request(filename, sheets, owner_user_id, request_id)
         try:
             result = self._exporter.export(request)
             stored = self._store.save(

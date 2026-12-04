@@ -158,7 +158,12 @@ from src.domain.agent_builder.policies import (
     ToolErrorPolicy,
 )
 from src.domain.agent_builder.schemas import SupervisorConfig, WorkerDefinition, WorkflowDefinition
+from src.domain.agent_builder.table_compute_policy import is_table_compute
 from src.domain.agent_builder.tool_registry import get_tool_meta
+from src.domain.excel_generator.policies import (
+    TABLE_COMPUTE_MAX_COLS,
+    TABLE_COMPUTE_MAX_ROWS,
+)
 from src.domain.agent_run.value_objects import NodeType, RunId, RunPurpose
 from src.domain.hallucination.grounding_outcome import GroundingOutcome
 from src.domain.llm.interfaces import LLMFactoryInterface
@@ -614,6 +619,9 @@ class WorkflowCompiler:
         tool_catalog_repository=None,
         *,
         agent_timezone: str | None = None,
+        # table-compute-worker §3.5: 파일 없는 표 계산 결과 상한
+        table_compute_max_rows: int = TABLE_COMPUTE_MAX_ROWS,
+        table_compute_max_cols: int = TABLE_COMPUTE_MAX_COLS,
         # claude-agent-e2e-fixes §5.4: 같은 워커 연속 호출 상한.
         # main.py 가 설정에서 주입.
         # 0(미주입)이면 비활성 — 수퍼바이저 프롬프트·라우팅 바이트 동일.
@@ -686,6 +694,8 @@ class WorkflowCompiler:
         self._blueprint_repository = blueprint_repository
         # excel-generator-node §2.1: 엑셀 생성 노드 의존 (미주입 시 안내 노옵).
         self._excel_generator = excel_generator
+        self._table_compute_max_rows = table_compute_max_rows
+        self._table_compute_max_cols = table_compute_max_cols
         self._max_consecutive_worker_calls = max_consecutive_worker_calls
         # Design Ref: mcp-tool-category-routing §5 D-08 — 도구 카테고리·호출
         # 상한 조회용 카탈로그 저장소. 미주입(None)이면 카탈로그 단계를 통째로
@@ -987,6 +997,14 @@ class WorkflowCompiler:
 
                 # excel-generator-node §2.1: 엑셀 생성 전용 노드 (문서생성기 동형).
                 # ToolFactory 미경유 — 소싱·저장·링크까지 노드가 완결.
+                # table-compute-worker §3.3 C-1: 같은 tool_id 의 계산 전용 워커
+                if is_table_compute(worker_def):
+                    worker_map[worker_def.worker_id] = self._create_table_compute_node(
+                        llm, worker_def, auth_ctx=auth_ctx, request_id=request_id,
+                        worker_context_block=generator_context_block,
+                    )
+                    function_node_ids.add(worker_def.worker_id)
+                    continue
                 if worker_def.tool_id == "excel_export":
                     worker_map[worker_def.worker_id] = (
                         self._create_excel_generator_node(
@@ -2765,6 +2783,68 @@ class WorkflowCompiler:
 
         return excel_generator_node
 
+    def _create_table_compute_node(
+        self, llm, worker_def: WorkerDefinition, *, auth_ctx, request_id: str,
+        worker_context_block: str = "",
+    ):
+        """파일 없는 표 계산 노드 (table-compute-worker §3.3 C-2).
+
+        엑셀 노드와 같은 입력으로 ExcelGenerator.compute 를 부르고 결과 값을 글자로
+        돌려준다. 저장·링크 없음. 실패는 안내 노옵 — 그래프 비중단.
+        """
+        generator = self._excel_generator
+        worker_id = worker_def.worker_id
+        owner_user_id = str(auth_ctx.user_id) if auth_ctx is not None else ""
+
+        async def table_compute_node(state: SupervisorState) -> dict:
+            evidence_block, conversation_block = self._split_fill_context(
+                state["messages"]
+            )
+            content = await self._run_table_compute(
+                generator, llm, state, evidence_block, conversation_block,
+                owner_user_id, request_id, worker_context_block,
+            )
+            return _function_node_reply(state, worker_id, content)
+
+        return table_compute_node
+
+    async def _run_table_compute(
+        self, generator, llm, state, evidence_block, conversation_block,
+        owner_user_id, request_id, worker_context_block,
+    ) -> str:
+        from src.domain.excel_generator.exceptions import (
+            ExcelGenerateError,
+            NoExcelDataError,
+        )
+
+        if generator is None:
+            return "표 계산기가 아직 구성되지 않았습니다 (excel_generator 미배선)."
+        try:
+            result = await generator.compute(
+                llm=llm,
+                analysis_source=state.get("analysis_source", []),
+                attachments=state.get("attachments", []),
+                evidence_block=evidence_block,
+                conversation_block=conversation_block,
+                request_id=request_id,
+                max_rows=self._table_compute_max_rows,
+                max_cols=self._table_compute_max_cols,
+                owner_user_id=owner_user_id,
+                worker_context_block=worker_context_block,
+            )
+        except NoExcelDataError:
+            return "계산할 표를 찾지 못했습니다. 먼저 데이터를 수집해 주세요."
+        except (ExcelGenerateError, ValueError) as e:
+            self._logger.error(
+                "table_compute_node failed", exception=e, request_id=request_id,
+            )
+            return f"표 계산 실패: {e}"
+        self._logger.info(
+            "table_compute_node done", request_id=request_id,
+            sheet_count=len(result.sheets), cut_count=len(result.cut_sheets),
+        )
+        return _render_table_compute(result)
+
     @staticmethod
     def _render_excel_summary(result) -> str:
         """엑셀 생성 결과 AIMessage 본문 (excel-generator-node §4.3)."""
@@ -3441,6 +3521,34 @@ def _last_human_text(messages: list) -> str:
         if getattr(m, "type", "") == "human":
             return message_text(m)
     return ""
+
+
+def _function_node_reply(state, worker_id: str, content: str) -> dict:
+    """전용 함수 노드 응답 — 워커 이름 AIMessage + 토큰 근사 누적."""
+    from langchain_core.messages import AIMessage
+
+    return {
+        "messages": [AIMessage(content=content, name=clamp_llm_name(worker_id))],
+        "last_worker_id": worker_id,
+        "token_usage": state["token_usage"] + len(content) // 4,
+    }
+
+
+def _render_table_compute(result) -> str:
+    """표 계산 결과 → `[표 계산 결과]` 글자 (table-compute-worker §3.3 C-3)."""
+    cut = set(result.cut_sheets)
+    lines = ["[표 계산 결과]"]
+    for sheet in result.sheets:
+        lines.append(f"시트 「{sheet.name}」")
+        lines.append(" | ".join(sheet.columns))
+        lines.extend(" | ".join(row) for row in sheet.rows)
+        if sheet.name in cut:
+            total = result.total_rows.get(sheet.name, len(sheet.rows))
+            lines.append(
+                f"(전체 {total}행 중 앞 {len(sheet.rows)}행 — 전체가 필요하면 "
+                "엑셀 생성 워커로 파일을 만드세요)"
+            )
+    return "\n".join(lines)
 
 
 def _render_small_sheets(small_sheets) -> list[str]:
