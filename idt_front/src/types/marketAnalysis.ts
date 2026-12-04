@@ -211,6 +211,8 @@ export interface MarketDecision {
     macro?: MacroGateRecord;
     // ma-industry-f2 §3.4 — 재무 건전성(F2) 서버 판정 (모드 off 면 없다)
     fundamental_server?: FundamentalServerRecord;
+    // ma-server-f1-f3 §3.5 — F1·F3 서버 판정 (모드 off 면 없다)
+    fundamental_f13?: FundamentalF13Record;
     // ma-reentry-guard §3.4 — 손실 청산 후 재진입 냉각 (모드 off 면 없다)
     reentry?: ReentryRecord;
     // ma-fundamental-gate §3.4 — 약세장 재무 미달 게이트 (모드 off 면 없다)
@@ -437,6 +439,8 @@ export interface MarketAnalysisSettings {
   correlation_mode: string;
   // ma-distribution-days §3.3 — 시장 분산일 게이트 off|shadow|live
   distribution_mode: string;
+  // ma-server-f1-f3 §3.3 — 재무 확인 F1·F3 서버 판정 off|shadow|live
+  fundamental_server_mode: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -663,7 +667,7 @@ export interface GateStatsParams {
 export interface ShadowDevice {
   id: string;
   side: 'buy' | 'sell';
-  kind: 'gate' | 'f2' | 'macro' | 'recall' | 'disclosure';
+  kind: 'gate' | 'f2' | 'f13' | 'macro' | 'recall' | 'disclosure';
   mode: string;
   records: number;
   hits: number;
@@ -720,6 +724,7 @@ export const SHADOW_DEVICE_LABELS: Record<string, string> = {
   correlation: '보유 동반 등락',
   distribution: '시장 분산일',
   industry_f2: 'F2 서버 판정',
+  fundamental_f13: 'F1·F3 서버 판정',
   macro: '시장 브리프 보정',
   journal_recall_buy: '과거 거래(매수)',
   journal_recall_sell: '과거 거래(매도)',
@@ -728,6 +733,7 @@ export const SHADOW_DEVICE_LABELS: Record<string, string> = {
 export const SHADOW_HIT_LABELS: Record<string, string> = {
   gate: '막힘 대상',
   f2: 'LLM 과 다름',
+  f13: 'LLM 과 다름',
   macro: '통과 여부 바뀜',
   recall: '사례 고름',
   disclosure: '중대 공시',
@@ -844,6 +850,30 @@ export interface FundamentalServerRecord {
   llm_f2?: string | null;
   mismatch?: boolean;
 }
+
+/** ma-server-f1-f3 §3.5 — 항목 하나의 서버 판정 */
+export interface ServerCheckItem {
+  result: 'pass' | 'fail' | 'no_data';
+  reason: string;
+  llm: string | null;
+  mismatch: boolean;
+  basis?: 'revenue' | 'roe' | null;
+  roe?: string | null;
+  threshold?: string;
+}
+
+/** ma-server-f1-f3 §3.5 — 손익 사실이 없으면 f1·f3 null + reason, 판정 오류면 mode·error 만 */
+export interface FundamentalF13Record {
+  mode: string;
+  financial?: boolean;
+  f1?: ServerCheckItem | null;
+  f3?: ServerCheckItem | null;
+  reason?: string;
+  error?: string | null;
+}
+
+// ma-server-f1-f3 §5 — F3 판정 근거
+export const F3_BASIS_LABELS: Record<string, string> = { revenue: '매출', roe: 'ROE' };
 
 /** ma-journal-recall §3.4 — 조회 실패면 mode·error 만 온다 */
 export interface JournalRecallRecord {

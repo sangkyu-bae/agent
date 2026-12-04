@@ -346,3 +346,21 @@ def test_regime_price_limits_skip_broken_values():
     # Analysis G-2 — 무한·NaN·dict 아닌 JSON 도 건너뛴다(게이트 비교 예외 방지)
     assert _decimal_map({"bull": "NaN", "bear": "Infinity"}) == {}
     assert _decimal_map(["bull", 2]) == {}
+
+
+async def test_fundamental_server_mode_round_trip_and_default(factory):
+    """ma-server-f1-f3 §3.4 — V117 컬럼 저장·조회, 기본 shadow."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    assert MarketAnalysisSetting.defaults().fundamental_server_mode == "shadow"
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(), fundamental_server_mode="live"
+    )
+    await SessionSettingWriter(factory, MagicMock()).save(
+        setting, updated_by="7", request_id="r"
+    )
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.fundamental_server_mode == "live"

@@ -29,6 +29,7 @@ _ALTERS = (
     _MIGRATION / "V114__ma_setting_correlation_mode.sql",
     _MIGRATION / "V115__ma_setting_distribution_mode.sql",
     _MIGRATION / "V116__ma_setting_regime_price_limits.sql",
+    _MIGRATION / "V117__ma_setting_fundamental_server_mode.sql",
 )
 
 EXPECTED_TABLES = {

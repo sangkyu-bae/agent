@@ -152,6 +152,9 @@ def _macro_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     # ma-industry-f2 §3.5 — 같은 세 값
     if s.industry_f2_mode not in {m.value for m in F2Mode}:
         errors["industry_f2_mode"] = "off·shadow·live 중 하나여야 합니다"
+    # ma-server-f1-f3 §3.3 — F2 와 같은 세 값
+    if s.fundamental_server_mode not in {m.value for m in F2Mode}:
+        errors["fundamental_server_mode"] = "off·shadow·live 중 하나여야 합니다"
     # ma-reentry-guard §3.3 — 같은 세 값
     if s.reentry_mode not in {m.value for m in ReentryMode}:
         errors["reentry_mode"] = "off·shadow·live 중 하나여야 합니다"

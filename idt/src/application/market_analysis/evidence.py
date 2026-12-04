@@ -316,7 +316,7 @@ def amount(value: Any) -> int | None:
 FINANCIAL_KEYS = (EvidenceKey.DART_FINANCIALS, EvidenceKey.DART_FINANCIALS_LATEST)
 
 
-def _filing(payload: Any) -> FilingPeriod | None:
+def filing_of(payload: Any) -> FilingPeriod | None:
     """get_financials 응답의 year·report.
 
     fallback 으로 내려갔으면 실제로 받은 보고서다.
@@ -329,7 +329,7 @@ def _filing(payload: Any) -> FilingPeriod | None:
         return None
 
 
-def _amount_pair(
+def amount_pair(
     item: dict[str, Any], filing: FilingPeriod | None
 ) -> tuple[int | None, int | None]:
     """비교할 (당기, 기준) 금액 — dart-latest-financials §3.4.
@@ -369,15 +369,15 @@ def financial_changes(payload: Any) -> list[dict[str, Any]]:
     - 증감률 = 증감액 / |기준| × 100, 소수 둘째 자리 반올림(ROUND_HALF_UP)
     - 기준이 0 이거나 부호가 바뀌면(흑자↔적자) 증감률은 None — 비율이 뜻이 없다
     - 비교할 금액 중 하나라도 없으면 그 항목은 만들지 않는다
-    - 분기·반기 보고서는 기준이 다르다 (`_amount_pair`)
+    - 분기·반기 보고서는 기준이 다르다 (`amount_pair`)
     """
     items = payload.get("items") if isinstance(payload, dict) else None
-    filing = _filing(payload)
+    filing = filing_of(payload)
     rows: list[dict[str, Any]] = []
     for item in items or []:
         if not isinstance(item, dict):
             continue
-        current, previous = _amount_pair(item, filing)
+        current, previous = amount_pair(item, filing)
         if current is None or previous is None:
             continue
         change = current - previous
@@ -417,7 +417,7 @@ def _render_financial_changes(key: EvidenceKey, outcome: ToolOutcome) -> str | N
     rows = financial_changes(outcome.payload)
     if not rows:
         return None
-    filing = _filing(outcome.payload)
+    filing = filing_of(outcome.payload)
     title = f"{key.value} · {filing.label()}" if filing else key.value
     lines = [
         f"[계산 {title}] {_basis(filing)} "
@@ -440,7 +440,7 @@ def _render_financial_changes(key: EvidenceKey, outcome: ToolOutcome) -> str | N
 
 def _fiscal_mismatch(payload: Any) -> bool:
     """분기·반기인데 재무상태 기준일이 기대와 다르다 — 12월 결산이 아닌 법인."""
-    filing = _filing(payload)
+    filing = filing_of(payload)
     if filing is None or not filing.is_interim:
         return False
     expected = filing.period_end().strftime("%Y.%m.%d")

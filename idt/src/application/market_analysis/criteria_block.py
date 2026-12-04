@@ -17,6 +17,11 @@ from src.domain.market_analysis.financial_health import (
     FinancialHealth,
     server_f2,
 )
+from src.domain.market_analysis.fundamental_server import (
+    EarningsFacts,
+    server_f1,
+    server_f3,
+)
 from src.domain.market_analysis.judgement_facts import (
     EvidenceStatus,
     JudgementFacts,
@@ -154,10 +159,12 @@ def render_facts(
     params: JudgementParams,
     *,
     include_f2: bool = False,
+    include_f13: bool = False,
 ) -> str:
     """섹션·전략·요약·판단 공통 — 서버가 계산한 사실만 (기준표 없음).
 
     include_f2 — ma-industry-f2 §4.2: live 모드 매수 판단에만 F2 서버 판정 줄.
+    include_f13 — ma-server-f1-f3 §2.1: live 모드 매수 판단에만 F1·F3 서버 판정 줄.
     """
     head = "[판단 사실 — 서버 계산. 그대로 인용하고 다시 계산하지 않는다]"
     if facts is None:
@@ -170,6 +177,8 @@ def render_facts(
     ]
     if include_f2 and facts.health is not None:
         lines.append(f2_line(facts.health, params))
+    if include_f13 and facts.earnings is not None:
+        lines += f13_lines(facts.earnings, params)
     return "\n".join([head, *lines])
 
 
@@ -177,6 +186,15 @@ def f2_line(health: FinancialHealth, params: JudgementParams) -> str:
     f2 = server_f2(health, params.max_debt_ratio_pct)
     tail = "" if health.financial else f" · {health.basis}"
     return f"F2 재무 건전성(서버 판정): {f2.result} — {f2.reason}{tail}"
+
+
+def f13_lines(earnings: EarningsFacts, params: JudgementParams) -> list[str]:
+    f1 = server_f1(earnings)
+    f3 = server_f3(earnings, params.min_roe_pct)
+    return [
+        f"F1 수익성(서버 판정): {f1.result} — {f1.reason}",
+        f"F3 성장성(서버 판정): {f3.result} — {f3.reason}",
+    ]
 
 
 def _conditions(setting: MarketAnalysisSetting, regime: Regime) -> str:
@@ -233,6 +251,7 @@ def render_criteria(
                 sector,
                 params,
                 include_f2=setting.industry_f2_mode == F2Mode.LIVE,
+                include_f13=setting.fundamental_server_mode == F2Mode.LIVE,
             )
             + "\n"
             + _holding_line(sector, held, setting),

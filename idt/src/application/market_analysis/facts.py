@@ -13,12 +13,18 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
-from src.application.market_analysis.evidence import amount
+from src.application.market_analysis.evidence import amount, amount_pair, filing_of
 from src.domain.market_analysis.financial_health import (
     FinancialHealth,
     assess,
     is_missing,
     period_label,
+)
+from src.domain.market_analysis.fundamental_server import (
+    AccountKind,
+    Amounts,
+    EarningsFacts,
+    account_kind,
 )
 from src.domain.market_analysis.judgement_facts import (
     EvidenceStatus,
@@ -263,7 +269,8 @@ def compute_facts(
         sector_above_ma20=_above_ma20(sector),
         provisional=provisional or daily_provisional,
         status=_statuses(outcomes, enough, daily_provisional),
-        health=_health(outcomes),
+        health=(health := _health(outcomes)),
+        earnings=_earnings(outcomes, health),
     )
 
 
@@ -312,6 +319,53 @@ def _balance_sheet(payload: dict[str, Any]) -> dict[str, int | None]:
         for item in payload.get("items") or []
         if isinstance(item, dict) and item.get("statement") == "BS"
     }
+
+
+# ── ma-server-f1-f3 §3.1 — F1·F3 손익 묶음 (DART 추가 호출 없음) ──
+
+
+def _earnings(
+    outcomes: dict[EvidenceKey, ToolOutcome], health: FinancialHealth | None
+) -> EarningsFacts | None:
+    """최신 정기보고서(누적)·연간 손익과 연간 자본총계. 실패해도 다른 사실은 계속."""
+    try:
+        latest = _payload(outcomes.get(EvidenceKey.DART_FINANCIALS_LATEST))
+        annual = _payload(outcomes.get(EvidenceKey.DART_FINANCIALS))
+        li, ai = _income(latest), _income(annual)
+        equity = _balance_sheet(annual).get("자본총계")
+        net = ai.get(AccountKind.NET_INCOME)
+        return EarningsFacts(
+            latest_period=_label(latest) if li else None,
+            latest_operating=li.get(AccountKind.OPERATING),
+            latest_revenue=li.get(AccountKind.REVENUE),
+            annual_period=_label(annual) if ai or equity is not None else None,
+            annual_operating=ai.get(AccountKind.OPERATING),
+            annual_revenue=ai.get(AccountKind.REVENUE),
+            annual_net_income=None if net is None else net.current,
+            annual_equity=equity,
+            financial=health is not None and health.financial,
+        )
+    except Exception:  # noqa: BLE001 — 손익 수집 실패가 다른 사실 계산을 막지 않는다
+        return None
+
+
+def _income(payload: dict[str, Any]) -> dict[AccountKind, Amounts]:
+    """계정 종류별 첫 줄 — 당기순이익은 회사마다 같은 값이 두 줄 온다(§1.1)."""
+    filing = filing_of(payload)
+    found: dict[AccountKind, Amounts] = {}
+    for item in payload.get("items") or []:
+        if not isinstance(item, dict) or item.get("statement") != "IS":
+            continue
+        kind = account_kind(str(item.get("account") or ""))
+        if kind is None or kind in found:
+            continue
+        found[kind] = Amounts(*amount_pair(item, filing))
+    return found
+
+
+def _label(payload: dict[str, Any]) -> str | None:
+    filing = filing_of(payload)
+    return None if filing is None else filing.label()
 
 
 def judgement_params(setting: MarketAnalysisSetting) -> JudgementParams:

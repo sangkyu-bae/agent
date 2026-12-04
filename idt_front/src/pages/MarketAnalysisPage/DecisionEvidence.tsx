@@ -9,6 +9,7 @@ import {
 import {
   decisionChecks,
   decisionF2Note,
+  decisionF13Note,
   decisionCorrelationNote,
   decisionDistributionNote,
   decisionFundamentalGateNote,
@@ -33,6 +34,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
   const facts = decisionServerFacts(decision.gate);
   const macro = decisionMacroNote(decision.gate);
   const f2 = decisionF2Note(decision.gate);
+  const f13 = decisionF13Note(decision.gate);
   const reentry = decisionReentryNote(decision.gate);
   const fundamentalGate = decisionFundamentalGateNote(decision.gate);
   const recall = decisionJournalRecallNote(decision.gate);
@@ -65,6 +67,8 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
       {macro && <p className="text-xs text-fg-muted">{macro}</p>}
       {/* ma-industry-f2 §5 — 재무 건전성 서버 판정 */}
       {f2 && <p className="text-xs text-fg-muted">{f2}</p>}
+      {/* ma-server-f1-f3 §5 — F1·F3 서버 판정 */}
+      {f13 && <p className="text-xs text-fg-muted">{f13}</p>}
       {/* ma-reentry-guard §5 — 손실 청산 후 재진입 냉각 */}
       {reentry && <p className="text-xs text-fg-muted">{reentry}</p>}
       {/* ma-fundamental-gate §5 — 약세장 재무 미달 게이트 */}

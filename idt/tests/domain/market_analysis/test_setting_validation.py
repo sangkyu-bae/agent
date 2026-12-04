@@ -220,3 +220,24 @@ def test_l3_regime_price_overrides_in_range_are_valid():
         )
         == {}
     )
+
+
+# ma-server-f1-f3 §3.3 — F1·F3 서버 판정 모드 · ROE 문턱
+
+
+def test_fundamental_server_mode_defaults_to_shadow():
+    assert MarketAnalysisSetting.defaults().fundamental_server_mode == "shadow"
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_fundamental_server_modes_are_valid(mode):
+    assert _errors(fundamental_server_mode=mode) == {}
+
+
+def test_unknown_fundamental_server_mode_is_rejected():
+    assert "fundamental_server_mode" in _errors(fundamental_server_mode="on")
+
+
+@pytest.mark.parametrize("roe", [-1, 101])
+def test_min_roe_pct_out_of_range_is_rejected(roe):
+    assert "judgement_params" in _errors(judgement_params={"min_roe_pct": roe})
