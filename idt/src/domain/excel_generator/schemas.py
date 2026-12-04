@@ -52,6 +52,19 @@ class SmallSheet:
 
 
 @dataclass(frozen=True)
+class TableComputeResult:
+    """파일 없는 표 계산 결과 (table-compute-worker §3.1).
+
+    sheets 는 상한까지의 표시 값, cut_sheets 는 상한에 걸린 시트 이름,
+    total_rows 는 시트별 전체 데이터 행 수.
+    """
+
+    sheets: tuple[SmallSheet, ...]
+    cut_sheets: tuple[str, ...] = ()
+    total_rows: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class ExcelGenerateResult:
     """엑셀 생성 결과 — 노드가 다운로드 링크 렌더링에 소비."""
 

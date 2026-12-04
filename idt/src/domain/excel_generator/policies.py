@@ -17,6 +17,9 @@ MAX_SHEETS = 10
 # (헤더 제외 행 수·열 수). 넘는 시트는 값 없이 다운로드 링크만 안내한다.
 SMALL_SHEET_MAX_ROWS = 20
 SMALL_SHEET_MAX_COLS = 10
+# table-compute-worker §3.1: 파일 없는 표 계산 결과 상한 기본값(설정으로 주입)
+TABLE_COMPUTE_MAX_ROWS = 50
+TABLE_COMPUTE_MAX_COLS = 10
 
 _RAW_PREFIX = "raw:"
 

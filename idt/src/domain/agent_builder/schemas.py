@@ -151,10 +151,18 @@ class AgentDefinition:
             raise ValueError("department visibility requires department_id")
 
     def to_workflow_definition(self) -> WorkflowDefinition:
-        """LangGraph 컴파일용 Value Object로 변환. workers를 sort_order 기준 정렬."""
+        """LangGraph 컴파일용 Value Object로 변환. workers를 sort_order 기준 정렬.
+
+        table-compute-worker §3.1: 엑셀 생성 워커가 있으면 '표 계산' 워커를 실행용
+        워크플로에만 덧붙인다(self.workers 는 그대로). 순환 import 회피용 지역 import.
+        """
+        from src.domain.agent_builder.table_compute_policy import attach_table_compute
+
         return WorkflowDefinition(
             supervisor_prompt=self.system_prompt,
-            workers=sorted(self.workers, key=lambda w: w.sort_order),
+            workers=attach_table_compute(
+                sorted(self.workers, key=lambda w: w.sort_order)
+            ),
             flow_hint=self.flow_hint,
         )
 

@@ -215,6 +215,9 @@ class Settings(BaseSettings):
     analysis_snapshot_source_max_cells: int = 200_000
     # followup-reinjection-trim: 구조 복원된 원천의 재주입 미리보기 행 수
     analysis_snapshot_carried_preview_rows: int = 5
+    # table-compute-worker §3.5: 파일 없는 표 계산 결과 상한(시트당)
+    table_compute_max_rows: int = 50
+    table_compute_max_cols: int = 10
 
     # Search Pipeline (search-node-query-pipeline)
     # search 노드 rewrite/validate/compress용 경량 LLM. 빈 값이면 per-run 에이전트 LLM 사용.

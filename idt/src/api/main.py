@@ -3486,6 +3486,9 @@ def create_agent_builder_factories():
         blueprint_repository=_bp_runtime_repo,
         # ★ excel-generator-node §2.1: 엑셀 생성 노드 의존
         excel_generator=_eg_generator,
+        # table-compute-worker §3.5: 표 계산 결과 상한
+        table_compute_max_rows=settings.table_compute_max_rows,
+        table_compute_max_cols=settings.table_compute_max_cols,
         # claude-agent-e2e-fixes §5.4: 같은 워커 연속 호출 상한
         max_consecutive_worker_calls=settings.supervisor_max_consecutive_worker_calls,
         # ★ wiki-agentic-navigation D1: wiki_read 에이전트 목차 블록 주입
