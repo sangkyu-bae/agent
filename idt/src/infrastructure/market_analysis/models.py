@@ -232,6 +232,13 @@ class MaSettingModel(Base):
         default="shadow",
         comment="시장 지수 분산일 진입 게이트 모드 off|shadow|live",
     )
+    # ma-server-f1-f3 §3.4 (V117)
+    fundamental_server_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="재무 확인 F1·F3 서버 판정 모드 off|shadow|live",
+    )
     # ma-regime-price-limits §3.2 (V116)
     min_rr_by_regime: Mapped[dict | None] = mapped_column(
         JSON,

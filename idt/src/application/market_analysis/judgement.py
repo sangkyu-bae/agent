@@ -83,6 +83,12 @@ from src.domain.market_analysis.financial_health import (
     plain_number,
     server_f2,
 )
+from src.domain.market_analysis.fundamental_server import (
+    ServerCheck,
+    annual_roe,
+    server_f1,
+    server_f3,
+)
 from src.domain.market_analysis.judgement_facts import (
     JudgementFacts,
     JudgementParams,
@@ -170,9 +176,11 @@ def reconcile(
     facts: JudgementFacts | None,
     params: JudgementParams,
     f2_mode: str = F2Mode.OFF,
+    f13_mode: str = F2Mode.OFF,
 ) -> _Reconciled:
     """서버 신호 수로 덮어쓰고, 추세 게이트에 걸리면 점수를 4점으로 묶는다."""
     verdict, f2_record = _server_f2(verdict, facts, params, f2_mode)
+    verdict, f13_record = _server_f13(verdict, facts, params, f13_mode)
     hits = None if facts is None else momentum_signals(facts, params)
     gate_hit = None if facts is None else trend_gate(facts, params)
     applied = min(verdict.score, TREND_GATE_MAX_SCORE) if gate_hit else verdict.score
@@ -199,6 +207,8 @@ def reconcile(
     }
     if f2_record is not None:
         evidence["fundamental_server"] = f2_record
+    if f13_record is not None:
+        evidence["fundamental_f13"] = f13_record
     return _Reconciled(_replace(verdict, score=applied), count, gate_hit, evidence)
 
 
@@ -233,6 +243,73 @@ def _server_f2(
     check = {**(verdict.fundamental_check or {})}
     check["F2"] = {"result": f2.result, "note": f"서버 판정 — {f2.reason}"}
     return _replace(verdict, fundamental_check=check), record
+
+
+def _server_f13(
+    verdict: BuyVerdict,
+    facts: JudgementFacts | None,
+    params: JudgementParams,
+    mode: str,
+) -> tuple[BuyVerdict, dict[str, Any] | None]:
+    """ma-server-f1-f3 §2.1 — F2 와 같은 순서: shadow 기록만, live F1·F3 덮어쓰기."""
+    if mode == F2Mode.OFF:
+        return verdict, None
+    earnings = facts.earnings if facts is not None else None
+    if earnings is None:
+        return verdict, {
+            "mode": mode,
+            "f1": None,
+            "f3": None,
+            "reason": "손익 사실 없음",
+        }
+    try:
+        f1 = server_f1(earnings)
+        f3 = server_f3(earnings, params.min_roe_pct)
+        roe = annual_roe(earnings)
+    except Exception as exc:  # noqa: BLE001 — 판정 실패는 기록만, LLM 값 유지 (FR-11)
+        return verdict, {"mode": mode, "error": type(exc).__name__}
+    check = verdict.fundamental_check or {}
+    record = _f13_record(mode, earnings.financial, check, f1, f3, roe, params)
+    if mode != F2Mode.LIVE:
+        return verdict, record
+    merged = {**check}
+    for key, server in (("F1", f1), ("F3", f3)):
+        merged[key] = {"result": server.result, "note": f"서버 판정 — {server.reason}"}
+    return _replace(verdict, fundamental_check=merged), record
+
+
+def _f13_record(
+    mode: str,
+    financial: bool,
+    check: dict[str, Any],
+    f1: ServerCheck,
+    f3: ServerCheck,
+    roe: Decimal | None,
+    params: JudgementParams,
+) -> dict[str, Any]:
+    """§3.5 gate.fundamental_f13 — 서버 값·근거·LLM 값·불일치 (Analysis G-1 분리)."""
+    return {
+        "mode": mode,
+        "financial": financial,
+        "f1": _f13_item(f1, check, "F1"),
+        "f3": {
+            **_f13_item(f3, check, "F3"),
+            "basis": f3.basis,
+            "roe": None if roe is None else str(roe),
+            "threshold": plain_number(params.min_roe_pct),
+        },
+        "error": None,
+    }
+
+
+def _f13_item(server: ServerCheck, check: dict[str, Any], key: str) -> dict[str, Any]:
+    llm = (check.get(key) or {}).get("result")
+    return {
+        "result": server.result,
+        "reason": server.reason,
+        "llm": llm,
+        "mismatch": llm is not None and llm != server.result,
+    }
 
 
 def sector_check(
@@ -375,6 +452,7 @@ class BuyJudgement:
             getattr(result, "facts", None),
             judgement_params(setting),
             setting.industry_f2_mode,
+            setting.fundamental_server_mode,
         )
         await self._gate_and_enter(
             target,

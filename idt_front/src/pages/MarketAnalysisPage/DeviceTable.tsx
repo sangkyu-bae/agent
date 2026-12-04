@@ -21,7 +21,12 @@ const hitCell = (d: ShadowDevice) => {
   const cell = `${SHADOW_HIT_LABELS[d.kind] ?? '해당'} ${d.hits} (${pct}%)`;
   // Analysis G-3 — F2 는 서버만 미달로 본 수도 같이
   const fail = d.detail.server_fail;
-  return d.kind === 'f2' && fail !== undefined ? `${cell} · 서버 fail ${fail}` : cell;
+  if (d.kind === 'f2' && fail !== undefined) return `${cell} · 서버 fail ${fail}`;
+  // ma-server-f1-f3 §5 — F1·F3 는 항목별 서버 fail 수
+  if (d.kind === 'f13' && d.detail.f1_fail !== undefined) {
+    return `${cell} · 서버 fail F1 ${d.detail.f1_fail}·F3 ${d.detail.f3_fail ?? 0}`;
+  }
+  return cell;
 };
 
 const DeviceTable = ({ devices }: { devices: ShadowDevice[] | undefined }) => {

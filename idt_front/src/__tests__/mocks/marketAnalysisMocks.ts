@@ -333,6 +333,7 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   journal_recall_mode: 'shadow',
   correlation_mode: 'shadow',
   distribution_mode: 'shadow',
+  fundamental_server_mode: 'shadow',
 };
 
 export const MA_ROLE_AGENTS: RoleAgentsResponse = {

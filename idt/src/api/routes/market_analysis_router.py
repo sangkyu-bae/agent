@@ -199,6 +199,8 @@ class SettingsBody(BaseModel):
     correlation_mode: Literal["off", "shadow", "live"] = "shadow"
     # ma-distribution-days §4
     distribution_mode: Literal["off", "shadow", "live"] = "shadow"
+    # ma-server-f1-f3 §4 — F1·F3 서버 판정
+    fundamental_server_mode: Literal["off", "shadow", "live"] = "shadow"
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -248,6 +250,7 @@ class SettingsBody(BaseModel):
             journal_recall_mode=self.journal_recall_mode,
             correlation_mode=self.correlation_mode,
             distribution_mode=self.distribution_mode,
+            fundamental_server_mode=self.fundamental_server_mode,
         )
 
 
@@ -301,6 +304,7 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "journal_recall_mode": s.journal_recall_mode,
         "correlation_mode": s.correlation_mode,
         "distribution_mode": s.distribution_mode,
+        "fundamental_server_mode": s.fundamental_server_mode,
     }
 
 

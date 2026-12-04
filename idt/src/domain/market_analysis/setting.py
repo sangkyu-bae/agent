@@ -108,6 +108,8 @@ class MarketAnalysisSetting:
     correlation_mode: str = "shadow"
     # ma-distribution-days §3.3 — 시장 분산일 게이트 off|shadow|live
     distribution_mode: str = "shadow"
+    # ma-server-f1-f3 §3.3 (V117) — 재무 확인 F1·F3 서버 판정 off|shadow|live
+    fundamental_server_mode: str = "shadow"
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:

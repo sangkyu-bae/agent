@@ -23,6 +23,7 @@ ALWAYS = "always"
 class DeviceKind(StrEnum):
     GATE = "gate"
     F2 = "f2"
+    F13 = "f13"
     MACRO = "macro"
     RECALL = "recall"
     DISCLOSURE = "disclosure"
@@ -53,6 +54,13 @@ DEVICES: tuple[Device, ...] = (
     Device("distribution", "buy", "distribution", DeviceKind.GATE, "distribution_mode"),
     Device(
         "industry_f2", "buy", "fundamental_server", DeviceKind.F2, "industry_f2_mode"
+    ),
+    Device(
+        "fundamental_f13",
+        "buy",
+        "fundamental_f13",
+        DeviceKind.F13,
+        "fundamental_server_mode",
     ),
     Device("macro", "buy", "macro", DeviceKind.MACRO, "macro_mode"),
     Device(
@@ -105,6 +113,28 @@ def _f2_undetermined(r: dict[str, Any], g: dict[str, Any]) -> bool:
     return r.get("f2") is None
 
 
+_F13_ITEMS = ("f1", "f3")
+
+
+def _f13_items(r: dict[str, Any]) -> list[dict[str, Any]]:
+    return [i for i in (r.get(k) for k in _F13_ITEMS) if isinstance(i, dict)]
+
+
+def _f13_mismatch(r: dict[str, Any], g: dict[str, Any]) -> bool:
+    return any(i.get("mismatch") is True for i in _f13_items(r))
+
+
+def _f13_newly_failed(r: dict[str, Any], g: dict[str, Any]) -> bool:
+    return any(
+        i.get("result") == "fail" and i.get("llm") != "fail" for i in _f13_items(r)
+    )
+
+
+def _f13_undetermined(r: dict[str, Any], g: dict[str, Any]) -> bool:
+    """판정 예외 또는 손익 사실 없음 — F2 의 f2=None 과 같은 자리."""
+    return r.get("error") is not None or not _f13_items(r)
+
+
 def _changed(r: dict[str, Any], g: dict[str, Any] | None = None) -> bool:
     would, actual = r.get("would_pass"), r.get("actual_pass")
     return isinstance(would, bool) and isinstance(actual, bool) and would != actual
@@ -130,6 +160,7 @@ def _listed(field: str) -> _Rule:
 _RULES: dict[DeviceKind, tuple[_Rule, _Rule | None, _Rule]] = {
     DeviceKind.GATE: (_would_block, _newly_blocked, _has_error_key),
     DeviceKind.F2: (_f2_mismatch, _f2_newly_failed, _f2_undetermined),
+    DeviceKind.F13: (_f13_mismatch, _f13_newly_failed, _f13_undetermined),
     DeviceKind.MACRO: (_changed, _macro_newly_blocked, _never),
     DeviceKind.RECALL: (_listed("picked"), None, _has_error_key),
     DeviceKind.DISCLOSURE: (_listed("critical"), None, _has_error_value),
@@ -178,6 +209,14 @@ def _summarize(
 def _detail(kind: DeviceKind, pairs: list[tuple[dict, dict]]) -> dict[str, int]:
     if kind is DeviceKind.F2:
         return {"server_fail": sum(r.get("f2") == "fail" for r, _ in pairs)}
+    if kind is DeviceKind.F13:
+        return {
+            f"{k}_fail": sum(
+                isinstance(r.get(k), dict) and r[k].get("result") == "fail"
+                for r, _ in pairs
+            )
+            for k in _F13_ITEMS
+        }
     if kind is DeviceKind.MACRO:
         changed = [r for r, _ in pairs if _changed(r)]
         return {

@@ -359,3 +359,99 @@ def test_nan_threshold_is_rejected():
     for bad in ("NaN", "Infinity"):
         with pytest.raises(ValueError):
             JudgementParams.from_dict({"max_debt_ratio_pct": bad})
+
+
+# ── ma-server-f1-f3 §3.1 — F1·F3 손익 묶음 (DART 추가 호출 없음) ──
+
+from src.domain.market_analysis.fundamental_server import Amounts  # noqa: E402
+
+
+def _is(account, current, previous=None, cum=None, prev_cum=None):
+    return {
+        "statement": "IS",
+        "account": account,
+        "current_amount": current,
+        "previous_amount": previous,
+        "current_cumulative_amount": cum,
+        "previous_cumulative_amount": prev_cum,
+    }
+
+
+def _report(year, report, items, fs="CFS"):
+    return _dart(
+        "get_financials", {"year": year, "report": report, "fs": fs, "items": items}
+    )
+
+
+Q3_ITEMS = [
+    _is("매출액", 195, 80, cum=500, prev_cum=240),
+    _is("영업이익", 107, 12, cum=254, prev_cum=23),
+    _is("당기순이익(손실)", 75, 10, cum=194, prev_cum=26),
+    _is("당기순이익(손실)", 1, 1, cum=1, prev_cum=1),
+]
+ANNUAL_ITEMS = [
+    _is("매출액", 334, 300),
+    _is("영업이익(손실)", 44, 30),
+    _is("당기순이익(손실)", 45, 20),
+    _is("당기순이익(손실)", 999, 999),  # 두 번째 줄은 쓰지 않는다
+    {"statement": "BS", "account": "자본총계", "current_amount": 436},
+]
+
+
+def test_earnings_use_cumulative_latest_and_first_net_income_row():
+    facts = compute_facts(
+        {
+            EvidenceKey.DART_CORP: CORP,
+            EvidenceKey.DART_FINANCIALS: _report(2025, "annual", ANNUAL_ITEMS),
+            EvidenceKey.DART_FINANCIALS_LATEST: _report(2026, "q3", Q3_ITEMS),
+        },
+        provisional=False,
+    )
+    e = facts.earnings
+    assert e.latest_period == "2026 3분기보고서 (1~9월 누적)"
+    assert e.latest_operating == Amounts(254, 23)
+    assert e.latest_revenue == Amounts(500, 240)
+    assert e.annual_period == "2025 사업보고서 (연간)"
+    assert e.annual_operating == Amounts(44, 30)
+    assert e.annual_revenue == Amounts(334, 300)
+    assert (e.annual_net_income, e.annual_equity) == (45, 436)
+    assert e.financial is False
+
+
+def test_earnings_without_latest_keep_the_annual_only():
+    for latest in (
+        ToolOutcome(source=ToolSource.DART, tool="get_financials", is_error=True),
+        _report(2026, "q3", []),
+        None,
+    ):
+        outcomes = {EvidenceKey.DART_FINANCIALS: _report(2025, "annual", ANNUAL_ITEMS)}
+        if latest is not None:
+            outcomes[EvidenceKey.DART_FINANCIALS_LATEST] = latest
+        e = compute_facts(outcomes, provisional=False).earnings
+        assert e.latest_period is None and e.latest_operating is None
+        assert e.annual_operating == Amounts(44, 30)
+
+
+def test_earnings_half_report_without_cumulative_has_no_latest_amounts():
+    half = _report(2026, "half", [_is("영업이익", 5, 3)])
+    e = compute_facts(
+        {EvidenceKey.DART_FINANCIALS_LATEST: half}, provisional=False
+    ).earnings
+    assert e.latest_operating == Amounts(None, None)
+
+
+def test_earnings_financial_flag_follows_the_f2_classification():
+    bank_corp = _dart("find_corp", {"industry_code": "64191"})
+    e = compute_facts(
+        {
+            EvidenceKey.DART_CORP: bank_corp,
+            EvidenceKey.DART_FINANCIALS: _report(2025, "annual", ANNUAL_ITEMS),
+        },
+        provisional=False,
+    ).earnings
+    assert e.financial is True
+
+
+def test_earnings_with_no_financials_is_an_empty_bundle():
+    e = compute_facts({}, provisional=False).earnings
+    assert (e.latest_period, e.annual_period, e.annual_equity) == (None, None, None)

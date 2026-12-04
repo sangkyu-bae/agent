@@ -1,6 +1,7 @@
 // stock-analysis-agents §9 — 시장 분석 화면 표시용 순수 함수.
 import { ApiError } from '@/services/api/ApiError';
 import {
+  F3_BASIS_LABELS,
   FUNDAMENTAL_RESULT_LABELS,
   MACRO_CODE_LABELS,
   MACRO_MODE_LABELS,
@@ -12,6 +13,7 @@ import {
   type MarketAnalysisSettings,
   type MarketDecision,
   type MarketAnalysisSettingsUpdate,
+  type ServerCheckItem,
 } from '@/types/marketAnalysis';
 
 const CODE = /^([A-Z][A-Z_]+)(?:\((.*)\))?(?::\s*(.*))?$/;
@@ -265,6 +267,23 @@ export const decisionF2Note = (gate: MarketDecision['gate']): string | null => {
   return `서버 F2 ${result} — ${s.reason}${basis} · ${mode}${llm}`;
 };
 
+/** ma-server-f1-f3 §5 — F1·F3 서버 판정 한 줄 (기록 없으면 null) */
+export const decisionF13Note = (gate: MarketDecision['gate']): string | null => {
+  const r = gate?.fundamental_f13;
+  if (!r) return null;
+  const mode = MACRO_MODE_LABELS[r.mode] ?? r.mode;
+  if (r.error) return `서버 F1·F3 — 판정 오류(${r.error}) · ${mode}`;
+  if (!r.f1 || !r.f3) return `서버 F1·F3 — ${r.reason ?? '판정 없음'} · ${mode}`;
+  const part = (key: string, c: ServerCheckItem) => {
+    const label = FUNDAMENTAL_RESULT_LABELS[c.result] ?? c.result;
+    const basis = c.basis ? `(${F3_BASIS_LABELS[c.basis] ?? c.basis})` : '';
+    return `${key} ${label}${basis} — ${c.reason}`;
+  };
+  const differ = [r.f1.mismatch && 'F1', r.f3.mismatch && 'F3'].filter(Boolean);
+  const llm = differ.length ? ` · LLM 과 다름: ${differ.join('·')}` : '';
+  return `서버 ${part('F1', r.f1)} · ${part('F3', r.f3)} · ${mode}${llm}`;
+};
+
 /** ma-journal-recall §5 — 비슷한 과거 거래 한 줄 (기록 없으면 null). 사례마다 첫 매칭으로 센다 */
 export const decisionJournalRecallNote = (gate: MarketDecision['gate']): string | null => {
   const r = gate?.journal_recall;
@@ -365,6 +384,7 @@ export const hasDecisionEvidence = (
   decisionServerFacts(d.gate).length > 0 ||
   decisionMacroNote(d.gate) !== null ||
   decisionF2Note(d.gate) !== null ||
+  decisionF13Note(d.gate) !== null ||
   decisionReentryNote(d.gate) !== null ||
   decisionFundamentalGateNote(d.gate) !== null ||
   decisionJournalRecallNote(d.gate) !== null ||

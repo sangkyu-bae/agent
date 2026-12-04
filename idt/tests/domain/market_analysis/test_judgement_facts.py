@@ -206,3 +206,32 @@ def test_facts_serialize_to_json_friendly_dict():
     assert data["ma"] == {"5": "9900", "20": "9800", "60": "9500", "120": "9000"}
     assert data["status"] == {"daily": "OK"}
     assert data["high_n_bars"] == 250 and data["breakout"] is False
+
+
+# ── ma-server-f1-f3 §3.2 — ROE 문턱 · 손익 묶음 ──
+
+
+def test_min_roe_pct_defaults_to_five_and_can_be_overridden():
+    assert P.min_roe_pct == D("5")
+    assert JudgementParams.from_dict({"min_roe_pct": "7.5"}).min_roe_pct == D("7.5")
+
+
+def test_earnings_stay_out_of_the_prompt_dict():
+    """손익 묶음은 서버 판정에만 쓴다 — 머리 사실 JSON(프롬프트)은 그대로."""
+    from src.domain.market_analysis.fundamental_server import Amounts, EarningsFacts
+
+    earnings = EarningsFacts(
+        latest_period=None,
+        latest_operating=Amounts(1, 0),
+        latest_revenue=None,
+        annual_period=None,
+        annual_operating=None,
+        annual_revenue=None,
+        annual_net_income=None,
+        annual_equity=None,
+        financial=False,
+    )
+    plain = _facts().to_dict()
+    data = dataclasses.replace(_facts(), earnings=earnings).to_dict()
+    assert "earnings" not in data
+    assert data == plain

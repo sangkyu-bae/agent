@@ -137,3 +137,45 @@ def test_modes_come_from_settings_and_order_is_fixed():
     assert device(out, "correlation")["mode"] == "live"
     assert device(out, "macro")["mode"] == "off"
     assert all(d["records"] == 0 and d["sample_short"] for d in out)
+
+
+# ma-server-f1-f3 §3.5 — F1·F3 서버 판정
+
+
+def _f13(f1: str | None, llm1: str | None, f3: str | None, llm3: str | None) -> dict:
+    def item(result, llm):
+        return {
+            "result": result,
+            "llm": llm,
+            "mismatch": llm is not None and llm != result,
+        }
+
+    return {
+        "fundamental_f13": {
+            "mode": "shadow",
+            "f1": item(f1, llm1),
+            "f3": item(f3, llm3),
+            "error": None,
+        }
+    }
+
+
+def test_f13_counts_mismatch_new_fails_and_undetermined():
+    out = buy(
+        _f13("fail", "pass", "pass", "pass"),  # 불일치 · 새로 fail
+        _f13("pass", "pass", "fail", "fail"),  # 같음 · 서버 fail 이지만 LLM 도 fail
+        _f13("pass", "fail", "no_data", None),  # 불일치
+        {"fundamental_f13": {"mode": "shadow", "error": "ValueError"}},
+        {
+            "fundamental_f13": {
+                "mode": "shadow",
+                "f1": None,
+                "f3": None,
+                "reason": "손익 사실 없음",
+            }
+        },
+    )
+    d = device(out, "fundamental_f13")
+    assert d["side"] == "buy" and d["kind"] == "f13" and d["mode"] == "shadow"
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (5, 2, 1, 2)
+    assert d["detail"] == {"f1_fail": 1, "f3_fail": 1}

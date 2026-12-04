@@ -16,6 +16,7 @@ from enum import StrEnum
 from typing import Any
 
 from src.domain.market_analysis.financial_health import FinancialHealth
+from src.domain.market_analysis.fundamental_server import EarningsFacts
 
 
 class EvidenceStatus(StrEnum):
@@ -81,6 +82,8 @@ class JudgementParams:
     distribution_decline_pct: Decimal = Decimal("0.20")
     distribution_window: int = 25
     distribution_threshold: int = 5
+    # ma-server-f1-f3 §3.2 — F3 성장성 ROE 문턱(%)
+    min_roe_pct: Decimal = Decimal("5")
 
     @classmethod
     def keys(cls) -> frozenset[str]:
@@ -126,6 +129,7 @@ _RANGES: dict[str, tuple[Decimal | int, Decimal | int]] = {
     "distribution_decline_pct": (Decimal("0.10"), Decimal("1.00")),
     "distribution_window": (10, 60),
     "distribution_threshold": (1, 15),
+    "min_roe_pct": (Decimal("0"), Decimal("100")),
 }
 
 
@@ -167,9 +171,15 @@ class JudgementFacts:
     status: dict[str, EvidenceStatus] = field(default_factory=dict)
     # ma-industry-f2 §3.2 — 금융업 판별·부채비율 (pass/fail 은 판단 시점 기준값으로)
     health: FinancialHealth | None = None
+    # ma-server-f1-f3 §3.1 — F1·F3 서버 판정 재료. 프롬프트(to_dict)에는 싣지 않는다
+    earnings: EarningsFacts | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        data = {f.name: _s(getattr(self, f.name)) for f in fields(self)}
+        data = {
+            f.name: _s(getattr(self, f.name))
+            for f in fields(self)
+            if f.name != "earnings"
+        }
         data["ma"] = {str(k): _s(v) for k, v in self.ma.items()}
         data["status"] = {k: str(v) for k, v in self.status.items()}
         data["health"] = self.health.to_dict() if self.health else None

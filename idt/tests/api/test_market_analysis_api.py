@@ -564,3 +564,19 @@ def test_regime_price_limits_in_settings():
     saved = api.update_settings.execute.call_args.args[0]
     assert saved.min_rr_by_regime == {"bear": Decimal("2.5")}
     assert saved.max_stop_pct_by_regime == {}
+
+
+def test_fundamental_server_mode_in_settings():
+    """ma-server-f1-f3 §4 — 설정 응답·저장에 F1·F3 서버 판정 모드, 잘못된 값은 422."""
+    client, api = _client()
+    assert client.get(f"{BASE}/settings").json()["fundamental_server_mode"] == "shadow"
+    client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "fundamental_server_mode": "live"}
+    )
+    assert api.update_settings.execute.call_args.args[0].fundamental_server_mode == (
+        "live"
+    )
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "fundamental_server_mode": "on"}
+    )
+    assert res.status_code == 422

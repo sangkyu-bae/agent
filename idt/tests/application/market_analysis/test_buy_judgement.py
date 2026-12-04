@@ -1510,3 +1510,128 @@ async def test_l6_levels_use_regime_min_rr():
     await judge(_v2_target(regime="bear"), _result(), s, "r")
     levels = decisions.rows[0].gate["levels"]
     assert levels["min_rr"] == "3.00" and levels["required_target"] == "11500"
+
+
+# ── ma-server-f1-f3 §2.1·§3.5 — F1·F3 서버 판정 (off·shadow·live) ──
+
+from src.domain.market_analysis.fundamental_server import (  # noqa: E402
+    Amounts,
+    EarningsFacts,
+)
+
+EARNINGS = EarningsFacts(
+    latest_period="2026 3분기보고서 (1~9월 누적)",
+    latest_operating=Amounts(-74_796_347_923, -26_501_594_732),
+    latest_revenue=Amounts(120_000_000_000, 100_000_000_000),
+    annual_period="2025 사업보고서 (연간)",
+    annual_operating=Amounts(-39_590_701_112, None),
+    annual_revenue=Amounts(465_018_566_528, None),
+    annual_net_income=-143_084_637_075,
+    annual_equity=1_197_974_368_242,
+    financial=False,
+)
+F1_REASON = "2026 3분기보고서 (1~9월 누적) 영업이익 -748.0억 원 — 적자"
+F3_REASON = (
+    "2026 3분기보고서 (1~9월 누적) 매출 1,200.0억 원 — "
+    "전년 같은 기간 1,000.0억 원 대비 +20.00%"
+)
+ENTER_F13 = ENTER_V2.replace(
+    '"fundamental_check": {"F1": {"result": "pass", "note": "흑자"}}',
+    '"fundamental_check": {"F1": {"result": "pass", "note": "흑자"}, '
+    '"F3": {"result": "no_data", "note": "ROE 데이터 없음"}}',
+)
+
+
+async def _run_f13(mode, earnings=EARNINGS, **kw):
+    setting = dataclasses.replace(SETTING, fundamental_server_mode=mode, **kw)
+    judge, runner, positions, decisions, _ = _judge(answer=ENTER_F13)
+    facts = dataclasses.replace(_facts(), earnings=earnings)
+    await judge(_v2_target(), _v2_result(facts), setting, "r")
+    return runner.runs[0]["reference_context"], decisions.rows[0], positions
+
+
+async def test_f13_off_records_nothing_and_adds_no_line():
+    ctx, d, _ = await _run_f13("off")
+    assert "fundamental_f13" not in d.gate
+    assert "F1 수익성(서버 판정)" not in ctx
+    assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
+
+
+async def test_f13_shadow_only_adds_the_gate_record():
+    off_ctx, off_d, _ = await _run_f13("off")
+    ctx, d, _ = await _run_f13("shadow")
+    assert ctx == off_ctx
+    assert d.gate["fundamental_check"] == off_d.gate["fundamental_check"]
+    assert (d.score, d.decision) == (off_d.score, off_d.decision)
+    assert d.gate["fundamental_f13"] == {
+        "mode": "shadow",
+        "financial": False,
+        "f1": {"result": "fail", "reason": F1_REASON, "llm": "pass", "mismatch": True},
+        "f3": {
+            "result": "pass",
+            "reason": F3_REASON,
+            "basis": "revenue",
+            "roe": "-11.94",
+            "threshold": "5",
+            "llm": "no_data",
+            "mismatch": True,
+        },
+        "error": None,
+    }
+
+
+async def test_f13_live_puts_the_lines_and_overrides_f1_f3():
+    ctx, d, _ = await _run_f13("live")
+    assert f"F1 수익성(서버 판정): fail — {F1_REASON}" in ctx
+    assert f"F3 성장성(서버 판정): pass — {F3_REASON}" in ctx
+    assert d.gate["fundamental_check"]["F1"] == {
+        "result": "fail",
+        "note": f"서버 판정 — {F1_REASON}",
+    }
+    assert d.gate["fundamental_check"]["F3"] == {
+        "result": "pass",
+        "note": f"서버 판정 — {F3_REASON}",
+    }
+    assert d.gate["fundamental_f13"]["mode"] == "live"
+
+
+async def test_f13_live_without_earnings_keeps_the_llm_values():
+    ctx, d, _ = await _run_f13("live", earnings=None)
+    assert "F1 수익성(서버 판정)" not in ctx
+    assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
+    assert d.gate["fundamental_f13"] == {
+        "mode": "live",
+        "f1": None,
+        "f3": None,
+        "reason": "손익 사실 없음",
+    }
+
+
+async def test_f13_error_is_recorded_and_the_llm_values_stay(monkeypatch):
+    import src.application.market_analysis.judgement as judgement_module
+
+    def boom(_):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(judgement_module, "server_f1", boom)
+    _, d, _ = await _run_f13("live")
+    assert d.gate["fundamental_f13"] == {"mode": "live", "error": "RuntimeError"}
+    assert d.gate["fundamental_check"]["F1"]["result"] == "pass"
+
+
+async def test_f13_roe_threshold_comes_from_judgement_params():
+    _, d, _ = await _run_f13("shadow", judgement_params={"min_roe_pct": "7.5"})
+    assert d.gate["fundamental_f13"]["f3"]["threshold"] == "7.5"
+
+
+async def test_f13_live_server_f1_fail_feeds_the_fundamental_gate():
+    """live 면 재무 게이트가 서버 F1 fail 을 센다 (LLM 은 pass 였다)."""
+    setting = dataclasses.replace(
+        SETTING, fundamental_server_mode="live", fundamental_gate_mode="live"
+    )
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_F13)
+    facts = dataclasses.replace(_facts(), earnings=EARNINGS)
+    await judge(_v2_target(regime="strong_bear"), _v2_result(facts), setting, "r")
+    d = decisions.rows[0]
+    assert "FUNDAMENTAL_GATE(F1, strong_bear)" in d.gate["reasons"]
+    assert d.decision != "enter"

@@ -411,6 +411,29 @@ const SettingsForm = ({
         </div>
       </Card>
 
+      {/* ma-server-f1-f3 §5 — 수익성·성장성(F1·F3) 서버 판정 */}
+      <Card title="수익성·성장성(F1·F3) 서버 판정">
+        <p className="mb-3 text-xs text-fg-subtle">
+          DART 손익으로 F1(누적 영업이익 흑자)과 F3(매출 증가 또는 연간 ROE 문턱 이상, 금융업은 ROE 만)을 서버가 판정합니다. ROE 문턱은 판단 임계값 min_roe_pct(기본 5%)를 씁니다. 기록만이면 판단 근거에만 남기고, 적용이면 매수 판단의 F1·F3 를 서버 값으로 씁니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.fundamental_server_mode}>
+            <select
+              aria-label="수익성·성장성 서버 판정 모드"
+              value={form.fundamental_server_mode}
+              onChange={(e) => set('fundamental_server_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
       {/* ma-reentry-guard §5 — 손실 청산 후 재진입 냉각 */}
       <Card title="손실 청산 후 재진입 냉각">
         <p className="mb-3 text-xs text-fg-subtle">

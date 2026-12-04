@@ -88,6 +88,9 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         "journal_recall_mode": row.journal_recall_mode or defaults.journal_recall_mode,
         "correlation_mode": row.correlation_mode or defaults.correlation_mode,
         "distribution_mode": row.distribution_mode or defaults.distribution_mode,
+        # ma-server-f1-f3 §3.4 (V117)
+        "fundamental_server_mode": row.fundamental_server_mode
+        or defaults.fundamental_server_mode,
         # ma-regime-price-limits §3.2 (V116) — NULL 은 덮어쓰기 없음
         "min_rr_by_regime": _decimal_map(row.min_rr_by_regime),
         "max_stop_pct_by_regime": _decimal_map(row.max_stop_pct_by_regime),
@@ -179,6 +182,7 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "journal_recall_mode": s.journal_recall_mode,
         "correlation_mode": s.correlation_mode,
         "distribution_mode": s.distribution_mode,
+        "fundamental_server_mode": s.fundamental_server_mode,
         # 문자열로 저장 — JSON 숫자 변환 없이 소수 그대로
         "min_rr_by_regime": {k: str(v) for k, v in s.min_rr_by_regime.items()} or None,
         "max_stop_pct_by_regime": {
