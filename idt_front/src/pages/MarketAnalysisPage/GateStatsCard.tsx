@@ -11,6 +11,7 @@ import {
   type GateStats,
   type WatchlistPeriod,
 } from '@/types/marketAnalysis';
+import DeviceTable from './DeviceTable';
 import { Card, Empty, ErrorBox, Loading, Table, Td, Th } from './parts';
 
 interface GateStatsCardProps {
@@ -142,6 +143,8 @@ const Body = ({
       <p>
         what-if 결과 → 가격 조건 해소 {data.whatif.price_cleared} · 진입 {data.whatif.would_enter}
       </p>
+      {/* ma-shadow-review §5 — shadow 판단 장치 표 */}
+      <DeviceTable devices={data.devices} />
     </div>
   );
 };

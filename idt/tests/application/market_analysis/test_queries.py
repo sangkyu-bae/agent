@@ -346,3 +346,44 @@ async def test_m2_unknown_regime_matches_rows_without_regime():
     ]
     out = await q.entry_gate_stats(period="7d", regime="unknown", request_id="r")
     assert out["by_regime"]["unknown"] == 1 and out["total"] == 1
+
+
+# ── ma-shadow-review §2.1·§3.3 — 판단 장치 표 (Q2) ──
+
+
+def _row(gate, *, regime="neutral", provisional=False):
+    return GateRow(
+        created_at=NOW,
+        regime=regime,
+        provisional=provisional,
+        decision="skip",
+        skip_reason=None,
+        gate=gate,
+    )
+
+
+async def test_q2_devices_are_added_and_sell_rows_are_filtered_too():
+    q, store = _queries()
+    store.buy_gate_rows.return_value = [
+        _row({"passed": True, "reentry": {"would_block": True}}),
+        _row({"passed": True, "reentry": {"would_block": True}}, provisional=True),
+    ]
+    store.gate_rows.return_value = [
+        _row({"disclosures": {"error": None, "critical": [{}]}}),
+        _row({"disclosures": {"error": None, "critical": []}}, regime="bear"),
+        # Analysis G-4 — 매도 행도 미확정 제외
+        _row({"disclosures": {"error": None, "critical": [{}]}}, provisional=True),
+    ]
+    out = await q.entry_gate_stats(
+        period="7d", regime="neutral", include_provisional=False, request_id="r"
+    )
+    assert store.gate_rows.call_args.kwargs["kind"] == "sell"
+    assert store.gate_rows.call_args.kwargs["since"] == NOW - timedelta(days=7)
+    devices = {d["id"]: d for d in out["devices"]}
+    assert (devices["reentry"]["records"], devices["reentry"]["extra"]) == (1, 1)
+    assert (
+        devices["sell_disclosures"]["records"],
+        devices["sell_disclosures"]["hits"],
+    ) == (1, 1)
+    # 기존 키는 그대로
+    assert out["total"] == 1 and "whatif" in out and "reasons" in out

@@ -333,7 +333,13 @@ class QueryRepository:
         return [_decision(d) for d in rows], total
 
     async def buy_gate_rows(self, *, since: datetime, request_id: str) -> list[GateRow]:
-        """ma-entry-gate-diagnostics §3.3 — 집계에 필요한 컬럼만 읽는다."""
+        """ma-entry-gate-diagnostics §3.3 — 매수 기록 (gate_rows 에 넘긴다)."""
+        return await self.gate_rows(kind="buy", since=since, request_id=request_id)
+
+    async def gate_rows(
+        self, *, kind: str, since: datetime, request_id: str
+    ) -> list[GateRow]:
+        """ma-shadow-review §3.2 — kind 기록의 집계 컬럼만 읽는다 (오래된 순)."""
         stmt = (
             select(
                 MaDecisionModel.created_at,
@@ -345,7 +351,7 @@ class QueryRepository:
                 MaDecisionModel.target_price,
                 MaDecisionModel.stop_loss,
             )
-            .where(MaDecisionModel.kind == "buy", MaDecisionModel.created_at >= since)
+            .where(MaDecisionModel.kind == kind, MaDecisionModel.created_at >= since)
             .order_by(MaDecisionModel.created_at, MaDecisionModel.id)
         )
         async with self._sf() as session:

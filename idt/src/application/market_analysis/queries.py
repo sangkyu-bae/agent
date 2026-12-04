@@ -26,10 +26,11 @@ from src.application.market_analysis.ports import (
 from src.application.market_analysis.quotes import fetch_quotes
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.account import PerformancePolicy
-from src.domain.market_analysis.entry_diagnostics import summarize_gates
+from src.domain.market_analysis.entry_diagnostics import GateRow, summarize_gates
 from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.round import RoundSchedulePolicy
 from src.domain.market_analysis.sector import sector_distribution
+from src.domain.market_analysis.shadow_review import summarize_devices
 
 PAGE_MAX = 100
 EQUITY_POINTS = 250
@@ -220,9 +221,7 @@ class MarketAnalysisQueries:
             rows = [r for r in rows if not r.provisional]
         by_regime = Counter(r.regime or "unknown" for r in rows)
         # analysis M-2 — 체제 없는 행은 by_regime 과 같이 "unknown" 으로 맞춘다
-        picked = [
-            r for r in rows if regime is None or (r.regime or "unknown") == regime
-        ]
+        picked = _by_regime(rows, regime)
         summary = summarize_gates(
             picked,
             min_rr=setting.min_rr,
@@ -239,7 +238,28 @@ class MarketAnalysisQueries:
             **summary,
             # 체제 선택지 — 체제 필터 전 기간 전체 기준 (미확정 제외는 반영)
             "by_regime": dict(sorted(by_regime.items())),
+            # ma-shadow-review §3.3 — shadow 판단 장치 표 (매도 기록도 같은 필터)
+            "devices": summarize_devices(
+                picked,
+                await self._sell_rows(since, regime, include_provisional, request_id),
+                setting,
+            ),
         }
+
+    async def _sell_rows(
+        self,
+        since: datetime,
+        regime: str | None,
+        include_provisional: bool,
+        request_id: str,
+    ) -> list[GateRow]:
+        """ma-shadow-review §2.1 — 매도 기록에 매수와 같은 미확정·체제 필터."""
+        rows = await self._store.gate_rows(
+            kind="sell", since=since, request_id=request_id
+        )
+        if not include_provisional:
+            rows = [r for r in rows if not r.provisional]
+        return _by_regime(rows, regime)
 
     def _period_since(self, period: str) -> datetime:
         """관심종목 탭과 같은 기준 — today 는 서울 오늘 00:00, 7d·30d 는 지금부터."""
@@ -307,3 +327,8 @@ class MarketAnalysisQueries:
         brief = await self._brief(round_id, request_id)
         setting = await self._settings.get(request_id)
         return {**detail, "brief": brief_view(brief, setting, compact=False)}
+
+
+def _by_regime(rows: list[GateRow], regime: str | None) -> list[GateRow]:
+    """analysis M-2 — 체제 없는 행은 by_regime 과 같이 "unknown" 으로 맞춘다."""
+    return [r for r in rows if regime is None or (r.regime or "unknown") == regime]
