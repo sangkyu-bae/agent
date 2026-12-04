@@ -12,6 +12,10 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from src.domain.hallucination.citation_check import CitationCheck, CitationCheckRequest
+from src.domain.hallucination.computed_values import (
+    backed_by_computed,
+    computed_numbers,
+)
 from src.domain.hallucination.value_objects import HallucinationEvaluationResult
 
 # 근거 재작성 루프 안의 LLM 호출(생성·판정·재작성)에 붙이는 태그.
@@ -60,6 +64,23 @@ class GroundingVerdict:
         if len(kept) == len(self.unsupported_claims):
             return self
         return replace(self, unsupported_claims=kept)  # 인용 검증 결과는 보존
+
+    def excluding_computed(self, sources: str) -> "GroundingVerdict":
+        """의미 있는 숫자가 모두 코드 계산 블록에 있는 주장을 뺀다 — 판정기 오판 보정.
+
+        grounding-computed-values §3.2: run 297145c4 에서 판정기가 [표 계산 결과] 의
+        합계를 '근거 없음' 으로 판정해 정답이 지워졌다. 줄이기만 한다.
+        """
+        numbers = computed_numbers(sources)
+        if not numbers:
+            return self
+        kept = tuple(
+            c for c in self.unsupported_claims
+            if not backed_by_computed(c.span, numbers)
+        )
+        if len(kept) == len(self.unsupported_claims):
+            return self
+        return replace(self, unsupported_claims=kept)
 
 
 def _found_literally(span: str, corpus: str) -> bool:
