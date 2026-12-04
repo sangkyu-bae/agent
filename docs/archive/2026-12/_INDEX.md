@@ -22,6 +22,7 @@
 | dart-latest-financials | completed | 98.8% (Check 정적, Minor 3 문서 보정 → Act-1 연결재무제표 없는 회사 OFS 재조회, SC 7/7, 근거 조회 실측 20/20·실회차 536, PR #180·#198·#217 + agent_mcp #7) | 2026-12-04 | [dart-latest-financials/](dart-latest-financials/) |
 | ma-round-stall-guard | completed | 98.75% (Check 실회차 포함, Minor 4 이월, SC 7/7, 재현으로 가설 정정·실회차 536 done 4분 18초, PR #224·#226) | 2026-12-04 | [ma-round-stall-guard/](ma-round-stall-guard/) |
 | ma-regime-price-limits | completed | 100% (Check 97.2% → Act-1 Minor 7, SC 7/7, PR #228) | 2026-12-04 | [ma-regime-price-limits/](ma-regime-price-limits/) |
+| table-compute-worker | completed | 100% (Check 99.5% → Design 동기화, SC 6/6, 값 질문 2개 표 계산 워커로 정답·파일 0, PR #225·#229·#231) | 2026-12-04 | [table-compute-worker/](table-compute-worker/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -100,7 +101,7 @@
 | ma-shadow-review | 체제 선택지는 매수 행 기준으로 만들어짐(매도에만 있는 체제는 선택지에 없음) | 경미 | 매도 표본이 늘 때 |
 | followup-reinjection-trim | 배포: idt만 변경, 마이그레이션 없음. 설정 `analysis_snapshot_carried_preview_rows`(5). 엑셀 생성기에 `ExcelPreviewReader` 주입(작은 결과 시트 값 반환) | 배포 의존 | 다음 배포 |
 | followup-reinjection-trim | 200행 초과 큰 원천으로 후속 턴 축소·값 질문 실측 안 함(위키 8,000자 상한으로 시연 불가) | 실측 | DB·첨부 원천 시연 때 |
-| followup-reinjection-trim | 값 질문을 엑셀로 계산하면 요청하지 않은 파일이 생김 — 파일 없이 계산하는 경로·계산 전용 워커 검토 | 후속 후보 | 요청 시 |
+| followup-reinjection-trim | 값 질문을 엑셀로 계산하면 요청하지 않은 파일이 생김 — 파일 없이 계산하는 경로·계산 전용 워커 검토 | 후속 후보 | ✅ table-compute-worker 로 해결(2026-12-04) |
 | followup-reinjection-trim | 후속 턴 첫 supervisor +1.9k(이전 질문·답변 본문), 20행 초과 결과 시트 값 미반환 | 경미 | 대화 요약·상한 검토 시 |
 | **dart-latest-financials** | **배포 순서: agent_mcp DART MCP(#7, 누적 금액 필드) 재빌드 → 백엔드 → 재무 섹션·매수 지침 "기본 지침으로 바꾸기"**(로컬 reset `prompt_chars` 재무 1237·매수 3081 — 매수는 이후 기능 포함). 마이그레이션 없음 | 배포 의존 | 배포 시 |
 | dart-latest-financials | 12월 결산이 아닌 법인의 최신 보고서(지금은 재무상태 기준일로 걸러 제외만), 최근 4분기 합(TTM) | 후속 후보 | 요청 시 |
@@ -114,3 +115,5 @@
 | ma-regime-price-limits | 체제별 손익비·최대 손절폭 값 결정 — 기본값 그대로라 판정 불변. 로컬 표본(강한 하락 45·중립 32, 점수 통과 6)으로는 근거 없음, 장중 표본의 미진입 사유 카드(what-if)로 정함 | 설정 결정 | 표본이 쌓인 뒤 |
 | ma-regime-price-limits | 설정 탭 테스트 3개 파일이 프론트 전체 동시 실행 때 간헐 시간 초과(단독 재실행 통과) — 입력칸 증가로 렌더가 무거워졌을 수 있음. 설정 탭 카드 접기·탭 분리 후보 | 화면 | 설정 탭 정리 시 |
 | ma-regime-price-limits | `repositories._setting_values` 40줄 초과(dict 리터럴, 이번 +6줄) — 기존 부채 | 경미 | 저장소 정리 시 |
+| table-compute-worker | 배포: idt만 변경, 마이그레이션 없음. 새 설정 `table_compute_max_rows`(50)·`table_compute_max_cols`(10)은 기본값이 있어 `.env` 변경 불필요 | 배포 의존 | 다음 배포 |
+| table-compute-worker | 프론트 '새 대화'가 직전 대화 `conversation_id` 를 이어 씀(followup-reinjection-trim 재실측·이번 화면 실측 모두 `d37ab557`) — 새 대화 미보장 | 프론트 결함 후보 | 별도 조사 |
