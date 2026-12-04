@@ -48,6 +48,9 @@ const AgentChatLayout = () => {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(draftSessions[0]?.id ?? null);
 
   const prevAgentIdRef = useRef(selectedAgentId);
+  // Design Ref: new-chat-session-keep §2.2 — 서버 첫 대화 자동 선택은 에이전트마다 1회.
+  // 사용자 행동(새 대화·대화 선택·딥링크)이 먼저 있으면 쓰지 않는다.
+  const autoPickRef = useRef<'pending' | 'used'>('pending');
 
   // background-jobs: 작업함/벨 딥링크(?agentId=&sessionId=) 소비 —
   // 에이전트 전환이 필요한 경우 전환 리셋 effect 가 draft 대신 이 세션을 선택한다
@@ -61,6 +64,7 @@ const AgentChatLayout = () => {
       deepLinkSessionRef.current = qSessionId;
       selectAgent(qAgentId);
     } else {
+      autoPickRef.current = 'used';
       setActiveSessionId(qSessionId);
     }
     setSearchParams({}, { replace: true });
@@ -89,26 +93,28 @@ const AgentChatLayout = () => {
     if (prevAgentIdRef.current !== selectedAgentId) {
       prevAgentIdRef.current = selectedAgentId;
       if (deepLinkSessionRef.current) {
+        autoPickRef.current = 'used';
         setDraftSessions([]);
         setActiveSessionId(deepLinkSessionRef.current);
         deepLinkSessionRef.current = null;
         return;
       }
+      autoPickRef.current = 'pending';
       const newDraft = createDraftSession();
       setDraftSessions([newDraft]);
       setActiveSessionId(newDraft.id);
     }
   }, [selectedAgentId]);
 
-  // 서버 세션 로드 완료 후 → 서버 세션 있으면 첫 번째 선택
+  // 서버 세션이 처음 비어 있지 않게 오면 → 아직 아무도 고르지 않았을 때만 첫 번째 선택
   useEffect(() => {
-    if (serverSessions.length > 0) {
-      const isDraft = draftSessions.some((d) => d.id === activeSessionId);
-      if (isDraft) {
-        setActiveSessionId(serverSessions[0].id);
-      }
-    }
-  }, [serverSessions]);
+    if (autoPickRef.current !== 'pending' || serverSessions.length === 0) return;
+    const onServer = serverSessions.some((s) => s.id === activeSessionId);
+    const isDraft = !onServer && draftSessions.some((d) => d.id === activeSessionId);
+    if (!isDraft) return;
+    autoPickRef.current = 'used';
+    setActiveSessionId(serverSessions[0].id);
+  }, [serverSessions, draftSessions, activeSessionId]);
 
   const sessions = useMemo<ChatSession[]>(() => {
     const serverIds = new Set(serverSessions.map((s) => s.id));
@@ -117,12 +123,14 @@ const AgentChatLayout = () => {
   }, [draftSessions, serverSessions]);
 
   const handleNewChat = () => {
+    autoPickRef.current = 'used';
     const newSession = createDraftSession();
     setDraftSessions((prev) => [newSession, ...prev]);
     setActiveSessionId(newSession.id);
   };
 
   const handleSelectSession = (id: string) => {
+    autoPickRef.current = 'used';
     setActiveSessionId(id);
   };
 
