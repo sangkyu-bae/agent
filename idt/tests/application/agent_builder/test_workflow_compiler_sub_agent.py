@@ -348,6 +348,8 @@ class TestSubAgentContextWiring:
             worker.worker_id, "G", fake, supports_vision=False, provider="openai",
             # agent-token-limit D7: 서브 정의의 token_limit(픽스처 기본 50000) 전달
             token_limit=50000,
+            # subagent-wiki-scope §2.1: 하위 그래프 구간의 위키 조회 기준 = 하위 에이전트
+            wiki_agent_id=worker.ref_agent_id,
         )
 
     @pytest.mark.asyncio
