@@ -389,3 +389,27 @@ async def test_position_sizing_round_trip_and_default(factory):
         Decimal("0.35"),
     )
     assert got.sizing_score_margin == 2
+
+
+async def test_extra_confirmation_round_trip_and_default(factory):
+    """ma-extra-confirmation §3.3 — V119 모드·체제별 개수 저장·조회, NULL 은 기본값."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    writer = SessionSettingWriter(factory, MagicMock())
+    await writer.save(MarketAnalysisSetting.defaults(), updated_by="7", request_id="r")
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.extra_confirmation_mode == "shadow"
+    assert got.extra_confirmation_by_regime["strong_bear"] == 1
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        extra_confirmation_mode="live",
+        extra_confirmation_by_regime={"bear": 2, "strong_bear": 0},
+    )
+    await writer.save(setting, updated_by="7", request_id="r")
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.extra_confirmation_mode == "live"
+    assert got.extra_confirmation_by_regime == {"bear": 2, "strong_bear": 0}

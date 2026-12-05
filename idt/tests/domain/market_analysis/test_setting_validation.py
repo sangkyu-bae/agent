@@ -282,3 +282,38 @@ def test_reduced_slot_weight_bounds_are_valid(weight):
 def test_reduced_slot_weight_with_three_decimals_is_rejected():
     errors = _errors(reduced_slot_weight=Decimal("0.555"))
     assert errors["reduced_slot_weight"] == "소수 둘째 자리까지 입력합니다"
+
+
+# ma-extra-confirmation §3.2 — 약세 체제 추가 확인 모드 · 체제별 필요 개수
+
+
+def test_extra_confirmation_defaults():
+    s = MarketAnalysisSetting.defaults()
+    assert s.extra_confirmation_mode == "shadow"
+    assert s.extra_confirmation_by_regime == {
+        "strong_bull": 0,
+        "bull": 0,
+        "neutral": 0,
+        "bear": 1,
+        "strong_bear": 1,
+    }
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_extra_confirmation_modes_are_valid(mode):
+    assert _errors(extra_confirmation_mode=mode) == {}
+
+
+def test_unknown_extra_confirmation_mode_is_rejected():
+    assert "extra_confirmation_mode" in _errors(extra_confirmation_mode="on")
+
+
+@pytest.mark.parametrize("by_regime", [{"bear": 3}, {"bear": -1}, {"crash": 1}])
+def test_extra_confirmation_by_regime_out_of_range_is_rejected(by_regime):
+    assert "extra_confirmation_by_regime" in _errors(
+        extra_confirmation_by_regime=by_regime
+    )
+
+
+def test_extra_confirmation_by_regime_subset_is_valid():
+    assert _errors(extra_confirmation_by_regime={"bear": 2}) == {}
