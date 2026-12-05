@@ -290,6 +290,7 @@ class PositionStore(Protocol):
         request_id: str,
         sector_code: str | None = None,
         sector_source: str | None = None,
+        slot_weight: Decimal = Decimal("1.000"),
     ) -> int: ...
 
     async def update_tracking(

@@ -26,6 +26,10 @@ const hitCell = (d: ShadowDevice) => {
   if (d.kind === 'f13' && d.detail.f1_fail !== undefined) {
     return `${cell} · 서버 fail F1 ${d.detail.f1_fail}·F3 ${d.detail.f3_fail ?? 0}`;
   }
+  // ma-position-sizing §5.1 — 축소 사유별 수
+  if (d.kind === 'sizing' && d.detail.regime_weak !== undefined) {
+    return `${cell} · 약세 ${d.detail.regime_weak}·경계 점수 ${d.detail.score_boundary ?? 0}`;
+  }
   return cell;
 };
 
@@ -67,7 +71,7 @@ const DeviceTable = ({ devices }: { devices: ShadowDevice[] | undefined }) => {
         </tbody>
       </Table>
       <p className="text-xs text-fg-subtle">
-        추가 차단 = 막힘 대상이면서 실제 게이트는 통과한 판단 — 켜면 새로 막힙니다. F2 는 켜면 새로 fail, 브리프 보정은 켜면 새로 막힘. 표본 20건 미만은 표본 부족.
+        추가 차단 = 막힘 대상이면서 실제 게이트는 통과한 판단 — 켜면 새로 막힙니다. F2 는 켜면 새로 fail, 브리프 보정은 켜면 새로 막힘. 진입 비중 축소의 축소 = 켜면 1슬롯보다 작게 진입하는 판단. 표본 20건 미만은 표본 부족.
       </p>
     </div>
   );

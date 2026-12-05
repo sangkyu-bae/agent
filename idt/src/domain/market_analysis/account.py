@@ -152,7 +152,7 @@ class EntryGatePolicy:
         reasons: list[str] = []
         if verdict.decision != "enter":
             reasons.append("DECISION_SKIP")
-        minimum = setting.min_score_by_regime.get(regime.value, 10)
+        minimum = setting.min_score(regime.value)
         score = effective_score(verdict.score, score_adjustment)
         if score < minimum:
             reasons.append(f"SCORE_BELOW_MIN({score}<{minimum}, {regime.value})")

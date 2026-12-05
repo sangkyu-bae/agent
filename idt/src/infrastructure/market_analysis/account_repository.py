@@ -104,6 +104,7 @@ class PositionRepository:
         request_id: str,
         sector_code: str | None = None,
         sector_source: str | None = None,
+        slot_weight: Decimal = Decimal("1.000"),
     ) -> int:
         now = _now()
         row = MaPositionModel(
@@ -113,7 +114,7 @@ class PositionRepository:
             sector_code=sector_code,
             sector_source=sector_source,
             status=OPEN,
-            slot_weight=Decimal("1.000"),
+            slot_weight=slot_weight,  # ma-position-sizing §2.2
             entry_price=entry_price,
             entry_at=entry_at,
             target_price=target_price,

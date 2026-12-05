@@ -271,3 +271,24 @@ async def test_recent_exits_same_symbol_since_newest_first(factory):
     ]
     assert got[0].entry_price == D("10000") and got[0].exit_price == D("9500")
     assert got[0].holding_days == 2 and got[0].is_loss
+
+
+# ma-position-sizing §8.2 T-14 — 진입 비중 저장
+
+
+async def test_open_position_stores_the_given_slot_weight(factory):
+    positions = PositionRepository(factory, MagicMock())
+    common = dict(
+        name=None,
+        sector=None,
+        entry_price=D("10000"),
+        entry_at=NOW,
+        target_price=D("12000"),
+        stop_loss=D("9500"),
+        buy_decision_id=None,
+        request_id="r",
+    )
+    await positions.open_position(symbol="000001", **common)
+    await positions.open_position(symbol="000002", slot_weight=D("0.5"), **common)
+    weights = {p.symbol: p.slot_weight for p in await positions.open_positions("r")}
+    assert weights == {"000001": D("1.000"), "000002": D("0.500")}

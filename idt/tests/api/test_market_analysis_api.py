@@ -580,3 +580,31 @@ def test_fundamental_server_mode_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "fundamental_server_mode": "on"}
     )
     assert res.status_code == 422
+
+
+def test_position_sizing_in_settings():
+    """ma-position-sizing §4.2 — 모드·축소 비중·여유 응답·저장, 잘못된 모드는 422."""
+    client, api = _client()
+    body = client.get(f"{BASE}/settings").json()
+    assert (body["position_sizing_mode"], body["reduced_slot_weight"]) == (
+        "shadow",
+        0.5,
+    )
+    assert body["sizing_score_margin"] == 0
+    client.put(
+        f"{BASE}/settings",
+        json={
+            **SETTINGS_BODY,
+            "position_sizing_mode": "live",
+            "reduced_slot_weight": 0.3,
+            "sizing_score_margin": 1,
+        },
+    )
+    saved = api.update_settings.execute.call_args.args[0]
+    assert saved.position_sizing_mode == "live"
+    assert saved.reduced_slot_weight == Decimal("0.3")
+    assert saved.sizing_score_margin == 1
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "position_sizing_mode": "on"}
+    )
+    assert res.status_code == 422

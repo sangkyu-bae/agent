@@ -179,3 +179,39 @@ def test_f13_counts_mismatch_new_fails_and_undetermined():
     assert d["side"] == "buy" and d["kind"] == "f13" and d["mode"] == "shadow"
     assert (d["records"], d["hits"], d["extra"], d["errors"]) == (5, 2, 1, 2)
     assert d["detail"] == {"f1_fail": 1, "f3_fail": 1}
+
+
+# ma-position-sizing §4.2 T-12 — 진입 비중 축소
+
+
+def _sizing(weight: str, reasons: list[str]) -> dict:
+    return {
+        "sizing": {
+            "mode": "shadow",
+            "weight": weight,
+            "applied": "1.000",
+            "reasons": reasons,
+            "score": 8,
+            "min_score": 7,
+            "margin": 0,
+        }
+    }
+
+
+def test_sizing_counts_reduced_entries_reasons_and_errors():
+    out = buy(
+        _sizing("0.500", ["REGIME_WEAK"]),
+        _sizing("0.500", ["REGIME_WEAK", "SCORE_BOUNDARY"]),
+        _sizing("1.000", []),
+        {"sizing": {"mode": "shadow", "error": "RuntimeError"}},
+        {"passed": False},  # 게이트 미통과 — 기록 없음, 세지 않는다
+    )
+    d = device(out, "position_sizing")
+    assert (d["kind"], d["mode"], d["side"]) == ("sizing", "shadow", "buy")
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (4, 2, None, 1)
+    assert d["detail"] == {"regime_weak": 2, "score_boundary": 1}
+
+
+def test_sizing_mode_comes_from_settings():
+    s = dataclasses.replace(SETTING, position_sizing_mode="live")
+    assert device(summarize_devices([], [], s), "position_sizing")["mode"] == "live"

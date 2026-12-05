@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any
 
@@ -27,6 +28,7 @@ class DeviceKind(StrEnum):
     MACRO = "macro"
     RECALL = "recall"
     DISCLOSURE = "disclosure"
+    SIZING = "sizing"
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,10 @@ DEVICES: tuple[Device, ...] = (
         "journal_recall_mode",
     ),
     Device("sell_disclosures", "sell", "disclosures", DeviceKind.DISCLOSURE, None),
+    # ma-position-sizing §4.2 — 진입 크기 장치라 추가 차단은 없다
+    Device(
+        "position_sizing", "buy", "sizing", DeviceKind.SIZING, "position_sizing_mode"
+    ),
 )
 
 # 규칙: (장치 기록 dict, 그 행의 gate 전체) → 참/거짓
@@ -144,6 +150,14 @@ def _macro_newly_blocked(r: dict[str, Any], g: dict[str, Any]) -> bool:
     return _changed(r) and r.get("would_pass") is False
 
 
+def _reduced(r: dict[str, Any], g: dict[str, Any]) -> bool:
+    """정책 비중이 1슬롯보다 작다 — live 면 줄여서 진입한다."""
+    try:
+        return Decimal(str(r.get("weight"))) < 1
+    except (InvalidOperation, TypeError):
+        return False
+
+
 def _never(r: dict[str, Any], g: dict[str, Any]) -> bool:
     return False
 
@@ -164,6 +178,7 @@ _RULES: dict[DeviceKind, tuple[_Rule, _Rule | None, _Rule]] = {
     DeviceKind.MACRO: (_changed, _macro_newly_blocked, _never),
     DeviceKind.RECALL: (_listed("picked"), None, _has_error_key),
     DeviceKind.DISCLOSURE: (_listed("critical"), None, _has_error_value),
+    DeviceKind.SIZING: (_reduced, None, _has_error_key),
 }
 
 
@@ -223,4 +238,17 @@ def _detail(kind: DeviceKind, pairs: list[tuple[dict, dict]]) -> dict[str, int]:
             "to_pass": sum(r.get("would_pass") is True for r in changed),
             "to_block": sum(r.get("would_pass") is False for r in changed),
         }
+    if kind is DeviceKind.SIZING:
+        return {
+            key: sum(_has_reason(r, code) for r, _ in pairs)
+            for key, code in _SIZING_REASONS
+        }
     return {}
+
+
+_SIZING_REASONS = (("regime_weak", "REGIME_WEAK"), ("score_boundary", "SCORE_BOUNDARY"))
+
+
+def _has_reason(r: dict[str, Any], code: str) -> bool:
+    reasons = r.get("reasons")
+    return isinstance(reasons, list) and code in reasons

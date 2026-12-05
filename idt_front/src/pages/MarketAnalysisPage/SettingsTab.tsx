@@ -434,6 +434,35 @@ const SettingsForm = ({
         </div>
       </Card>
 
+      {/* ma-position-sizing §5.1 — 진입 비중 축소 */}
+      <Card title="진입 비중 축소">
+        <p className="mb-3 text-xs text-fg-subtle">
+          시장 체제가 약세·강한 약세이거나 점수가 체제별 최소 점수(+여유) 이하로 통과하면 1슬롯 대신 축소 비중으로 진입합니다. 기록만이면 판단 근거에만 남기고, 적용이면 그 비중으로 진입해 누적 수익률에 반영합니다. 보유 종목 수 한도는 종목 수로 셉니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.position_sizing_mode}>
+            <select
+              aria-label="진입 비중 축소 모드"
+              value={form.position_sizing_mode}
+              onChange={(e) => set('position_sizing_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="축소 비중 (0.1~1, 슬롯)" error={errors.reduced_slot_weight}>
+            <input aria-label="축소 비중(슬롯)" step="0.05" {...num('reduced_slot_weight')} />
+          </Field>
+          <Field label="경계 점수 여유 (0~2)" error={errors.sizing_score_margin}>
+            <input aria-label="경계 점수 여유" {...num('sizing_score_margin')} />
+          </Field>
+        </div>
+      </Card>
+
       {/* ma-reentry-guard §5 — 손실 청산 후 재진입 냉각 */}
       <Card title="손실 청산 후 재진입 냉각">
         <p className="mb-3 text-xs text-fg-subtle">
