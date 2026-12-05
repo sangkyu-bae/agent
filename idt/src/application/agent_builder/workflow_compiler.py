@@ -53,6 +53,11 @@ from src.domain.agent_attachment.policies import ImageAttachmentPolicy
 from src.domain.deep_search.policies import DeepSearchBudgetPolicy
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.tabular_source.table_summary_policy import TableSummaryPolicy
+from src.domain.agent_builder.evidence_budget_policy import (
+    EvidenceBudgetPolicy,
+    EvidenceBudgetResult,
+    EvidenceItem,
+)
 from src.application.agent_builder.large_table_summary_middleware import (
     LargeTableSummaryMiddleware,
 )
@@ -338,6 +343,17 @@ def _with_denial_signal(fn, patterns: tuple[str, ...] | None):
         return out
 
     return wrapped
+
+
+def _conversation_block(messages: list) -> str:
+    """생성·합성 노드 입력의 대화 블록 — 워커 산출물을 뺀 나머지 메시지.
+
+    chat-image-attachment D-04: 텍스트만 (이미지 블록 제외).
+    `_split_fill_context`·`_split_budgeted_context` 공용.
+    """
+    return "\n".join(
+        message_text(m) for m in messages if not _is_worker_output(m)
+    )
 
 
 def _render_denial_notice(
@@ -657,7 +673,11 @@ class WorkflowCompiler:
         # answer-citation-verification S8: 답변 인용 서비스(duck typing begin()).
         # None 이면 인용 지시·검증·정리 없이 기존 final_answer 그대로.
         citation_service: Any | None = None,
+        # document-generator-evidence-budget §4.1: 생성기 근거 할당 정책.
+        # 미주입이면 기본 정책(20,000자) — 버그 수정이라 끄는 경로를 두지 않는다.
+        evidence_budget_policy: EvidenceBudgetPolicy | None = None,
     ) -> None:
+        self._evidence_budget = evidence_budget_policy or EvidenceBudgetPolicy()
         self._pii_masker = pii_masker
         self._citation_service = citation_service
         self._tool_factory = tool_factory
@@ -2495,8 +2515,8 @@ class WorkflowCompiler:
                     "에이전트 편집에서 문서 유형을 다시 등록해주세요."
                 ))
 
-            evidence_block, conversation_block = self._split_fill_context(
-                state["messages"]
+            evidence_block, conversation_block = self._split_budgeted_context(
+                state["messages"], request_id
             )
             theme = await self._load_generation_theme(gen_type, request_id)
             try:
@@ -2738,8 +2758,8 @@ class WorkflowCompiler:
                     "(excel_generator 미배선)."
                 ))
 
-            evidence_block, conversation_block = self._split_fill_context(
-                state["messages"]
+            evidence_block, conversation_block = self._split_budgeted_context(
+                state["messages"], request_id
             )
             logger.info(
                 "excel_generator_node start",
@@ -2801,8 +2821,8 @@ class WorkflowCompiler:
         owner_user_id = str(auth_ctx.user_id) if auth_ctx is not None else ""
 
         async def table_compute_node(state: SupervisorState) -> dict:
-            evidence_block, conversation_block = self._split_fill_context(
-                state["messages"]
+            evidence_block, conversation_block = self._split_budgeted_context(
+                state["messages"], request_id
             )
             content = await self._run_table_compute(
                 generator, llm, state, evidence_block, conversation_block,
@@ -2931,8 +2951,8 @@ class WorkflowCompiler:
                     "양식(blueprint)을 찾을 수 없거나 비활성 상태입니다. "
                     "에이전트 편집에서 양식을 다시 선택해주세요."
                 ))
-            evidence_block, conversation_block = self._split_fill_context(
-                state["messages"]
+            evidence_block, conversation_block = self._split_budgeted_context(
+                state["messages"], request_id
             )
             try:
                 result = await generator.generate(
@@ -3061,16 +3081,56 @@ class WorkflowCompiler:
         근거 = 상류 워커 산출물(AIMessage name=<worker_id> 규약), 대화 = 나머지.
         """
         worker_outputs = [m for m in messages if _is_worker_output(m)]
-        conversation = [m for m in messages if not _is_worker_output(m)]
         evidence_block = "\n\n---\n\n".join(
             f"[{getattr(m, 'name', '')}]\n{message_text(m)}"
             for m in worker_outputs
         )
-        # chat-image-attachment D-04: 대화 블록은 텍스트만 (이미지 블록 제외)
-        conversation_block = "\n".join(
-            message_text(m) for m in conversation
+        return evidence_block, _conversation_block(messages)
+
+    def _split_budgeted_context(
+        self, messages: list, request_id: str = "",
+    ) -> tuple[str, str]:
+        """생성기용 (근거 블록, 대화 블록) — 워커별 균등 할당 근거.
+
+        Design Ref: document-generator-evidence-budget §4.1. 문서생성기·엑셀 생성·
+        표 계산·발표자료 노드 전용. 문서추출기·이미지 생성은 `_split_fill_context`
+        를 그대로 쓴다(범위 밖, 계약 테스트 C-1).
+        """
+        items = [
+            EvidenceItem(name=getattr(m, "name", "") or "", body=message_text(m))
+            for m in messages if _is_worker_output(m)
+        ]
+        result = self._evidence_budget.render(items)
+        self._log_evidence_budget(result, request_id)
+        return result.text, _conversation_block(messages)
+
+    def _log_evidence_budget(
+        self, result: EvidenceBudgetResult, request_id: str,
+    ) -> None:
+        """FR-08 — 워커별 글자 수만 남긴다(근거 본문은 로그 금지)."""
+        if not result.stats:
+            return
+        self._logger.info(
+            "evidence_budget_applied",
+            request_id=request_id,
+            worker_count=len(result.stats),
+            # Act-1 G-6: 본문 단위 3종(압축 전·후·반영) + 블록 전체 길이
+            original_chars=result.original_chars,
+            compacted_chars=result.compacted_chars,
+            kept_body_chars=result.kept_body_chars,
+            kept_chars=len(result.text),
+            truncated=result.truncated,
+            items=[
+                {
+                    "name": s.name,
+                    "original": s.original_chars,
+                    "compacted": s.compacted_chars,
+                    "kept": s.kept_chars,
+                    "truncated": s.truncated,
+                }
+                for s in result.stats
+            ],
         )
-        return evidence_block, conversation_block
 
     @staticmethod
     def _render_compose_summary(template, result) -> str:
