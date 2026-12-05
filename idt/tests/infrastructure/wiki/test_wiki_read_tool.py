@@ -143,3 +143,44 @@ class TestGuardedRead:
         finally:
             reset_run_context(token)
         assert "경로: -" in result
+
+
+class TestSubAgentWikiScope:
+    """subagent-wiki-scope T-12/T-15, SC-6: 하위 그래프 구간은 하위 에이전트 위키."""
+
+    @pytest.mark.asyncio
+    async def test_scope_reads_child_owned_article(self):
+        from src.application.agent_run.wiki_scope import wiki_agent_scope
+
+        tool, _, _ = _make_tool(found=_article(agent_id="agent_child"))
+        token = _set_ctx("agent_parent")
+        try:
+            with wiki_agent_scope("agent_child"):
+                result = await tool._arun("w1")
+        finally:
+            reset_run_context(token)
+        assert result != FAIL_TEXT
+        assert "본문 텍스트입니다." in result
+
+    @pytest.mark.asyncio
+    async def test_scope_rejects_parent_owned_article(self):
+        from src.application.agent_run.wiki_scope import wiki_agent_scope
+
+        tool, _, _ = _make_tool(found=_article(agent_id="agent_parent"))
+        token = _set_ctx("agent_parent")
+        try:
+            with wiki_agent_scope("agent_child"):
+                result = await tool._arun("w1")
+        finally:
+            reset_run_context(token)
+        assert result == FAIL_TEXT
+
+    @pytest.mark.asyncio
+    async def test_outside_scope_uses_run_context_agent(self):
+        tool, _, _ = _make_tool(found=_article(agent_id="agent_parent"))
+        token = _set_ctx("agent_parent")
+        try:
+            result = await tool._arun("w1")
+        finally:
+            reset_run_context(token)
+        assert result != FAIL_TEXT

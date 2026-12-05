@@ -129,3 +129,30 @@ class TestWithoutContext:
             reset_run_context(token)
         assert [r.id for r in resp.results] == ["f1"]
         assert counter["opened"] == 0
+
+
+class TestSubAgentWikiScope:
+    """subagent-wiki-scope T-14/T-15: 하위 그래프 구간은 하위 에이전트 위키 우선."""
+
+    @pytest.mark.asyncio
+    async def test_scope_searches_child_agent_wiki(self):
+        from src.application.agent_run.wiki_scope import wiki_agent_scope
+
+        adapter, _, repo, _ = _make([_fallback()], [_approved()])
+        token = _set_ctx("agent_parent")
+        try:
+            with wiki_agent_scope("agent_child"):
+                await adapter.execute(_req(), "r")
+        finally:
+            reset_run_context(token)
+        assert repo.search_similar.await_args.args[0] == "agent_child"
+
+    @pytest.mark.asyncio
+    async def test_outside_scope_searches_run_context_agent_wiki(self):
+        adapter, _, repo, _ = _make([_fallback()], [_approved()])
+        token = _set_ctx("agent_parent")
+        try:
+            await adapter.execute(_req(), "r")
+        finally:
+            reset_run_context(token)
+        assert repo.search_similar.await_args.args[0] == "agent_parent"

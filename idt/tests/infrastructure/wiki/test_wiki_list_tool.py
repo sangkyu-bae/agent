@@ -124,3 +124,61 @@ class TestWikiListTool:
             path="여신"
         )
         assert "(id: w1) 문서" in out
+
+
+class _RecordingArticleRepo(FakeArticleRepo):
+    def __init__(self, items, seen):
+        super().__init__(items)
+        self._seen = seen
+
+    async def list_searchable_tree_items(self, agent_id, now, request_id):
+        self._seen.append(("articles", agent_id))
+        return self._items
+
+
+class _RecordingFolderRepo(FakeFolderRepo):
+    def __init__(self, folders, seen):
+        super().__init__(folders)
+        self._seen = seen
+
+    async def list_by_agent(self, agent_id, request_id):
+        self._seen.append(("folders", agent_id))
+        return self._folders
+
+
+def _recording_tool(seen):
+    @asynccontextmanager
+    async def session_factory():
+        yield MagicMock()
+
+    return WikiListTool(
+        session_factory=session_factory,
+        repo_builder=lambda s: _RecordingArticleRepo([_item()], seen),
+        folder_repo_builder=lambda s: _RecordingFolderRepo([_folder()], seen),
+        request_id="r",
+        logger=MagicMock(),
+    )
+
+
+class TestSubAgentWikiScope:
+    """subagent-wiki-scope T-13/T-15: 하위 그래프 구간은 하위 에이전트 위키 트리."""
+
+    def teardown_method(self):
+        set_current_run_context(None)
+
+    @pytest.mark.asyncio
+    async def test_scope_queries_child_agent(self):
+        from src.application.agent_run.wiki_scope import wiki_agent_scope
+
+        _set_ctx("parent")
+        seen = []
+        with wiki_agent_scope("child"):
+            await _recording_tool(seen)._arun(path="")
+        assert seen == [("articles", "child"), ("folders", "child")]
+
+    @pytest.mark.asyncio
+    async def test_outside_scope_queries_run_context_agent(self):
+        _set_ctx("parent")
+        seen = []
+        await _recording_tool(seen)._arun(path="")
+        assert seen == [("articles", "parent"), ("folders", "parent")]
