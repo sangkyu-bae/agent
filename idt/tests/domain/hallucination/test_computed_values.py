@@ -101,3 +101,42 @@ class TestExcludingComputed:
         verdict = _verdict(CLAIM_OK, citation_checks=checks)
         result = verdict.excluding_computed(SOURCES)
         assert result.citation_checks == checks
+
+
+# Act-1 (Check G-1): run 016578a8 — 계산 블록이 1행이고 주장에 질문·위키의 연도가 섞임
+ONE_ROW_SOURCES = "\n\n".join([
+    "[현재 날짜]\n- 2026-12-04 (금)",
+    "[table_compute_worker]\n" + "\n".join([
+        TABLE_COMPUTE_MARKER,
+        "시트 「강남 예금 상반기 합계」",
+        "지점 | 상품 | 상반기 실적 합계(백만원)",
+        "강남 | 예금 | 7,367",
+    ]),
+    "[wiki_read_worker]\n| 강남 | 2026-01 | 예금 | 1080 | 1237 |",
+    "강남 지점 예금 실적의 상반기 합계는 얼마야?",
+])
+CLAIM_WITH_YEAR = (
+    "강남 지점 예금의 상반기(2026-01~06) 실적 합계는 **7,367백만원**입니다."
+)
+
+
+class TestAct1KnownNumbers:
+    def test_근거_다른_곳의_연도가_섞여도_빠진다(self):  # T-11
+        result = _verdict(CLAIM_WITH_YEAR).excluding_computed(ONE_ROW_SOURCES)
+        assert result.unsupported_claims == ()
+
+    def test_근거_어디에도_없는_숫자가_있으면_남는다(self):  # T-12
+        claim = "2026년 실적 합계는 7,367백만원으로 전년 6,900백만원보다 많습니다."
+        result = _verdict(claim).excluding_computed(ONE_ROW_SOURCES)
+        assert [c.span for c in result.unsupported_claims] == [claim]
+
+    def test_계산_블록_숫자가_없으면_남는다(self):  # T-13
+        claim = "2026-01 실적은 1,237백만원입니다."
+        result = _verdict(claim).excluding_computed(ONE_ROW_SOURCES)
+        assert [c.span for c in result.unsupported_claims] == [claim]
+
+    def test_known_인자로_판단한다(self):  # T-14
+        computed = computed_numbers(ONE_ROW_SOURCES)
+        assert not backed_by_computed(CLAIM_WITH_YEAR, computed)
+        known = computed | {"2026"}
+        assert backed_by_computed(CLAIM_WITH_YEAR, computed, known)
