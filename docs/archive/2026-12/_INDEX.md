@@ -23,6 +23,7 @@
 | ma-round-stall-guard | completed | 98.75% (Check 실회차 포함, Minor 4 이월, SC 7/7, 재현으로 가설 정정·실회차 536 done 4분 18초, PR #224·#226) | 2026-12-04 | [ma-round-stall-guard/](ma-round-stall-guard/) |
 | ma-regime-price-limits | completed | 100% (Check 97.2% → Act-1 Minor 7, SC 7/7, PR #228) | 2026-12-04 | [ma-regime-price-limits/](ma-regime-price-limits/) |
 | table-compute-worker | completed | 100% (Check 99.5% → Design 동기화, SC 6/6, 값 질문 2개 표 계산 워커로 정답·파일 0, PR #225·#229·#231) | 2026-12-04 | [table-compute-worker/](table-compute-worker/) |
+| ma-server-f1-f3 | completed | 98.6% (Check 97.9% → Act-1 Minor 2, SC 7/8·SC-6 화면 확인 대기, 31종목 재현 판정 가능 96.8%·실회차 597, PR #239) | 2026-12-05 | [ma-server-f1-f3/](ma-server-f1-f3/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -117,3 +118,9 @@
 | ma-regime-price-limits | `repositories._setting_values` 40줄 초과(dict 리터럴, 이번 +6줄) — 기존 부채 | 경미 | 저장소 정리 시 |
 | table-compute-worker | 배포: idt만 변경, 마이그레이션 없음. 새 설정 `table_compute_max_rows`(50)·`table_compute_max_cols`(10)은 기본값이 있어 `.env` 변경 불필요 | 배포 의존 | 다음 배포 |
 | table-compute-worker | 프론트 '새 대화'가 직전 대화 `conversation_id` 를 이어 씀(followup-reinjection-trim 재실측·이번 화면 실측 모두 `d37ab557`) — 새 대화 미보장 | 프론트 결함 후보 | 별도 조사 |
+| **ma-server-f1-f3** | **배포 순서: V117 → 백엔드 → 프론트** (매수 지침 변경 없음 — 초기화 불필요, MCP 변경 없음). V117 은 `ma_setting.fundamental_server_mode`(기본 shadow) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| ma-server-f1-f3 | SC-6 판단표 'F1·F3 서버 판정' 행 실제 화면 확인 (프론트 테스트는 통과) | 화면 | 프론트 띄울 때 |
+| ma-server-f1-f3 | live 전환 판단 — shadow 기록의 'LLM 과 다름'·'서버 fail' 수로 결정. 실회차 597 은 3건 모두 서버=LLM(pass). ROE 문턱은 `judgement_params.min_roe_pct` | 설정 결정 | 표본 20건 이상 |
+| ma-server-f1-f3 | 지주(KB금융·신한지주, KSIC 64992)는 F2 판별대로 일반 기업 — 매출액이 없어 결과적으로 ROE 로 F3 판정되지만 근거에 '금융업' 머리말 없음 | 경미 | 지주 분류 재검토 시 |
+| ma-server-f1-f3 | 계정 별칭 `수익(매출액)`·`영업수익` 미포함(실측 31종목에 없음) — 표본이 넓어지면 no_data 비율 재확인 | 후속 후보 | no_data 가 늘 때 |
+| ma-server-f1-f3 | F4(사업 명확성)는 숫자 기준이 없어 서버 판정 대상 아님 — LLM 판정 유지(Plan 범위 밖) | 참고 | - |
