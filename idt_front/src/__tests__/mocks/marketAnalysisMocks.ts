@@ -334,6 +334,9 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   correlation_mode: 'shadow',
   distribution_mode: 'shadow',
   fundamental_server_mode: 'shadow',
+  position_sizing_mode: 'shadow',
+  reduced_slot_weight: 0.5,
+  sizing_score_margin: 0,
 };
 
 export const MA_ROLE_AGENTS: RoleAgentsResponse = {

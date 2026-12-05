@@ -198,7 +198,7 @@ def f13_lines(earnings: EarningsFacts, params: JudgementParams) -> list[str]:
 
 
 def _conditions(setting: MarketAnalysisSetting, regime: Regime) -> str:
-    score = setting.min_score_by_regime.get(regime.value, 10)
+    score = setting.min_score(regime.value)
     momentum = setting.min_momentum_by_regime.get(regime.value, 0)
     limits = setting.price_limits(regime.value)  # ma-regime-price-limits §5.2
     ratio = int(setting.max_sector_ratio * 100)

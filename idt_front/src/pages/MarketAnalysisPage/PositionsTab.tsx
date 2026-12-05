@@ -71,6 +71,10 @@ const PositionsTab = ({ status, onOpenReport }: PositionsTabProps) => {
               <Td>
                 <span className="font-medium">{p.name ?? p.symbol}</span>{' '}
                 <span className="text-xs text-fg-muted">{p.symbol}</span>
+                {/* ma-position-sizing §5.1 — 1슬롯 미만으로 들어간 종목 */}
+                {p.slot_weight !== null && p.slot_weight < 1 && (
+                  <Badge className="ml-2">{`${p.slot_weight}슬롯`}</Badge>
+                )}
               </Td>
               {status === 'open' && <Td>{p.sector ?? '-'}</Td>}
               <Td right>{formatPrice(p.entry_price)}</Td>

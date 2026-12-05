@@ -201,6 +201,10 @@ class SettingsBody(BaseModel):
     distribution_mode: Literal["off", "shadow", "live"] = "shadow"
     # ma-server-f1-f3 §4 — F1·F3 서버 판정
     fundamental_server_mode: Literal["off", "shadow", "live"] = "shadow"
+    # ma-position-sizing §4.2 — 진입 비중 축소
+    position_sizing_mode: Literal["off", "shadow", "live"] = "shadow"
+    reduced_slot_weight: Decimal = _DEFAULTS.reduced_slot_weight
+    sizing_score_margin: int = _DEFAULTS.sizing_score_margin
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -251,6 +255,9 @@ class SettingsBody(BaseModel):
             correlation_mode=self.correlation_mode,
             distribution_mode=self.distribution_mode,
             fundamental_server_mode=self.fundamental_server_mode,
+            position_sizing_mode=self.position_sizing_mode,
+            reduced_slot_weight=self.reduced_slot_weight,
+            sizing_score_margin=self.sizing_score_margin,
         )
 
 
@@ -305,6 +312,9 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "correlation_mode": s.correlation_mode,
         "distribution_mode": s.distribution_mode,
         "fundamental_server_mode": s.fundamental_server_mode,
+        "position_sizing_mode": s.position_sizing_mode,
+        "reduced_slot_weight": float(s.reduced_slot_weight),
+        "sizing_score_margin": s.sizing_score_margin,
     }
 
 

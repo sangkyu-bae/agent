@@ -239,6 +239,25 @@ class MaSettingModel(Base):
         default="shadow",
         comment="재무 확인 F1·F3 서버 판정 모드 off|shadow|live",
     )
+    # ma-position-sizing §3.3 (V118)
+    position_sizing_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="진입 비중 축소 모드 off|shadow|live",
+    )
+    reduced_slot_weight: Mapped[Decimal] = mapped_column(
+        Numeric(3, 2),
+        nullable=False,
+        default=Decimal("0.50"),
+        comment="축소 조건 진입 비중(슬롯 단위)",
+    )
+    sizing_score_margin: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        comment="경계 점수 여유(최소 점수+여유 이하이면 축소)",
+    )
     # ma-regime-price-limits §3.2 (V116)
     min_rr_by_regime: Mapped[dict | None] = mapped_column(
         JSON,

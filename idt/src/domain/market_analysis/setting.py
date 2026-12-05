@@ -110,10 +110,18 @@ class MarketAnalysisSetting:
     distribution_mode: str = "shadow"
     # ma-server-f1-f3 §3.3 (V117) — 재무 확인 F1·F3 서버 판정 off|shadow|live
     fundamental_server_mode: str = "shadow"
+    # ma-position-sizing §3.2 (V118) — 진입 비중 축소 off|shadow|live
+    position_sizing_mode: str = "shadow"
+    reduced_slot_weight: Decimal = Decimal("0.50")
+    sizing_score_margin: int = 0
 
     @classmethod
     def defaults(cls) -> MarketAnalysisSetting:
         return cls()
+
+    def min_score(self, regime: str) -> int:
+        """체제별 최소 매수 점수 — 진입 게이트·비중 정책이 같이 쓰는 결정 지점."""
+        return self.min_score_by_regime.get(regime, 10)
 
     def price_limits(self, regime: str | None) -> PriceLimits:
         """ma-regime-price-limits §3.1 — 체제의 손익비·최대 손절폭 (결정 지점 하나)."""

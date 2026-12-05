@@ -100,6 +100,13 @@ from src.domain.market_analysis.macro_brief import (
     MacroAdjustment,
     MacroAdjustmentPolicy,
 )
+from src.domain.market_analysis.position_sizing import (
+    FULL_WEIGHT,
+    SizingMode,
+    applied_weight,
+    decide_slot_weight,
+    sizing_record,
+)
 from src.domain.market_analysis.reentry import RecentExit
 from src.domain.market_analysis.report import AnalysisTarget
 from src.domain.market_analysis.runtime import ToolSource
@@ -601,6 +608,10 @@ class BuyJudgement:
                     request_id=request_id,
                 )
                 return
+            # ma-position-sizing §2.2 — 게이트 통과 뒤 비중 (shadow 는 기록만)
+            draft, weight = self._sized(
+                draft, verdict.score, live, regime, setting, target, request_id
+            )
             decision_id = await self._decisions.add(
                 _replace(draft, decision="enter"), request_id
             )
@@ -618,6 +629,7 @@ class BuyJudgement:
                     stop_loss=verdict.stop_loss or price,
                     buy_decision_id=decision_id,
                     request_id=request_id,
+                    slot_weight=weight,
                 )
             except Exception as e:
                 # 중간 점검 M3: 포지션 없는 enter 판단을 남기지 않는다
@@ -636,6 +648,41 @@ class BuyJudgement:
             symbol=target.symbol,
             position_id=position_id,
         )
+
+    def _sized(
+        self,
+        draft: DecisionDraft,
+        score: int,
+        adjustment: int,
+        regime: Regime,
+        setting: MarketAnalysisSetting,
+        target: AnalysisTarget,
+        request_id: str,
+    ) -> tuple[DecisionDraft, Decimal]:
+        """ma-position-sizing §2.2 — gate.sizing 기록과 실제 진입 비중.
+
+        점수는 게이트가 쓴 보정 점수다. 실패는 진입을 막지 않는다(Plan FR-10).
+        """
+        mode = setting.position_sizing_mode
+        if mode == SizingMode.OFF:
+            return draft, FULL_WEIGHT
+        try:
+            result = decide_slot_weight(
+                regime=regime,
+                score=effective_score(score, adjustment),
+                setting=setting,
+            )
+        except Exception as e:
+            self._logger.warning(
+                "market_analysis sizing failed",
+                exception=e,
+                request_id=request_id,
+                symbol=target.symbol,
+            )
+            error = {"mode": mode, "error": type(e).__name__}
+            return _with_gate(draft, "sizing", error), FULL_WEIGHT
+        record = sizing_record(result, mode, margin=setting.sizing_score_margin)
+        return _with_gate(draft, "sizing", record), applied_weight(result, mode)
 
     def _context(
         self,
@@ -876,7 +923,7 @@ def _macro_gate(
             **old,
             "score": score,
             "effective_score": effective_score(score, macro.value),
-            "min_score": setting.min_score_by_regime.get(regime.value, 10),
+            "min_score": setting.min_score(regime.value),
             "would_pass": would_pass,
             "actual_pass": actual_pass,
         }
@@ -912,3 +959,7 @@ def _technical_block(text: str | None) -> str:
 
 def _join(first: str | None, second: str) -> str:
     return f"{first} · {second}" if first else second
+
+
+def _with_gate(draft: DecisionDraft, key: str, value: dict[str, Any]) -> DecisionDraft:
+    return _replace(draft, gate={**(draft.gate or {}), key: value})

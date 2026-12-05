@@ -363,9 +363,11 @@ class FakePositions:
         request_id,
         sector_code=None,
         sector_source=None,
+        slot_weight=Decimal("1.000"),
     ):
         return self.seed(
             symbol=symbol,
+            slot_weight=slot_weight,
             name=name,
             sector=sector,
             sector_code=sector_code,

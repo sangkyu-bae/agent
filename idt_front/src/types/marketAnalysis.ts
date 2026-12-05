@@ -441,6 +441,10 @@ export interface MarketAnalysisSettings {
   distribution_mode: string;
   // ma-server-f1-f3 §3.3 — 재무 확인 F1·F3 서버 판정 off|shadow|live
   fundamental_server_mode: string;
+  // ma-position-sizing §3.2 — 진입 비중 축소 off|shadow|live · 축소 비중(슬롯) · 경계 점수 여유
+  position_sizing_mode: string;
+  reduced_slot_weight: number;
+  sizing_score_margin: number;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -667,7 +671,7 @@ export interface GateStatsParams {
 export interface ShadowDevice {
   id: string;
   side: 'buy' | 'sell';
-  kind: 'gate' | 'f2' | 'f13' | 'macro' | 'recall' | 'disclosure';
+  kind: 'gate' | 'f2' | 'f13' | 'macro' | 'recall' | 'disclosure' | 'sizing';
   mode: string;
   records: number;
   hits: number;
@@ -729,6 +733,7 @@ export const SHADOW_DEVICE_LABELS: Record<string, string> = {
   journal_recall_buy: '과거 거래(매수)',
   journal_recall_sell: '과거 거래(매도)',
   sell_disclosures: '보유 중 공시(매도)',
+  position_sizing: '진입 비중 축소',
 };
 export const SHADOW_HIT_LABELS: Record<string, string> = {
   gate: '막힘 대상',
@@ -737,6 +742,7 @@ export const SHADOW_HIT_LABELS: Record<string, string> = {
   macro: '통과 여부 바뀜',
   recall: '사례 고름',
   disclosure: '중대 공시',
+  sizing: '축소',
 };
 
 export const WATCHLIST_PERIODS = ['today', '7d', '30d'] as const;

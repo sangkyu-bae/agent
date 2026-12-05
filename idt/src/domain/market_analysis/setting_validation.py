@@ -18,6 +18,7 @@ from src.domain.market_analysis.fundamental_gate import FundamentalGateMode
 from src.domain.market_analysis.journal_recall import RecallMode
 from src.domain.market_analysis.judgement_facts import JudgementParams
 from src.domain.market_analysis.macro_brief import BriefMode, StrengthBasis
+from src.domain.market_analysis.position_sizing import SizingMode
 from src.domain.market_analysis.reentry import ReentryMode
 from src.domain.market_analysis.setting import (
     DEFAULT_RANKING_KINDS,
@@ -78,6 +79,7 @@ class SettingValidationPolicy:
         _price_errors(errors, s)
         _judgement_errors(errors, s)
         _macro_errors(errors, s)
+        _sizing_errors(errors, s)
         return errors
 
 
@@ -175,3 +177,14 @@ def _macro_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     _range(errors, "macro_bottom_n", s.macro_bottom_n, 0, 10)
     if s.macro_basis not in {b.value for b in StrengthBasis}:
         errors["macro_basis"] = "market·median 중 하나여야 합니다"
+
+
+def _sizing_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
+    """ma-position-sizing §3.2 — 모드 · 축소 비중 0.10~1.00(소수 2자리) · 여유 0~2."""
+    if s.position_sizing_mode not in {m.value for m in SizingMode}:
+        errors["position_sizing_mode"] = "off·shadow·live 중 하나여야 합니다"
+    _pct(errors, "reduced_slot_weight", s.reduced_slot_weight, "0.10", "1.00")
+    exponent = s.reduced_slot_weight.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -2:
+        errors["reduced_slot_weight"] = "소수 둘째 자리까지 입력합니다"
+    _range(errors, "sizing_score_margin", s.sizing_score_margin, 0, 2)

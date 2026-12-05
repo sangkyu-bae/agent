@@ -364,3 +364,28 @@ async def test_fundamental_server_mode_round_trip_and_default(factory):
     async with factory() as session:
         got = await SettingRepository(session, MagicMock()).get("r")
     assert got.fundamental_server_mode == "live"
+
+
+async def test_position_sizing_round_trip_and_default(factory):
+    """ma-position-sizing §3.3 — V118 컬럼 3개 저장·조회."""
+    import dataclasses
+    from decimal import Decimal
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(),
+        position_sizing_mode="live",
+        reduced_slot_weight=Decimal("0.35"),
+        sizing_score_margin=2,
+    )
+    await SessionSettingWriter(factory, MagicMock()).save(
+        setting, updated_by="7", request_id="r"
+    )
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert (got.position_sizing_mode, got.reduced_slot_weight) == (
+        "live",
+        Decimal("0.35"),
+    )
+    assert got.sizing_score_margin == 2

@@ -241,3 +241,44 @@ def test_unknown_fundamental_server_mode_is_rejected():
 @pytest.mark.parametrize("roe", [-1, 101])
 def test_min_roe_pct_out_of_range_is_rejected(roe):
     assert "judgement_params" in _errors(judgement_params={"min_roe_pct": roe})
+
+
+# ma-position-sizing §3.2 — 진입 비중 축소 모드 · 축소 비중 · 경계 점수 여유
+
+
+def test_position_sizing_defaults():
+    s = MarketAnalysisSetting.defaults()
+    assert (s.position_sizing_mode, s.reduced_slot_weight, s.sizing_score_margin) == (
+        "shadow",
+        Decimal("0.50"),
+        0,
+    )
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_position_sizing_modes_are_valid(mode):
+    assert _errors(position_sizing_mode=mode) == {}
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"position_sizing_mode": "on"}, "position_sizing_mode"),
+        ({"reduced_slot_weight": Decimal("0.09")}, "reduced_slot_weight"),
+        ({"reduced_slot_weight": Decimal("1.01")}, "reduced_slot_weight"),
+        ({"sizing_score_margin": -1}, "sizing_score_margin"),
+        ({"sizing_score_margin": 3}, "sizing_score_margin"),
+    ],
+)
+def test_t6_position_sizing_values_out_of_range_are_rejected(changes, field):
+    assert field in _errors(**changes)
+
+
+@pytest.mark.parametrize("weight", ["0.10", "1.00"])
+def test_reduced_slot_weight_bounds_are_valid(weight):
+    assert _errors(reduced_slot_weight=Decimal(weight)) == {}
+
+
+def test_reduced_slot_weight_with_three_decimals_is_rejected():
+    errors = _errors(reduced_slot_weight=Decimal("0.555"))
+    assert errors["reduced_slot_weight"] == "소수 둘째 자리까지 입력합니다"
