@@ -519,6 +519,7 @@ from src.infrastructure.compressor.providers.openai_provider import OpenAIProvid
 from src.infrastructure.compressor.llm_document_compressor import LLMDocumentCompressor
 from src.domain.compressor.value_objects.compressor_config import CompressorConfig
 from src.domain.tabular_source.table_summary_policy import TableSummaryPolicy
+from src.domain.agent_builder.evidence_budget_policy import EvidenceBudgetPolicy
 from src.infrastructure.retriever.parent_child_retriever import ParentChildRetriever
 from src.infrastructure.chunking.chunking_factory import ChunkingStrategyFactory
 from src.domain.compressor.value_objects.llm_config import LLMConfig
@@ -3514,6 +3515,10 @@ def create_agent_builder_factories():
         citation_service=answer_citation_service(),
         # pii-masking-integration §2.1: None 이면 해제(D-03)
         pii_masker=get_pii_masker(),
+        # document-generator-evidence-budget §4.4: 생성기 3종과 같은 상한 키
+        evidence_budget_policy=EvidenceBudgetPolicy(
+            max_chars=settings.document_generator_llm_input_max_chars,
+        ),
     )
 
     # DB-001 §10.2: session 은 Depends(get_session) 으로 주입.
