@@ -24,6 +24,7 @@
 | ma-regime-price-limits | completed | 100% (Check 97.2% → Act-1 Minor 7, SC 7/7, PR #228) | 2026-12-04 | [ma-regime-price-limits/](ma-regime-price-limits/) |
 | table-compute-worker | completed | 100% (Check 99.5% → Design 동기화, SC 6/6, 값 질문 2개 표 계산 워커로 정답·파일 0, PR #225·#229·#231) | 2026-12-04 | [table-compute-worker/](table-compute-worker/) |
 | ma-server-f1-f3 | completed | 98.6% (Check 97.9% → Act-1 Minor 2, SC 7/8·SC-6 화면 확인 대기, 31종목 재현 판정 가능 96.8%·실회차 597, PR #239) | 2026-12-05 | [ma-server-f1-f3/](ma-server-f1-f3/) |
+| ma-position-sizing | completed | 99.6% (Check 97.8% → Act-1 Minor 5, SC 5/7·SC-5 화면·SC-6 표본 대기, 로컬 재계산 청산 1건, PR #243) | 2026-12-05 | [ma-position-sizing/](ma-position-sizing/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -124,3 +125,8 @@
 | ma-server-f1-f3 | 지주(KB금융·신한지주, KSIC 64992)는 F2 판별대로 일반 기업 — 매출액이 없어 결과적으로 ROE 로 F3 판정되지만 근거에 '금융업' 머리말 없음 | 경미 | 지주 분류 재검토 시 |
 | ma-server-f1-f3 | 계정 별칭 `수익(매출액)`·`영업수익` 미포함(실측 31종목에 없음) — 표본이 넓어지면 no_data 비율 재확인 | 후속 후보 | no_data 가 늘 때 |
 | ma-server-f1-f3 | F4(사업 명확성)는 숫자 기준이 없어 서버 판정 대상 아님 — LLM 판정 유지(Plan 범위 밖) | 참고 | - |
+| **ma-position-sizing** | **배포 순서: V118 → 백엔드 → 프론트** (지침 변경 없음). V118 은 `ma_setting.position_sizing_mode`(기본 shadow)·`reduced_slot_weight`(0.50)·`sizing_score_margin`(0) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| ma-position-sizing | SC-5 판단표 '진입 비중 축소' 행·보유 표 '0.5슬롯' 배지 실제 화면 확인 (프론트 테스트는 통과) | 화면 | 프론트 띄울 때 |
+| ma-position-sizing | live 전환 판단 — 판단표 '축소' 수와 scratchpad `sizing_replay.py`(1슬롯 대비 누적 수익률·최대 낙폭)로 결정. 로컬 청산 표본은 판단 있는 1건(strong_bear -9.42%)뿐 | 설정 결정 | 표본 20건 이상 |
+| ma-position-sizing | G-6 `judgement._gate_and_enter` 약 170줄(기존 40줄 초과, 이번 +4줄) — 단계별 함수 분리 | 기존 부채 | judgement 정리 시 |
+| ma-position-sizing | 실계좌·모의투자 주문 연동, 원 단위 원금 표시는 범위 밖(사용자 결정). prism 은 KIS 실계좌 주문을 따로 둠 | 참고 | 요청 시 |
