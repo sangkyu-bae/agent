@@ -47,7 +47,7 @@
 | Plan | 확인 요소는 코드 2개만(수급·주도 업종) — 저평가·촉매(LLM) 제외 | ✅ | LLM 판정 흔들림이 게이트로 번지지 않음 |
 | Plan | 체제별 개수, 기본 약세·강한 약세 1 | ✅ | prism 표와 같은 구조 |
 | Plan | 모르는 요소는 빼고 둘 다 모르면 막지 않음 | ✅ | 브리프 이전 기록 27건은 '판정 안 함' |
-| Plan | 전용 모드 shadow, V119, position-sizing 과 충돌 피함 | ✅ | V118 공백 — 운영 순서 주의 |
+| Plan | 전용 모드 shadow, V119, position-sizing 과 충돌 피함 | ✅ | position-sizing(#243, V118)이 먼저 머지 — 최신 master 로 rebase, 충돌 9파일(같은 자리 필드 추가) 해결, V118 → V119 순서 그대로 |
 | Design | C안(새 domain + 체크 객체, `extra_reasons`) | ✅ | 기존 게이트 코드 무변경 |
 | Design | 주도 업종은 `MacroAdjustment.codes` 재사용 | ✅ | 강도 계산 중복 없음 |
 
@@ -70,7 +70,7 @@
 ## 4. 배포·운영
 
 - 순서: **V119 → 백엔드 → 프론트**. 지침·MCP 변경 없음.
-- **V118 은 비어 있다**(ma-position-sizing 예약). 그쪽이 나중에 배포되면 Flyway `outOfOrder` 필요.
+- V118(ma-position-sizing, #243) 다음 V119 — 번호 공백 없음, `outOfOrder` 불필요.
 - 로컬 DB 에 V119 적용됨(재적용 금지).
 - 기본 shadow — 배포 직후 판단은 바뀌지 않는다.
 
@@ -82,6 +82,7 @@
 | SC-5 | 판단표 '약세 추가 확인' 행 화면 확인 |
 | live 결정 | 약세 체제 표본 20건 이상 — 막힘 대상·추가 차단 수, 주도 업종 '모름' 비율 |
 | 기준 조정 | `> 0` 이 약세장에서 빡빡하면 금액 문턱을 `judgement_params` 로 |
+| 설정 탭 테스트 | 설정 카드가 늘어(position-sizing·추가 확인) '저장' 테스트 3개(index·positionSizing·extraConfirmation)가 시장 분석 묶음 실행 때 5초 제한을 간헐적으로 넘김 — 단독 실행 통과. 카드 접기·탭 분리 또는 테스트 제한 상향 (ma-regime-price-limits 이월과 같은 문제) |
 
 ## 6. 학습 포인트
 
