@@ -24,6 +24,7 @@
 | ma-regime-price-limits | completed | 100% (Check 97.2% → Act-1 Minor 7, SC 7/7, PR #228) | 2026-12-04 | [ma-regime-price-limits/](ma-regime-price-limits/) |
 | table-compute-worker | completed | 100% (Check 99.5% → Design 동기화, SC 6/6, 값 질문 2개 표 계산 워커로 정답·파일 0, PR #225·#229·#231) | 2026-12-04 | [table-compute-worker/](table-compute-worker/) |
 | ma-server-f1-f3 | completed | 98.6% (Check 97.9% → Act-1 Minor 2, SC 7/8·SC-6 화면 확인 대기, 31종목 재현 판정 가능 96.8%·실회차 597, PR #239) | 2026-12-05 | [ma-server-f1-f3/](ma-server-f1-f3/) |
+| document-generator-evidence-budget | completed | ≈96.8% (Check 95.25% → Act-1 Minor 5, SC 7/7, 삼성전자 보고서 실런 근거 20,000자·워커 5개·재무/시세 수치 반영, PR #242) | 2026-12-05 | [document-generator-evidence-budget/](document-generator-evidence-budget/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -124,3 +125,7 @@
 | ma-server-f1-f3 | 지주(KB금융·신한지주, KSIC 64992)는 F2 판별대로 일반 기업 — 매출액이 없어 결과적으로 ROE 로 F3 판정되지만 근거에 '금융업' 머리말 없음 | 경미 | 지주 분류 재검토 시 |
 | ma-server-f1-f3 | 계정 별칭 `수익(매출액)`·`영업수익` 미포함(실측 31종목에 없음) — 표본이 넓어지면 no_data 비율 재확인 | 후속 후보 | no_data 가 늘 때 |
 | ma-server-f1-f3 | F4(사업 명확성)는 숫자 기준이 없어 서버 판정 대상 아님 — LLM 판정 유지(Plan 범위 밖) | 참고 | - |
+| document-generator-evidence-budget | 배포: idt 만 변경, 마이그레이션·설정 키 추가 없음(상한은 기존 `document_generator_llm_input_max_chars`) | 배포 의존 | 다음 배포 |
+| document-generator-evidence-budget | G-1 실행 전체 비용 $0.505→$0.581 — 최종 답변이 요약을 길게 써 근거 판정 재작성 1회 추가(변경 경로 밖, 1회 표본). 같은 요청 2회 이상 평균으로 재확인 | 실측 | 후속 |
+| document-generator-evidence-budget | 생성기 노드 LLM 호출이 `supervisor` purpose 로 묶여 단독 토큰 측정 불가 — 별도 purpose 분리 | 후속 후보 | 비용 측정 사이클 |
+| document-generator-evidence-budget | G-7 깊게 중첩된 JSON 의 RecursionError, G-8 `1e400`→Infinity·중복 키(json 표준 동작). 문서추출기(상한 없음)·이미지 생성(4,000자) 근거는 범위 밖 | 경미·범위 밖 | 해당 파일 작업 시 |
