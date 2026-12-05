@@ -25,6 +25,7 @@
 | table-compute-worker | completed | 100% (Check 99.5% → Design 동기화, SC 6/6, 값 질문 2개 표 계산 워커로 정답·파일 0, PR #225·#229·#231) | 2026-12-04 | [table-compute-worker/](table-compute-worker/) |
 | ma-server-f1-f3 | completed | 98.6% (Check 97.9% → Act-1 Minor 2, SC 7/8·SC-6 화면 확인 대기, 31종목 재현 판정 가능 96.8%·실회차 597, PR #239) | 2026-12-05 | [ma-server-f1-f3/](ma-server-f1-f3/) |
 | document-generator-evidence-budget | completed | ≈96.8% (Check 95.25% → Act-1 Minor 5, SC 7/7, 삼성전자 보고서 실런 근거 20,000자·워커 5개·재무/시세 수치 반영, PR #242) | 2026-12-05 | [document-generator-evidence-budget/](document-generator-evidence-budget/) |
+| ma-position-sizing | completed | 99.6% (Check 97.8% → Act-1 Minor 5, SC 5/7·SC-5 화면·SC-6 표본 대기, 로컬 재계산 청산 1건, PR #243) | 2026-12-05 | [ma-position-sizing/](ma-position-sizing/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -129,3 +130,8 @@
 | document-generator-evidence-budget | G-1 실행 전체 비용 $0.505→$0.581 — 최종 답변이 요약을 길게 써 근거 판정 재작성 1회 추가(변경 경로 밖, 1회 표본). 같은 요청 2회 이상 평균으로 재확인 | 실측 | 후속 |
 | document-generator-evidence-budget | 생성기 노드 LLM 호출이 `supervisor` purpose 로 묶여 단독 토큰 측정 불가 — 별도 purpose 분리 | 후속 후보 | 비용 측정 사이클 |
 | document-generator-evidence-budget | G-7 깊게 중첩된 JSON 의 RecursionError, G-8 `1e400`→Infinity·중복 키(json 표준 동작). 문서추출기(상한 없음)·이미지 생성(4,000자) 근거는 범위 밖 | 경미·범위 밖 | 해당 파일 작업 시 |
+| **ma-position-sizing** | **배포 순서: V118 → 백엔드 → 프론트** (지침 변경 없음). V118 은 `ma_setting.position_sizing_mode`(기본 shadow)·`reduced_slot_weight`(0.50)·`sizing_score_margin`(0) 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| ma-position-sizing | SC-5 판단표 '진입 비중 축소' 행·보유 표 '0.5슬롯' 배지 실제 화면 확인 (프론트 테스트는 통과) | 화면 | 프론트 띄울 때 |
+| ma-position-sizing | live 전환 판단 — 판단표 '축소' 수와 scratchpad `sizing_replay.py`(1슬롯 대비 누적 수익률·최대 낙폭)로 결정. 로컬 청산 표본은 판단 있는 1건(strong_bear -9.42%)뿐 | 설정 결정 | 표본 20건 이상 |
+| ma-position-sizing | G-6 `judgement._gate_and_enter` 약 170줄(기존 40줄 초과, 이번 +4줄) — 단계별 함수 분리 | 기존 부채 | judgement 정리 시 |
+| ma-position-sizing | 실계좌·모의투자 주문 연동, 원 단위 원금 표시는 범위 밖(사용자 결정). prism 은 KIS 실계좌 주문을 따로 둠 | 참고 | 요청 시 |
