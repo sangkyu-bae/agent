@@ -74,9 +74,14 @@ def computed_numbers(sources: str) -> frozenset[str]:
 def significant_numbers(text: str) -> tuple[str, ...]:
     """판단에 쓰는 숫자 — 숫자 자릿수 3 이상, 또는 바로 뒤에 % 가 붙은 수. 정규화된 값."""
 
-def backed_by_computed(span: str, numbers: frozenset[str]) -> bool:
-    """의미 있는 숫자가 1개 이상이고 모두 numbers 안에 있으면 True."""
+def source_numbers(sources: str) -> frozenset[str]:
+    """근거 전체의 정규화 숫자 집합 — 질문·위키·날짜 등 (Act-1)."""
+
+def backed_by_computed(span: str, computed: frozenset[str], known: frozenset[str] | None = None) -> bool:
+    """계산 블록 숫자가 1개 이상 있고, 나머지 의미 있는 숫자도 모두 computed ∪ known 에 있으면 True (Act-1)."""
 ```
+
+> **Act-1 (Check G-1)**: v0.1 은 "모든 의미 있는 숫자가 계산 블록에" 였다. 화면 run `016578a8` 에서 계산 블록이 1행(7,367)뿐이고 주장이 질문의 기간 "2026-01~06" 을 되풀이해, 연도 2026 때문에 보정이 꺼졌다. 기준을 "계산 블록 숫자 1개 이상 + 나머지는 근거 어딘가에 글자로 있음" 으로 넓혔다. 근거 어디에도 없는 숫자가 하나라도 있으면 여전히 유지한다.
 
 - 숫자 토큰: `(?<![\d.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])|(?<![\d.,])\d+(?:\.\d+)?(?![\d,])` — 쉼표 그룹 우선.
 - 정규화: 쉼표 제거, 소수부 끝 0 제거(`12.50`→`12.5`, `7.0`→`7`).
@@ -119,7 +124,7 @@ def excluding_computed(self, sources: str) -> "GroundingVerdict":
 
 ## 7. Security Considerations
 
-- 위험: 지어낸 숫자가 계산 블록 숫자와 우연히 같은 경우 통과 → 주장 안 의미 있는 숫자 **전부**가 계산 블록에 있어야 하므로, 다른 수가 하나라도 섞이면 유지.
+- 위험: 지어낸 숫자가 근거 속 숫자와 우연히 같은 경우 통과 → 계산 블록 숫자가 1개 이상이어야 하고, 근거 어디에도 없는 수가 하나라도 섞이면 유지(Act-1). 근거에 글자로 있는 수를 근거 있음으로 보는 것은 기존 `excluding_found_in` 과 같은 판단이다.
 - 두 자리 이하 정수는 판단에서 뺀다(월·일·개수). 이 때문에 "7,367 이고 12개 지점 중 1위" 같은 문장의 12 는 검사되지 않는다 — 허용 범위로 기록.
 
 ## 8. Test Plan
@@ -148,6 +153,10 @@ def excluding_computed(self, sources: str) -> "GroundingVerdict":
 | T-8 | `GroundedGenerator.run`: 가짜 판정기가 계산 값 주장을 high 로 돌려도 재작성 0·원문 유지 | | SC-4 |
 | T-9 | 계약: `_render_table_compute`·`_render_small_sheets` 첫 줄이 domain 상수 | | FR-05 |
 | T-10 | 인용 검증 결과 보존(`citation_checks` 그대로) | | — |
+| T-11 | (Act-1) 1행 계산 블록 + 주장에 근거의 연도 2026 | 제외 | SC-5 |
+| T-12 | (Act-1) 근거 어디에도 없는 6,900 섞임 | 유지 | SC-2 |
+| T-13 | (Act-1) 계산 블록 숫자 없이 위키 숫자만 | 유지 | SC-3 |
+| T-14 | (Act-1) `known` 인자 유무 | | — |
 
 ---
 
@@ -203,3 +212,4 @@ idt/tests/application/agent_builder/test_computed_marker_contract.py (T-9)
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 0.1 | 2026-12-04 | 초안 — C안, 의미 있는 숫자 기준(3자리 이상·%), T-1~T-10 | 배상규 |
+| 0.2 | 2026-12-05 | Act-1 — 계산 블록 숫자 1개 이상 + 나머지는 근거 전체, T-11~T-14 | 배상규 |

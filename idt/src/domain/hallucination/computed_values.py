@@ -57,15 +57,35 @@ def _blocks(sources: str) -> list[str]:
     return blocks
 
 
+def _numbers_in(text: str) -> frozenset[str]:
+    return frozenset(_normalize(m.group()) for m in _NUMBER.finditer(text))
+
+
 def computed_numbers(sources: str) -> frozenset[str]:
     """근거 안 계산 블록의 정규화 숫자 집합 (자릿수 무관 — 비교용)."""
     numbers: set[str] = set()
     for block in _blocks(sources or ""):
-        numbers.update(_normalize(m.group()) for m in _NUMBER.finditer(block))
+        numbers |= _numbers_in(block)
     return frozenset(numbers)
 
 
-def backed_by_computed(span: str, numbers: frozenset[str]) -> bool:
-    """의미 있는 숫자가 1개 이상이고 모두 계산 블록 숫자면 True."""
+def source_numbers(sources: str) -> frozenset[str]:
+    """근거 전체의 정규화 숫자 집합 — 질문·위키·날짜 등 글자로 있는 수."""
+    return _numbers_in(sources or "")
+
+
+def backed_by_computed(
+    span: str, computed: frozenset[str], known: frozenset[str] | None = None,
+) -> bool:
+    """계산 블록 숫자가 1개 이상 있고, 나머지 의미 있는 숫자도 모두 근거에 있으면 True.
+
+    Act-1 (Check G-1): 주장은 질문의 기간(2026-01~06)을 되풀이하는 일이 많아
+    '모두 계산 블록' 기준이면 보정이 꺼졌다. 근거 어디에도 없는 수가 하나라도
+    있으면 여전히 False — 지어낸 숫자는 걸린다.
+    """
     wanted = significant_numbers(span)
-    return bool(wanted) and all(value in numbers for value in wanted)
+    allowed = computed | (known or frozenset())
+    return (
+        any(value in computed for value in wanted)
+        and all(value in allowed for value in wanted)
+    )

@@ -15,6 +15,7 @@ from src.domain.hallucination.citation_check import CitationCheck, CitationCheck
 from src.domain.hallucination.computed_values import (
     backed_by_computed,
     computed_numbers,
+    source_numbers,
 )
 from src.domain.hallucination.value_objects import HallucinationEvaluationResult
 
@@ -71,12 +72,13 @@ class GroundingVerdict:
         grounding-computed-values §3.2: run 297145c4 에서 판정기가 [표 계산 결과] 의
         합계를 '근거 없음' 으로 판정해 정답이 지워졌다. 줄이기만 한다.
         """
-        numbers = computed_numbers(sources)
-        if not numbers:
+        computed = computed_numbers(sources)
+        if not computed:
             return self
+        known = source_numbers(sources)
         kept = tuple(
             c for c in self.unsupported_claims
-            if not backed_by_computed(c.span, numbers)
+            if not backed_by_computed(c.span, computed, known)
         )
         if len(kept) == len(self.unsupported_claims):
             return self
