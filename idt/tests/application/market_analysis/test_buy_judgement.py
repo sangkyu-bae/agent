@@ -575,7 +575,8 @@ async def test_a8_shadow_gate_matches_the_no_brief_gate():
     await shadow(_macro_target("금속"), _result(), _mode("shadow"), "r")
     a, b = plain_rows.rows[0], shadow_rows.rows[0]
     assert (a.decision, a.skip_reason) == (b.decision, b.skip_reason)
-    skip = {"macro", "sector"}
+    # ma-extra-confirmation — 추가 확인 기록은 브리프 코드를 담아 내용이 다르다
+    skip = {"macro", "sector", "extra_confirmation"}
     assert {k: v for k, v in b.gate.items() if k not in skip} == {
         k: v for k, v in a.gate.items() if k not in skip
     }
@@ -1635,3 +1636,77 @@ async def test_f13_live_server_f1_fail_feeds_the_fundamental_gate():
     d = decisions.rows[0]
     assert "FUNDAMENTAL_GATE(F1, strong_bear)" in d.gate["reasons"]
     assert d.decision != "enter"
+
+
+# ── ma-extra-confirmation §2.1 — 약세 체제 추가 확인 (off·shadow·live) ──
+
+
+async def _run_xc(mode, regime="strong_bear", smart=-10, **kw):
+    setting = dataclasses.replace(SETTING, extra_confirmation_mode=mode, **kw)
+    judge, _, positions, decisions, _ = _judge(answer=ENTER_V2)
+    facts = _facts(smart_net_5d=smart)
+    await judge(_v2_target(regime=regime), _v2_result(facts), setting, "r")
+    return decisions.rows[0], positions
+
+
+async def test_xc_off_records_nothing():
+    d, _ = await _run_xc("off")
+    assert "extra_confirmation" not in d.gate
+
+
+async def test_xc_shadow_records_without_changing_the_gate():
+    off_d, _ = await _run_xc("off")
+    d, _ = await _run_xc("shadow")
+    rec = d.gate["extra_confirmation"]
+    assert (rec["required"], rec["would_block"]) == (1, True)
+    assert rec["missed"] == ["flow"] and rec["unknown"] == ["leader"]
+    assert rec["macro_codes"] == ["NO_BRIEF"]
+    assert (d.decision, d.gate["passed"], d.gate["reasons"]) == (
+        off_d.decision,
+        off_d.gate["passed"],
+        off_d.gate["reasons"],
+    )
+
+
+async def test_xc_live_blocks_with_the_reason():
+    d, positions = await _run_xc("live")
+    assert "EXTRA_CONFIRMATION(strong_bear 0/1)" in d.gate["reasons"]
+    assert d.decision != "enter" and positions.rows == {}
+
+
+async def test_xc_live_flow_met_adds_no_reason():
+    d, _ = await _run_xc("live", smart=100)
+    assert not any(r.startswith("EXTRA_CONFIRMATION") for r in d.gate["reasons"])
+    assert d.gate["extra_confirmation"]["met"] == ["flow"]
+
+
+async def test_xc_neutral_regime_records_nothing():
+    d, _ = await _run_xc("live", regime="neutral")
+    assert "extra_confirmation" not in d.gate
+
+
+async def test_xc_check_error_is_recorded_and_does_not_block(monkeypatch):
+    import src.application.market_analysis.judgement as judgement_module
+
+    def boom(*_a, **_k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(judgement_module, "check_extra_confirmation", boom)
+    d, _ = await _run_xc("live")
+    assert d.gate["extra_confirmation"] == {
+        "mode": "live",
+        "regime": "strong_bear",
+        "error": "판정 실패",
+    }
+    assert not any(r.startswith("EXTRA_CONFIRMATION") for r in d.gate["reasons"])
+
+
+async def test_xc_live_reason_also_reaches_the_macro_would_gate():
+    """FR-08 — 브리프 가정 게이트(would)에도 같은 사유가 들어간다."""
+    d, _ = await _run_xc("live")
+    # Check G-1 — 조건부 단언이면 아무것도 검사하지 않고 통과할 수 있어 무조건 검사한다
+    assert d.gate["macro"]["would_pass"] is False
+    assert "EXTRA_CONFIRMATION(strong_bear 0/1)" in d.gate["reasons"]
+    # 수급이 충족되면(사유 없음) 가정 게이트는 통과 — False 는 추가 확인 사유 때문이다
+    met, _ = await _run_xc("live", smart=100)
+    assert met.gate["macro"]["would_pass"] is True

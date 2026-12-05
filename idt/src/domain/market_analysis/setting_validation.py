@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from src.domain.market_analysis.correlation import CorrelationMode
 from src.domain.market_analysis.distribution import DistributionMode
+from src.domain.market_analysis.extra_confirmation import ExtraConfirmationMode
 from src.domain.market_analysis.financial_health import F2Mode
 from src.domain.market_analysis.fundamental_gate import FundamentalGateMode
 from src.domain.market_analysis.journal_recall import RecallMode
@@ -123,6 +124,19 @@ def _pct(
         errors[name] = f"{low}~{high} 사이여야 합니다"
 
 
+def _extra_confirmation_errors(
+    errors: dict[str, str], s: MarketAnalysisSetting
+) -> None:
+    """ma-extra-confirmation §3.2 — 모드 세 값, 체제 키는 Regime 값만, 개수 0~2."""
+    if s.extra_confirmation_mode not in {m.value for m in ExtraConfirmationMode}:
+        errors["extra_confirmation_mode"] = "off·shadow·live 중 하나여야 합니다"
+    counts = s.extra_confirmation_by_regime
+    if not set(counts) <= {r.value for r in Regime}:
+        errors["extra_confirmation_by_regime"] = "알 수 없는 체제가 있습니다"
+    elif any(not 0 <= int(v) <= 2 for v in counts.values()):
+        errors["extra_confirmation_by_regime"] = "필요 개수는 0~2 사이여야 합니다"
+
+
 def _judgement_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     """ma-judgement-criteria §3.2 — 섹터 한도 · 모멘텀 하한 · 임계값 · 청산."""
     _range(errors, "max_same_sector", s.max_same_sector, 1, 20)
@@ -172,6 +186,7 @@ def _macro_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     # ma-distribution-days §3.3 — 같은 세 값
     if s.distribution_mode not in {m.value for m in DistributionMode}:
         errors["distribution_mode"] = "off·shadow·live 중 하나여야 합니다"
+    _extra_confirmation_errors(errors, s)
     _range(errors, "macro_bars", s.macro_bars, 5, 60)
     _range(errors, "macro_top_n", s.macro_top_n, 0, 10)
     _range(errors, "macro_bottom_n", s.macro_bottom_n, 0, 10)
