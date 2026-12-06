@@ -168,3 +168,17 @@ class TestUpdateChunkingWhitelist:
         stmt = session.execute.await_args.args[0]
         compiled = stmt.compile()
         assert compiled.params.get("id_1") == "kb-1"
+
+
+class TestUpdateScope:
+    """kb-scope-publish-sync §3.2 — 범위·부서 컬럼만 UPDATE."""
+
+    @pytest.mark.asyncio
+    async def test_update_scope_executes_one_update(self):
+        repo, session = _make_repo()
+        await repo.update_scope("kb-1", CollectionScope.DEPARTMENT, "d1", "req-1")
+        assert session.execute.await_count == 1
+        stmt = session.execute.await_args.args[0]
+        params = stmt.compile().params
+        assert params["scope"] == "DEPARTMENT" and params["department_id"] == "d1"
+        assert set(params) == {"scope", "department_id", "id_1"}  # 범위 컬럼만

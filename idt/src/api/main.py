@@ -5129,6 +5129,11 @@ def create_knowledge_base_factories(
         kb_repo = KnowledgeBaseRepository(session, app_logger)
         dept_repo = DepartmentRepository(session, app_logger)
         profile_repo = ChunkingProfileRepository(session, app_logger)
+        # kb-scope-publish-sync §9: 범위 변경은 같은 요청 세션으로 조회·권한 동반 변경
+        from src.infrastructure.knowledge_base.agent_usage_reader import (
+            KbAgentUsageReader,
+        )
+
         return KnowledgeBaseUseCase(
             kb_repo=kb_repo,
             policy=KnowledgeBasePolicy(),
@@ -5136,6 +5141,8 @@ def create_knowledge_base_factories(
             dept_repo=dept_repo,
             logger=app_logger,
             profile_repo=profile_repo,
+            usage_reader=KbAgentUsageReader(session, app_logger),
+            perm_repo=CollectionPermissionRepository(session, app_logger),
         )
 
     def kb_upload_factory(session: AsyncSession = Depends(get_session)):

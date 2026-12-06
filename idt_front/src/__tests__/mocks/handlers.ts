@@ -802,6 +802,17 @@ export const handlers = [
     })
   ),
 
+  // kb-scope-publish-sync §4.2: 공개 범위 변경 — 요청 범위를 그대로 반영
+  http.patch(`*${API_ENDPOINTS.KNOWLEDGE_BASE_SCOPE(':kbId')}`, async ({ params, request }) => {
+    const body = (await request.json()) as { scope: string; department_id?: string | null };
+    return HttpResponse.json({
+      kb_id: params.kbId, name: '전사 규정', description: '전사 공통 규정',
+      scope: body.scope, department_id: body.department_id ?? null,
+      collection_name: 'admin-coll-01', owner_id: 1, use_clause_chunking: false,
+      created_at: '2026-07-01T00:00:00Z',
+    });
+  }),
+
   // KB (kb-management-ui): 문서 목록
   http.get(
     `*${API_ENDPOINTS.KNOWLEDGE_BASE_DOCUMENTS(':kbId')}`,

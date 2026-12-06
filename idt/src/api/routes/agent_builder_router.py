@@ -16,6 +16,7 @@ from src.domain.agent_run.auth_context import AuthContext
 from src.domain.extension_hooks import SupplementalGrant
 from src.domain.document_extractor.exceptions import DocumentExtractorError
 from src.domain.tool_access.exceptions import ToolAccessDeniedError
+from src.domain.knowledge_base.errors import KbScopeTooNarrowError
 from src.interfaces.dependencies.auth import (
     get_current_user,
     get_current_user_from_query_token,
@@ -287,6 +288,8 @@ async def update_agent(
         )
     except ReasoningEffortNotSupportedError as e:
         raise reasoning_effort_http_exception(e)
+    except KbScopeTooNarrowError as e:
+        raise kb_scope_too_narrow_http_exception(e)
     except ValueError as e:
         raise save_error_http_exception(e)
     except DocumentExtractorError as e:
@@ -634,6 +637,26 @@ def tool_access_denied_http_exception(e: ToolAccessDeniedError) -> HTTPException
             "code": "TOOL_ACCESS_DENIED",
             "message": "권한이 없는 도구가 포함되어 있습니다",
             "tool_ids": list(e.tool_ids),
+        },
+    )
+
+
+def kb_scope_too_narrow_http_exception(e: KbScopeTooNarrowError) -> HTTPException:
+    """kb-scope-publish-sync §4.3 — 공개가 KB 범위로 막힘.
+
+    상태는 기존("최대 허용"→409) 유지, detail 만 구조화해 공개 모달이
+    KB 를 넓히고 다시 시도할 수 있게 한다.
+    """
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "KB_SCOPE_TOO_NARROW",
+            "message": str(e),
+            "requested_visibility": e.requested,
+            "max_visibility": e.max_visibility,
+            "required_scope": e.required_scope,
+            "target_department_id": e.target_department_id,
+            "kbs": e.kbs,
         },
     )
 

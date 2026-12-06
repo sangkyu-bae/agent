@@ -5,11 +5,25 @@ PUBLIC 쓰기는 소유자만 허용 (D8 — CollectionPermissionPolicy.can_writ
 """
 import re
 
+from src.domain.agent_builder.policies import VISIBILITY_RANK, VisibilityPolicy
 from src.domain.auth.entities import User, UserRole
 from src.domain.collection.permission_schemas import CollectionScope
 from src.domain.knowledge_base.entities import KnowledgeBase
+from src.domain.knowledge_base.interfaces import KbAgentRef
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+# kb-scope-publish-sync §3.1 — 범위 등급, 에이전트 공개 범위 → 필요한 KB 범위
+SCOPE_RANK: dict[CollectionScope, int] = {
+    CollectionScope.PERSONAL: 0,
+    CollectionScope.DEPARTMENT: 1,
+    CollectionScope.PUBLIC: 2,
+}
+_VISIBILITY_TO_SCOPE: dict[str, CollectionScope] = {
+    "private": CollectionScope.PERSONAL,
+    "department": CollectionScope.DEPARTMENT,
+    "public": CollectionScope.PUBLIC,
+}
 
 
 class KnowledgeBasePolicy:
@@ -111,3 +125,47 @@ class KnowledgeBasePolicy:
             raise ValueError("department_id is required for DEPARTMENT scope")
         if department_id not in user_dept_ids:
             raise ValueError("Cannot assign to a department you don't belong to")
+
+    # ── kb-scope-publish-sync §3.1 ─────────────────────────────────────
+
+    @staticmethod
+    def can_manage_settings_ref(
+        user_id: int | None, role: UserRole, kb: KnowledgeBase
+    ) -> bool:
+        """User 엔티티 없는 호출자용 — can_manage_settings 와 같은 규칙."""
+        if role == UserRole.ADMIN:
+            return True
+        return user_id is not None and kb.owner_id == user_id
+
+    @staticmethod
+    def validate_scope_change(
+        new_scope: CollectionScope,
+        department_id: str | None,
+        user_dept_ids: list[str],
+    ) -> str | None:
+        """생성과 같은 부서 규칙. DEPARTMENT 가 아니면 부서를 비운다(None)."""
+        KnowledgeBasePolicy.validate_scope(new_scope, department_id, user_dept_ids)
+        return department_id if new_scope == CollectionScope.DEPARTMENT else None
+
+    @staticmethod
+    def is_narrowing(old: CollectionScope, new: CollectionScope) -> bool:
+        """등급 하락만 좁히기 — 같은 등급의 부서 변경은 아니다."""
+        return SCOPE_RANK[new] < SCOPE_RANK[old]
+
+    @staticmethod
+    def narrowing_blockers(
+        new_scope: CollectionScope, agents: list[KbAgentRef]
+    ) -> list[KbAgentRef]:
+        """새 범위가 허용하는 최대 공개 범위보다 넓게 공개된 에이전트."""
+        limit = VISIBILITY_RANK[
+            VisibilityPolicy.max_visibility_for_scopes([new_scope.value])
+        ]
+        return [a for a in agents if VISIBILITY_RANK.get(a.visibility, 0) > limit]
+
+    @staticmethod
+    def scope_for_visibility(visibility: str) -> CollectionScope:
+        """에이전트 공개 범위를 허용하는 최소 KB 범위.
+
+        프론트 scopeForVisibility 와 같은 표.
+        """
+        return _VISIBILITY_TO_SCOPE[visibility]
