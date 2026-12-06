@@ -85,3 +85,19 @@ describe('confirmTemplateDraft', () => {
     expect(confirmTemplateDraft(draft)).toEqual({ ok: false, reason: 'NO_USABLE_SLOTS' });
   });
 });
+
+// extractor-tokenize-style-skip Design §8.2 F-8: 위저드 확정도 숨은 요소를 건너뛴다
+describe('confirmTemplateDraft — body 안 style', () => {
+  it('F-8: style 안 텍스트 대신 본문 첫 출현을 토큰화한다', () => {
+    const style = '<style>p { margin: 5억px }</style>';
+    const draft = extractResponseToDraft(
+      response({ html: `<html><head></head><body>${style}<p>회사명: ㅇㅇ상사</p><p>금액: 5억</p></body></html>` }),
+      'a.docx',
+    );
+    const result = confirmTemplateDraft(draft);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.draft.htmlSkeleton).toContain(style);
+    expect(result.draft.htmlSkeleton).toContain('<p>금액: {{amount}}</p>');
+  });
+});

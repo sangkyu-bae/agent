@@ -13,6 +13,7 @@ from src.domain.document_extractor.exceptions import (
 )
 from src.domain.document_extractor.policies import (
     DocumentFilePolicy,
+    HiddenBlockPolicy,
     HtmlSanitizePolicy,
     RegenPolicy,
     SlotGroupPolicy,
@@ -115,6 +116,101 @@ class TestTemplateTokenPolicy:
     def test_same_token_multiple_occurrences_ok(self):
         html = "<p>{{loan_amount}} / 재확인 {{loan_amount}}</p>"
         TemplateTokenPolicy.validate(html, [_slot()])
+
+
+class TestTemplateTokenPolicyHiddenBlock:
+    """extractor-tokenize-style-skip §4 B-5·B-6: 숨은 요소 안 토큰은 저장 거부."""
+
+    def test_token_only_in_style_rejected_with_hidden_reason(self):
+        html = "<style>@page { size: 8.5in {{m}}in }</style><p>11월</p>"
+        with pytest.raises(TemplateTokenMismatchError, match="서식"):
+            TemplateTokenPolicy.validate(html, [_slot(key="m")])
+
+    def test_token_in_style_and_body_rejected(self):
+        html = "<style>a{width:{{m}}px}</style><p>{{m}}월</p>"
+        with pytest.raises(TemplateTokenMismatchError, match="m"):
+            TemplateTokenPolicy.validate(html, [_slot(key="m")])
+
+    def test_token_in_script_rejected(self):
+        html = "<script>var x = '{{m}}';</script><p>{{m}}</p>"
+        with pytest.raises(TemplateTokenMismatchError):
+            TemplateTokenPolicy.validate(html, [_slot(key="m")])
+
+    def test_style_without_token_passes(self):
+        html = "<style>@page { size: 8.5in 11in }</style><p>{{m}}월</p>"
+        TemplateTokenPolicy.validate(html, [_slot(key="m")])
+
+
+class TestHiddenBlockPolicy:
+    """extractor-tokenize-style-skip §3.1 B-1~B-4."""
+
+    def test_spans_cover_inner_content_of_each_hidden_tag(self):
+        html = '<STYLE type="text/css">a{}</STYLE><p>x</p><script>s</script>'
+        spans = HiddenBlockPolicy.spans(html)
+        assert [html[a:b] for a, b in spans] == ["a{}", "s"]
+
+    def test_noscript_and_template_are_hidden(self):
+        html = "<noscript>n</noscript><template><style>t</style></template>"
+        spans = HiddenBlockPolicy.spans(html)
+        assert [html[a:b] for a, b in spans] == ["n", "<style>t</style>"]
+
+    def test_unclosed_tag_is_not_hidden(self):
+        assert HiddenBlockPolicy.spans("<style>a{} <p>{{m}}</p>") == []
+
+    @pytest.mark.parametrize("html", [
+        "<!-- <style> --><p>{{m}}월</p><style>a{}</style>",
+        '<div title="<style>"></div><p>{{m}}월</p><style>a{}</style>',
+        "<svg><script href='x'/></svg><p>{{m}}</p><script>s</script>",
+    ])
+    def test_g1_fake_open_tag_in_comment_or_attribute_ignored(self, html):
+        """Act-1 G-1: 주석·속성값 안 <style 이나 자기닫힘 태그는 여는 태그가 아니다."""
+        assert HiddenBlockPolicy.hidden_tokens(html) == []
+
+    def test_g1_real_block_after_comment_still_hidden(self):
+        html = "<!-- note --><style>a{width:{{m}}px}</style><p>x</p>"
+        assert HiddenBlockPolicy.hidden_tokens(html) == ["m"]
+
+    def test_g1_offsets_preserved_when_comment_masked(self):
+        html = "<!-- <style> --><style>{{m}}</style><p>{{m}}</p>"
+        restored, keys = HiddenBlockPolicy.restore_samples(
+            html, [_slot(key="m", sample_value="11")]
+        )
+        assert restored == "<!-- <style> --><style>11</style><p>{{m}}</p>"
+        assert keys == ["m"]
+
+    @pytest.mark.parametrize("html", [
+        "<style a" * 20000,           # '>' 없는 여는 태그 반복 (수정 전 31초)
+        "<style>" * 20000,            # 닫는 태그 없는 블록 반복 (수정 전 79초)
+        "<a " + 'x="y" ' * 5000,       # 닫히지 않은 태그 속성
+    ], ids=["open-no-gt", "no-close-tag", "unclosed-attrs"])
+    def test_g1_pathological_input_is_linear(self, html):
+        """Act-1: 최대 skeleton(5MB) 저장·채움 경로가 멈추지 않도록 선형 시간 보장."""
+        import time
+        started = time.perf_counter()
+        HiddenBlockPolicy.spans(html)
+        assert time.perf_counter() - started < 2.0
+
+    def test_hidden_tokens_in_order_without_duplicates(self):
+        html = "<style>{{b}} {{a}} {{b}}</style><p>{{c}}</p>"
+        assert HiddenBlockPolicy.hidden_tokens(html) == ["b", "a"]
+
+    def test_restore_samples_only_inside_hidden_blocks(self):
+        html = "<style>@page { size: 8.5in {{m}}in }</style><p>{{m}}월</p>"
+        restored, keys = HiddenBlockPolicy.restore_samples(
+            html, [_slot(key="m", sample_value="11")]
+        )
+        assert restored == "<style>@page { size: 8.5in 11in }</style><p>{{m}}월</p>"
+        assert keys == ["m"]
+
+    def test_restore_samples_keeps_unknown_key(self):
+        html = "<style>{{ghost}}</style>"
+        restored, keys = HiddenBlockPolicy.restore_samples(html, [_slot(key="m")])
+        assert restored == html
+        assert keys == []
+
+    def test_restore_samples_no_hidden_block_is_identity(self):
+        html = "<p>{{m}}</p>"
+        assert HiddenBlockPolicy.restore_samples(html, [_slot(key="m")]) == (html, [])
 
 
 class TestRegenPolicy:

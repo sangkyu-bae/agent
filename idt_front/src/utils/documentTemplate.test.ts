@@ -338,3 +338,60 @@ describe('sessionStorage 드래프트 (R4)', () => {
     expect(loadDraftFromSession()).toBeNull();
   });
 });
+
+// extractor-tokenize-style-skip Design §8.2 F-1~F-7: 숨은 요소 텍스트 제외 + 조각 style 보존
+describe('숨은 요소(style·script·noscript·template) 텍스트 제외', () => {
+  const monthSlot = slot({ key: 'm', label: '월', sample_value: '11' });
+  const STYLE = '<style>@page { size: 8.5in 11in }</style>';
+
+  it('F-1: body 안 style 은 건드리지 않고 본문 첫 출현을 토큰화한다', () => {
+    const html = `<html><head></head><body>${STYLE}<p>2026년 11월</p></body></html>`;
+    const result = tokenizeHtml(html, [monthSlot]);
+    expect(result.htmlSkeleton).toContain(STYLE);
+    expect(result.htmlSkeleton).toContain('<p>2026년 {{m}}월</p>');
+    expect(result.usedSlots).toHaveLength(1);
+  });
+
+  it('F-2: 예시값이 style 에만 있으면 missingSlots 로 분류하고 원본을 반환한다', () => {
+    const html = `<html><head></head><body>${STYLE}<p>본문</p></body></html>`;
+    const result = tokenizeHtml(html, [monthSlot]);
+    expect(result.usedSlots).toHaveLength(0);
+    expect(result.missingSlots).toHaveLength(1);
+    expect(result.htmlSkeleton).toBe(html);
+  });
+
+  it.each([
+    ['script', '<script>var n = 11;</script>'],
+    ['noscript', '<noscript>11</noscript>'],
+    ['template', '<template><p>11</p></template>'],
+  ])('F-3: %s 안의 텍스트는 매칭하지 않는다', (_tag, block) => {
+    const html = `<html><head></head><body>${block}<p>본문</p></body></html>`;
+    expect(tokenizeHtml(html, [monthSlot]).usedSlots).toHaveLength(0);
+  });
+
+  it('F-4: 조각 입력의 style 이 토큰화 결과에 남는다', () => {
+    const result = tokenizeHtml(`${STYLE}<p>2026년 11월</p>`, [monthSlot]);
+    expect(result.htmlSkeleton).toBe(`${STYLE}<p>2026년 {{m}}월</p>`);
+  });
+
+  it('F-5: htmlContainsText 는 style 에만 있는 텍스트를 false 로 본다', () => {
+    const html = `<html><head></head><body>${STYLE}<p>본문</p></body></html>`;
+    expect(htmlContainsText(html, '8.5in')).toBe(false);
+    expect(htmlContainsText(html, '본문')).toBe(true);
+  });
+
+  it('F-6: buildPreviewHtml 은 style 안에 mark 를 만들지 않는다', () => {
+    const html = `<html><head></head><body>${STYLE}<p>2026년 11월</p></body></html>`;
+    const { html: out, missingSlotKeys } = buildPreviewHtml(html, [monthSlot]);
+    expect(out).toContain(STYLE);
+    expect(out).toContain('<mark data-slot="m"');
+    expect(missingSlotKeys).toEqual([]);
+  });
+
+  it('F-7: head 의 style 은 기존처럼 그대로 유지된다', () => {
+    const html = `<!DOCTYPE html>\n<html><head>${STYLE}</head><body><p>2026년 11월</p></body></html>`;
+    expect(tokenizeHtml(html, [monthSlot]).htmlSkeleton).toBe(
+      `<!DOCTYPE html>\n<html><head>${STYLE}</head><body><p>2026년 {{m}}월</p></body></html>`,
+    );
+  });
+});
