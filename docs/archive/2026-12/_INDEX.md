@@ -28,6 +28,7 @@
 | ma-position-sizing | completed | 99.6% (Check 97.8% → Act-1 Minor 5, SC 5/7·SC-5 화면·SC-6 표본 대기, 로컬 재계산 청산 1건, PR #243) | 2026-12-05 | [ma-position-sizing/](ma-position-sizing/) |
 | ma-extra-confirmation | completed | 96.5% (Check 95.75% → G-1 테스트 강화·문서 동기화, SC 5/7·SC-5 화면·SC-6 실회차 대기, 로컬 강한 약세 재판정 막힘 대상 5/18·추가 차단 0, PR #246) | 2026-12-05 | [ma-extra-confirmation/](ma-extra-confirmation/) |
 | kb-delete-cleanup | completed | 100% (Check 95.4% → Act-1 Important 1·Minor 6, SC 7/7, PR #250) | 2026-12-06 | [kb-delete-cleanup/](kb-delete-cleanup/) |
+| kb-scope-publish-sync | completed | 98.4% (Check 95.4% → Act-1 Important 1·Minor 7, SC 6/7·SC-6 화면 대기, 실DB E2E 통과, PR #251) | 2026-12-06 | [kb-scope-publish-sync/](kb-scope-publish-sync/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -146,3 +147,9 @@
 | kb-delete-cleanup | 삭제 확인창의 KB 사용 에이전트 경고 — kb-scope-publish-sync 의 'KB 사용 에이전트 조회' 이후 연결. 지금은 정리 후 그 에이전트의 KB 검색이 빈 결과 | 후속 후보 | kb-scope-publish-sync 이후 |
 | kb-delete-cleanup | 로컬 실측 중 그래프 확장 훅이 Neo4j 인증 오류(best-effort, 정리 결과 무영향) — 로컬 Neo4j 접속 설정 확인 | 경미 | 그래프 기능 실측 시 |
 | kb-delete-cleanup | 다른 저장소(ES 인덱스·원본 파일)도 '이미 없음'을 성공으로 보는지 같은 기준으로 점검 | 후속 후보 | 저장소 삭제 경로 수정 시 |
+| **kb-scope-publish-sync** | **배포: 백엔드 → 프론트(마이그레이션 없음)**. 에이전트 공개 막힘은 기존 409 그대로이고 detail 만 `KB_SCOPE_TOO_NARROW` 구조로 바뀜(message 는 기존 문구) — 409 detail 을 문자열로 읽던 다른 클라이언트가 있으면 확인 | 배포 의존 | 다음 배포 |
+| kb-scope-publish-sync | SC-6 화면 확인 — KB 상세 '공개 범위' 카드·변경 모달·좁히기 409 목록, 공개 모달 확인 단계(넓히고 공개·남의 KB 안내·부서 선택) | 화면 | worktree·메인 서버 기동 시 |
+| kb-scope-publish-sync | `can_change=false`(남의 KB) 실DB 재현 — 로컬에 부서 소속 일반 사용자가 없음(ADMIN 7 하나). 시드에 일반 사용자 부서 배정 후 | 실측 | 시드 보강 시 |
+| kb-scope-publish-sync | 에이전트 부서 × KB 부서 일치 검사(A부서 공개 에이전트가 B부서 KB 사용 통과) — Plan 범위 밖 | 후속 후보 | 요청 시 |
+| kb-scope-publish-sync | 실행 경로 KB 범위 검사 없음 — 좁히기 409 로 예방하지만 실행 시 kb_id 필터만 씀 | 후속 후보 | 권한 강화 시 |
+| kb-scope-publish-sync | KB 삭제 확인창의 사용 에이전트 경고(kb-delete-cleanup 이월)에 `KbAgentUsageReader` 재사용 가능 | 후속 후보 | KB 삭제 UX 작업 시 |
