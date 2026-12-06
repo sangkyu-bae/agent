@@ -40,6 +40,9 @@ const getMutationError = (error: Error | null): string | null => {
 const KnowledgeBasesPage = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  // kb-delete-cleanup §6 — 정리 결과 안내(성공)·일부 실패 안내(확인창 유지)
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
+  const [partialError, setPartialError] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
@@ -62,6 +65,12 @@ const KnowledgeBasesPage = () => {
           문서를 지식베이스 단위로 모아두면 에이전트가 그 범위만 검색합니다.
         </p>
 
+        {deleteNotice && (
+          <p role="status" className="mt-4 text-[13px] text-zinc-600">
+            {deleteNotice}
+          </p>
+        )}
+
         <div className="mt-6">
           <KnowledgeBaseTable
             knowledgeBases={knowledgeBases}
@@ -76,6 +85,7 @@ const KnowledgeBasesPage = () => {
             }}
             onDelete={(kbId) => {
               deleteMutation.reset();
+              setDeleteNotice(null); // Analysis G-6
               setDeleteTarget(kbId);
             }}
           />
@@ -103,15 +113,31 @@ const KnowledgeBasesPage = () => {
         <DeleteKnowledgeBaseDialog
           isOpen={deleteTarget !== null}
           kbName={deleteTargetKb?.name ?? ''}
-          onClose={() => setDeleteTarget(null)}
+          onClose={() => {
+            setPartialError(null);
+            setDeleteTarget(null);
+          }}
           onConfirm={() => {
             if (!deleteTarget) return;
+            const name = deleteTargetKb?.name ?? '';
+            setPartialError(null);
             deleteMutation.mutate(deleteTarget, {
-              onSuccess: () => setDeleteTarget(null),
+              onSuccess: (res) => {
+                if (!res.kb_deleted) {
+                  setPartialError(
+                    `문서 ${res.failed_documents}건을 지우지 못했습니다. 잠시 후 다시 시도해 주세요.`,
+                  );
+                  return;
+                }
+                setDeleteNotice(
+                  `${name} 지식베이스와 문서 ${res.documents_deleted}건을 지웠습니다.`,
+                );
+                setDeleteTarget(null);
+              },
             });
           }}
           isPending={deleteMutation.isPending}
-          error={getMutationError(deleteMutation.error)}
+          error={partialError ?? getMutationError(deleteMutation.error)}
         />
       </div>
     </div>

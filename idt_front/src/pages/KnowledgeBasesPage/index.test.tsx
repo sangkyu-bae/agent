@@ -226,6 +226,51 @@ describe('KnowledgeBasesPage — kb-management-ui', () => {
     );
   });
 
+  it('F1 확인창은 되돌릴 수 없다고 알리고, 삭제 후 정리된 문서 수를 보인다', async () => {
+    renderPage();
+    await screen.findByText('전사 규정');
+    await userEvent.click(screen.getByRole('button', { name: '전사 규정 삭제' }));
+    expect(
+      screen.getByText(/문서와 검색 데이터가 함께 지워지며 되돌릴 수 없습니다/),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '삭제' }));
+    expect(
+      await screen.findByText('전사 규정 지식베이스와 문서 3건을 지웠습니다.'),
+    ).toBeInTheDocument();
+    // Analysis G-6 — 다음 삭제를 시작하면 이전 안내는 지운다
+    await userEvent.click(screen.getByRole('button', { name: '전사 규정 삭제' }));
+    expect(
+      screen.queryByText('전사 규정 지식베이스와 문서 3건을 지웠습니다.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('F1 일부 문서를 못 지우면 확인창을 닫지 않고 다시 시도를 안내한다', async () => {
+    server.use(
+      http.delete(`*${API_ENDPOINTS.KNOWLEDGE_BASE_DETAIL(':kbId')}`, ({ params }) =>
+        HttpResponse.json({
+          kb_id: params.kbId,
+          message: 'Some documents could not be deleted. Try again.',
+          documents_deleted: 1,
+          qdrant_chunks: 10,
+          es_chunks: 10,
+          failed_documents: 2,
+          collection_deleted: false,
+          kb_deleted: false,
+        }),
+      ),
+    );
+    renderPage();
+    await screen.findByText('전사 규정');
+    await userEvent.click(screen.getByRole('button', { name: '전사 규정 삭제' }));
+    await userEvent.click(screen.getByRole('button', { name: '삭제' }));
+    expect(
+      await screen.findByText(
+        '문서 2건을 지우지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('지식베이스 삭제')).toBeInTheDocument();
+  });
+
   it('소유자가 아니면 삭제 버튼이 노출되지 않는다 (D8)', async () => {
     renderPage();
     await screen.findByText('전사 규정');

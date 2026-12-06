@@ -50,6 +50,7 @@ from src.application.knowledge_base.search_use_case import KbSearchUseCase
 from src.application.knowledge_base.upload_use_case import (
     KnowledgeBaseUploadUseCase,
 )
+from src.application.knowledge_base.cleanup_use_case import KbCleanupUseCase
 from src.application.knowledge_base.use_case import KnowledgeBaseUseCase
 from src.application.section_summary.query_use_case import (
     SectionSummaryQueryUseCase,
@@ -61,6 +62,7 @@ from src.application.section_summary.schemas import (
 from src.domain.auth.entities import User
 from src.domain.collection.permission_schemas import CollectionScope
 from src.domain.kb_default_setting.errors import KbDefaultsNotConfiguredError
+from src.domain.knowledge_base.cleanup import KbPurgeResult
 from src.domain.knowledge_base.entities import KnowledgeBase
 from src.domain.knowledge_base.search_schemas import KbSearchRequest
 from src.interfaces.dependencies.auth import get_current_user
@@ -95,6 +97,10 @@ def get_list_kb_documents_use_case() -> "ListKbDocumentsUseCase":
 
 
 def get_delete_kb_document_use_case() -> "DeleteKbDocumentUseCase":
+    raise NotImplementedError
+
+
+def get_kb_cleanup_use_case() -> KbCleanupUseCase:
     raise NotImplementedError
 
 
@@ -181,6 +187,46 @@ class KbCreateResponse(BaseModel):
 class KbMessageResponse(BaseModel):
     kb_id: str
     message: str
+
+
+class KbPurgeFailureItem(BaseModel):
+    document_id: str
+    reason: str  # busy | store_error
+
+
+class KbDeleteResponse(KbMessageResponse):
+    """kb-delete-cleanup §4.1 — 정리 결과. 일부 실패면 kb_deleted=false.
+
+    다시 호출하면 남은 문서만 이어서 지운다.
+    """
+
+    documents_deleted: int
+    qdrant_chunks: int
+    es_chunks: int
+    failed_documents: int
+    failed: list[KbPurgeFailureItem] = Field(default_factory=list)
+    collection_deleted: bool
+    kb_deleted: bool
+
+
+class KbPurgeResultItem(BaseModel):
+    kb_id: str
+    documents_deleted: int
+    qdrant_chunks: int
+    es_chunks: int
+    failed: list[KbPurgeFailureItem]
+    collection_deleted: bool
+    kb_deleted: bool
+
+
+class KbCleanupDeletedRequest(BaseModel):
+    kb_ids: list[str] | None = None
+
+
+class KbCleanupDeletedResponse(BaseModel):
+    results: list[KbPurgeResultItem]
+    total_documents_deleted: int
+    total_failed: int
 
 
 class QuickKbDocumentResult(BaseModel):
@@ -464,6 +510,27 @@ async def quick_create_knowledge_base(
     )
 
 
+@router.post("/admin/cleanup-deleted", response_model=KbCleanupDeletedResponse)
+async def cleanup_deleted_knowledge_bases(
+    body: KbCleanupDeletedRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    use_case: KbCleanupUseCase = Depends(get_kb_cleanup_use_case),
+):
+    """kb-delete-cleanup §4.2 — 이미 삭제된 KB 의 잔여물 일괄 정리 (관리자, 멱등)."""
+    request_id = str(uuid.uuid4())
+    try:
+        results = await use_case.cleanup_deleted(
+            current_user, body.kb_ids if body else None, request_id
+        )
+    except (PermissionError, ValueError) as e:
+        _raise_http(e)
+    return KbCleanupDeletedResponse(
+        results=[_purge_item(r) for r in results],
+        total_documents_deleted=sum(r.documents_deleted for r in results),
+        total_failed=sum(len(r.failed) for r in results),
+    )
+
+
 @router.post("", status_code=201, response_model=KbCreateResponse)
 async def create_knowledge_base(
     body: CreateKnowledgeBaseBody,
@@ -579,23 +646,52 @@ async def update_kb_chunking_settings(
     return _to_kb_info(kb)
 
 
-@router.delete("/{kb_id}", response_model=KbMessageResponse)
+@router.delete("/{kb_id}", response_model=KbDeleteResponse)
 async def delete_knowledge_base(
     kb_id: str,
     current_user: User = Depends(get_current_user),
-    use_case: KnowledgeBaseUseCase = Depends(get_knowledge_base_use_case),
+    use_case: KbCleanupUseCase = Depends(get_kb_cleanup_use_case),
 ):
+    """kb-delete-cleanup §4.1 — 소속 문서·청크·원본·자동 컬렉션까지 지운다."""
     request_id = str(uuid.uuid4())
     try:
-        await use_case.delete(kb_id, current_user, request_id)
+        result = await use_case.delete_kb(kb_id, current_user, request_id)
     except (PermissionError, ValueError) as e:
         _raise_http(e)
-    return KbMessageResponse(
+    message = (
+        f"Knowledge base deleted with {result.documents_deleted} documents."
+        if result.kb_deleted
+        else "Some documents could not be deleted. Try again."
+    )
+    return KbDeleteResponse(
         kb_id=kb_id,
-        message=(
-            "Knowledge base deleted. "
-            "Stored vectors remain until cleanup."
-        ),
+        message=message,
+        documents_deleted=result.documents_deleted,
+        qdrant_chunks=result.qdrant_chunks,
+        es_chunks=result.es_chunks,
+        failed_documents=len(result.failed),
+        failed=_failure_items(result),
+        collection_deleted=result.collection_deleted,
+        kb_deleted=result.kb_deleted,
+    )
+
+
+def _failure_items(result: KbPurgeResult) -> list[KbPurgeFailureItem]:
+    return [
+        KbPurgeFailureItem(document_id=f.document_id, reason=f.reason)
+        for f in result.failed
+    ]
+
+
+def _purge_item(result: KbPurgeResult) -> KbPurgeResultItem:
+    return KbPurgeResultItem(
+        kb_id=result.kb_id,
+        documents_deleted=result.documents_deleted,
+        qdrant_chunks=result.qdrant_chunks,
+        es_chunks=result.es_chunks,
+        failed=_failure_items(result),
+        collection_deleted=result.collection_deleted,
+        kb_deleted=result.kb_deleted,
     )
 
 

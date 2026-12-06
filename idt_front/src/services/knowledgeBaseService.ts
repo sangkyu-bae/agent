@@ -11,7 +11,7 @@ import type {
   KbDocumentChunksResponse,
   KbDocumentListResponse,
   KbDocumentSummaryResponse,
-  KbMessageResponse,
+  KbDeleteResponse,
   KbSearchHistoryResponse,
   KbSearchRequest,
   KbSearchResponse,
@@ -72,8 +72,8 @@ const knowledgeBaseService = {
     return data;
   },
 
-  deleteKnowledgeBase: async (kbId: string): Promise<KbMessageResponse> => {
-    const { data } = await authApiClient.delete<KbMessageResponse>(
+  deleteKnowledgeBase: async (kbId: string): Promise<KbDeleteResponse> => {
+    const { data } = await authApiClient.delete<KbDeleteResponse>(
       API_ENDPOINTS.KNOWLEDGE_BASE_DETAIL(kbId),
     );
     return data;
