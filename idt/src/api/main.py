@@ -2895,11 +2895,23 @@ def get_feedback_wiki_service() -> FeedbackWikiService:
             logger=app_logger,
             llm_provider=get_utility_llm_provider(),
         )
+
+        def _feedback_repo_builder(session: AsyncSession):
+            # feedback-wiki-draft-repo-fix §2.1 (Plan SC-1): 다른 위키 서비스와 같은
+            # 저장소(임베딩·벡터 스토어·컬렉션). 무거운 클라이언트는 첫 초안 생성 때
+            # 앱 전역 싱글턴으로 초기화한다 — 기동 지연 없음.
+            embedding, vector_store, wiki_collection = get_wiki_vector_stack()
+            return WikiArticleRepository(
+                session=session, logger=app_logger, embedding=embedding,
+                vector_store=vector_store, collection_name=wiki_collection,
+            )
+
         _feedback_wiki_singleton = FeedbackWikiService(
             session_factory=get_session_factory(),
             distiller=distiller,
             logger=app_logger,
             enabled=settings.wiki_feedback_draft_enabled,
+            repo_builder=_feedback_repo_builder,
             reinforce_enabled=settings.wiki_feedback_reinforce_enabled,
         )
     return _feedback_wiki_singleton
