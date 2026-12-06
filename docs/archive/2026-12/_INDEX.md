@@ -27,6 +27,7 @@
 | document-generator-evidence-budget | completed | ≈96.8% (Check 95.25% → Act-1 Minor 5, SC 7/7, 삼성전자 보고서 실런 근거 20,000자·워커 5개·재무/시세 수치 반영, PR #242) | 2026-12-05 | [document-generator-evidence-budget/](document-generator-evidence-budget/) |
 | ma-position-sizing | completed | 99.6% (Check 97.8% → Act-1 Minor 5, SC 5/7·SC-5 화면·SC-6 표본 대기, 로컬 재계산 청산 1건, PR #243) | 2026-12-05 | [ma-position-sizing/](ma-position-sizing/) |
 | ma-extra-confirmation | completed | 96.5% (Check 95.75% → G-1 테스트 강화·문서 동기화, SC 5/7·SC-5 화면·SC-6 실회차 대기, 로컬 강한 약세 재판정 막힘 대상 5/18·추가 차단 0, PR #246) | 2026-12-05 | [ma-extra-confirmation/](ma-extra-confirmation/) |
+| kb-delete-cleanup | completed | 100% (Check 95.4% → Act-1 Important 1·Minor 6, SC 7/7, PR #250) | 2026-12-06 | [kb-delete-cleanup/](kb-delete-cleanup/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -141,3 +142,7 @@
 | ma-extra-confirmation | SC-5 판단표 '약세 추가 확인' 행 화면 확인 | 화면 | 프론트 띄울 때 |
 | ma-extra-confirmation | live 전환 판단 — 약세 체제 표본 20건 이상, 막힘 대상·추가 차단 수와 주도 업종 '모름' 비율(로컬 강한 약세 45건은 전부 브리프 이전이라 업종 모름). `> 0` 이 빡빡하면 금액 문턱을 `judgement_params` 로 | 설정 결정 | 표본 20건 이상 |
 | ma-extra-confirmation | 설정 탭 '저장' 테스트 3개(index·positionSizing·extraConfirmation)가 시장 분석 묶음 실행 때 5초 제한을 간헐 초과(단독 통과) — 설정 카드 증가. 카드 접기·탭 분리 또는 제한 상향 (ma-regime-price-limits 이월과 같은 문제) | 화면 | 설정 탭 정리 시 |
+| **kb-delete-cleanup** | **배포: 백엔드 → 프론트(마이그레이션 없음), 배포 후 관리자 `POST /api/v1/knowledge-bases/admin/cleanup-deleted` 1회** — 운영에 쌓인 삭제 KB 의 문서·청크·원본·자동 컬렉션을 지움(되돌릴 수 없음, 공유 컬렉션은 유지) | 배포 의존 | 다음 배포 |
+| kb-delete-cleanup | 삭제 확인창의 KB 사용 에이전트 경고 — kb-scope-publish-sync 의 'KB 사용 에이전트 조회' 이후 연결. 지금은 정리 후 그 에이전트의 KB 검색이 빈 결과 | 후속 후보 | kb-scope-publish-sync 이후 |
+| kb-delete-cleanup | 로컬 실측 중 그래프 확장 훅이 Neo4j 인증 오류(best-effort, 정리 결과 무영향) — 로컬 Neo4j 접속 설정 확인 | 경미 | 그래프 기능 실측 시 |
+| kb-delete-cleanup | 다른 저장소(ES 인덱스·원본 파일)도 '이미 없음'을 성공으로 보는지 같은 기준으로 점검 | 후속 후보 | 저장소 삭제 경로 수정 시 |
