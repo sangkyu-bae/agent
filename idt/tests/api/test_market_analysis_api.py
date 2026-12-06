@@ -608,3 +608,26 @@ def test_position_sizing_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "position_sizing_mode": "on"}
     )
     assert res.status_code == 422
+
+
+def test_extra_confirmation_in_settings():
+    """ma-extra-confirmation §4 — 설정에 모드·체제별 개수, 잘못된 모드는 422."""
+    client, api = _client()
+    body = client.get(f"{BASE}/settings").json()
+    assert body["extra_confirmation_mode"] == "shadow"
+    assert body["extra_confirmation_by_regime"]["bear"] == 1
+    client.put(
+        f"{BASE}/settings",
+        json={
+            **SETTINGS_BODY,
+            "extra_confirmation_mode": "live",
+            "extra_confirmation_by_regime": {"bear": 2},
+        },
+    )
+    saved = api.update_settings.execute.call_args.args[0]
+    assert saved.extra_confirmation_mode == "live"
+    assert saved.extra_confirmation_by_regime == {"bear": 2}
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "extra_confirmation_mode": "on"}
+    )
+    assert res.status_code == 422

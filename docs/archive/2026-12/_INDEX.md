@@ -26,6 +26,7 @@
 | ma-server-f1-f3 | completed | 98.6% (Check 97.9% → Act-1 Minor 2, SC 7/8·SC-6 화면 확인 대기, 31종목 재현 판정 가능 96.8%·실회차 597, PR #239) | 2026-12-05 | [ma-server-f1-f3/](ma-server-f1-f3/) |
 | document-generator-evidence-budget | completed | ≈96.8% (Check 95.25% → Act-1 Minor 5, SC 7/7, 삼성전자 보고서 실런 근거 20,000자·워커 5개·재무/시세 수치 반영, PR #242) | 2026-12-05 | [document-generator-evidence-budget/](document-generator-evidence-budget/) |
 | ma-position-sizing | completed | 99.6% (Check 97.8% → Act-1 Minor 5, SC 5/7·SC-5 화면·SC-6 표본 대기, 로컬 재계산 청산 1건, PR #243) | 2026-12-05 | [ma-position-sizing/](ma-position-sizing/) |
+| ma-extra-confirmation | completed | 96.5% (Check 95.75% → G-1 테스트 강화·문서 동기화, SC 5/7·SC-5 화면·SC-6 실회차 대기, 로컬 강한 약세 재판정 막힘 대상 5/18·추가 차단 0, PR #246) | 2026-12-05 | [ma-extra-confirmation/](ma-extra-confirmation/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -135,3 +136,8 @@
 | ma-position-sizing | live 전환 판단 — 판단표 '축소' 수와 scratchpad `sizing_replay.py`(1슬롯 대비 누적 수익률·최대 낙폭)로 결정. 로컬 청산 표본은 판단 있는 1건(strong_bear -9.42%)뿐 | 설정 결정 | 표본 20건 이상 |
 | ma-position-sizing | G-6 `judgement._gate_and_enter` 약 170줄(기존 40줄 초과, 이번 +4줄) — 단계별 함수 분리 | 기존 부채 | judgement 정리 시 |
 | ma-position-sizing | 실계좌·모의투자 주문 연동, 원 단위 원금 표시는 범위 밖(사용자 결정). prism 은 KIS 실계좌 주문을 따로 둠 | 참고 | 요청 시 |
+| **ma-extra-confirmation** | **배포 순서: V119 → 백엔드 → 프론트** (V118 다음, 지침·MCP 변경 없음). V119 는 `ma_setting.extra_confirmation_mode`(기본 shadow)·`extra_confirmation_by_regime` 추가라 미적용 시 설정 조회(ORM 매핑)부터 실패. 로컬은 적용됨 | 배포 의존 | **배포 전 필수** |
+| ma-extra-confirmation | SC-6 실회차 shadow 기록 — 2026-12-05(토) 회차 659 는 휴장 skipped. 평일 장중, 약세 체제가 아니면 중립 필요 개수를 잠깐 1 로(scratchpad `xc/set_xc.py 1` → run-now → `set_xc.py 0`) | 실측 | 평일 장중 |
+| ma-extra-confirmation | SC-5 판단표 '약세 추가 확인' 행 화면 확인 | 화면 | 프론트 띄울 때 |
+| ma-extra-confirmation | live 전환 판단 — 약세 체제 표본 20건 이상, 막힘 대상·추가 차단 수와 주도 업종 '모름' 비율(로컬 강한 약세 45건은 전부 브리프 이전이라 업종 모름). `> 0` 이 빡빡하면 금액 문턱을 `judgement_params` 로 | 설정 결정 | 표본 20건 이상 |
+| ma-extra-confirmation | 설정 탭 '저장' 테스트 3개(index·positionSizing·extraConfirmation)가 시장 분석 묶음 실행 때 5초 제한을 간헐 초과(단독 통과) — 설정 카드 증가. 카드 접기·탭 분리 또는 제한 상향 (ma-regime-price-limits 이월과 같은 문제) | 화면 | 설정 탭 정리 시 |

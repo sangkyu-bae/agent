@@ -223,6 +223,8 @@ export interface MarketDecision {
     correlation?: CorrelationRecord;
     // ma-distribution-days §3.4 — 시장 분산일 (모드 off 면 없다)
     distribution?: DistributionRecord;
+    // ma-extra-confirmation §3.4 — 약세 체제 추가 확인 (필요 0·모드 off 면 없다)
+    extra_confirmation?: ExtraConfirmationRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
     disclosures?: DisclosureGateRecord;
     // ma-entry-gate-diagnostics §3.2 — 매수 가격 조건 진단 (이전 판단에는 없다)
@@ -445,6 +447,9 @@ export interface MarketAnalysisSettings {
   position_sizing_mode: string;
   reduced_slot_weight: number;
   sizing_score_margin: number;
+  // ma-extra-confirmation §3.2 — 약세 체제 추가 확인 off|shadow|live · 체제별 필요 개수 0~2
+  extra_confirmation_mode: string;
+  extra_confirmation_by_regime: Record<string, number>;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -632,6 +637,8 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   CORRELATION_LIMIT: '보유 종목과 동반 등락',
   // ma-distribution-days §3.1 — live 모드 시장 분산일
   DISTRIBUTION_DAYS: '시장 분산일 과다',
+  // ma-extra-confirmation §5 — live 모드 약세 체제 추가 확인
+  EXTRA_CONFIRMATION: '약세 추가 확인 부족',
   // §5.2 — 매수 판단의 미진입 코드
   SCORE_LOW: '점수 낮음',
   FUNDAMENTAL_FAIL: '재무 확인 미달',
@@ -727,6 +734,7 @@ export const SHADOW_DEVICE_LABELS: Record<string, string> = {
   fundamental_gate: '약세장 재무 게이트',
   correlation: '보유 동반 등락',
   distribution: '시장 분산일',
+  extra_confirmation: '약세 추가 확인',
   industry_f2: 'F2 서버 판정',
   fundamental_f13: 'F1·F3 서버 판정',
   macro: '시장 브리프 보정',
@@ -901,6 +909,26 @@ export interface DistributionRecord {
   days?: string[];
   would_block?: boolean;
 }
+
+/** ma-extra-confirmation §3.4 — 판정 예외면 mode·regime·error 만 온다 */
+export interface ExtraConfirmationRecord {
+  mode: string;
+  regime: string;
+  error?: string;
+  required?: number;
+  met?: string[];
+  missed?: string[];
+  unknown?: string[];
+  smart_net_5d?: number | null;
+  macro_codes?: string[] | null;
+  would_block?: boolean;
+}
+
+// ma-extra-confirmation §5 — 확인 요소 이름
+export const EXTRA_CONFIRMATION_FACTOR_LABELS: Record<string, string> = {
+  flow: '수급',
+  leader: '주도 업종',
+};
 
 /** ma-correlation-guard §3.4 — 대상 일봉이 없으면 mode·error 만 온다. corr null 은 판정 불가 */
 export interface CorrelationRecord {

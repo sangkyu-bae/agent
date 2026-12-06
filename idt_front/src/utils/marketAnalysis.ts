@@ -1,6 +1,7 @@
 // stock-analysis-agents §9 — 시장 분석 화면 표시용 순수 함수.
 import { ApiError } from '@/services/api/ApiError';
 import {
+  EXTRA_CONFIRMATION_FACTOR_LABELS,
   F3_BASIS_LABELS,
   FUNDAMENTAL_RESULT_LABELS,
   MACRO_CODE_LABELS,
@@ -343,6 +344,22 @@ export const decisionDistributionNote = (gate: MarketDecision['gate']): string |
   return `분산일 — ${d.index} ${d.count}/${d.window} (기준 ${d.threshold}) · ${mode}${verdict}`;
 };
 
+/** ma-extra-confirmation §5 — 약세 추가 확인 한 줄 (기록 없으면 null) */
+export const decisionExtraConfirmationNote = (gate: MarketDecision['gate']): string | null => {
+  const x = gate?.extra_confirmation;
+  if (!x) return null;
+  const mode = MACRO_MODE_LABELS[x.mode] ?? x.mode;
+  if (x.error) return `약세 추가 확인 — ${x.error} · ${mode}`;
+  const names = (list: string[] | undefined) =>
+    list?.length ? list.map((f) => EXTRA_CONFIRMATION_FACTOR_LABELS[f] ?? f).join('·') : '없음';
+  const regime = REGIME_LABELS[x.regime] ?? x.regime;
+  const parts = [`충족 ${names(x.met)}`];
+  if (x.missed?.length) parts.push(`미충족 ${names(x.missed)}`);
+  if (x.unknown?.length) parts.push(`모름 ${names(x.unknown)}`);
+  const verdict = x.would_block ? ' · 막힘 대상' : '';
+  return `약세 추가 확인 — ${regime} ${x.required}개 필요 · ${parts.join(' · ')} · ${mode}${verdict}`;
+};
+
 /** ma-reentry-guard §5 — 판단 임계값의 냉각 일수 (없으면 기본 14) */
 export const reentryDays = (params: Record<string, unknown> | null | undefined): number => {
   const days = Number(params?.reentry_cooldown_days);
@@ -389,4 +406,5 @@ export const hasDecisionEvidence = (
   decisionFundamentalGateNote(d.gate) !== null ||
   decisionJournalRecallNote(d.gate) !== null ||
   decisionCorrelationNote(d.gate) !== null ||
-  decisionDistributionNote(d.gate) !== null;
+  decisionDistributionNote(d.gate) !== null ||
+  decisionExtraConfirmationNote(d.gate) !== null;
