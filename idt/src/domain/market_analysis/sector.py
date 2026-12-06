@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
+from src.domain.market_analysis.finance_sector import REFINED_SECTOR_NAMES
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
 # KIS 업종 지수 마스터(idxcode.mst)의 업종명
@@ -144,6 +145,10 @@ class SectorInfo:
     reason: str | None = None
     """미확인 사유 (Check I-1) — KIS 의 NOT_LISTED · MASTER_NO_SECTOR ·
     UNKNOWN_SECTOR_CODE, 조회 자체가 실패하면 SOURCE_UNAVAILABLE."""
+    refined_from: str | None = None
+    """ma-finance-sector-split §3.2 — 재분류 전 업종('금융'). 안 했으면 None."""
+    rule: str | None = None
+    """재분류 규칙 (FinanceRule 값)."""
 
     @classmethod
     def unknown(
@@ -166,6 +171,8 @@ class SectorInfo:
             "level": self.level,
             "board": self.board,
             "reason": self.reason,
+            "refined_from": self.refined_from,
+            "rule": self.rule,
         }
 
 
@@ -203,6 +210,8 @@ class SectorConcentrationPolicy:
 
 
 UNKNOWN_SECTOR_LABEL = "미확인"
+# ma-finance-sector-split §3.3 — 재분류 업종명(지주회사·스팩)도 이름 그대로 센다
+_DISTRIBUTION_NAMES = KIS_SECTOR_NAMES | REFINED_SECTOR_NAMES
 
 
 def sector_distribution(names: Sequence[str | None]) -> list[dict[str, object]]:
@@ -214,7 +223,7 @@ def sector_distribution(names: Sequence[str | None]) -> list[dict[str, object]]:
         return []
     counts: dict[str, int] = {}
     for name in names:
-        key = name if name in KIS_SECTOR_NAMES else UNKNOWN_SECTOR_LABEL
+        key = name if name in _DISTRIBUTION_NAMES else UNKNOWN_SECTOR_LABEL
         counts[key] = counts.get(key, 0) + 1
     total = Decimal(len(names))
     ordered = sorted(

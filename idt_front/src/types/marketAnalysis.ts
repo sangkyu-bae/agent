@@ -789,6 +789,10 @@ export interface ReportSector {
   source: string;
   level: string | null;
   board?: string | null;
+  /** ma-finance-sector-split — 재분류 전 업종('금융'). 재분류하지 않았으면 null */
+  refined_from?: string | null;
+  /** 재분류 규칙 (spac_name·ksic_securities·ksic_insurance·finance_name·holding·other) */
+  rule?: string | null;
 }
 
 /** 서버가 계산한 판단 사실 — 백엔드 JudgementFacts.to_dict (숫자는 문자열) */
@@ -839,6 +843,8 @@ export const FUNDAMENTAL_RESULT_LABELS: Record<string, string> = {
 export const SECTOR_SOURCE_LABELS: Record<string, string> = {
   kis: 'KIS 업종',
   dart: 'DART 업종 보충',
+  // ma-finance-sector-split — KIS '금융' 대분류를 DART 회사명·KSIC 로 다시 나눔
+  'kis+dart': 'KIS 금융 → DART 재분류',
 };
 
 export const EVIDENCE_STATUS_KEY_LABELS: Record<string, string> = {

@@ -344,6 +344,10 @@ def sector_check(
         "overlap": overlap,
         "reasons": list(reasons) if known.name else ["SECTOR_UNKNOWN"],
     }
+    # ma-finance-sector-split §3.4 — 재분류했을 때만 근거를 남긴다(이전 기록 모양 유지)
+    if known.refined_from is not None:
+        record["refined_from"] = known.refined_from
+        record["rule"] = known.rule
     return reasons, record
 
 
