@@ -321,6 +321,9 @@ export const API_ENDPOINTS = {
   PROMPT_SESSION_BIND: (sessionId: string) =>
     `/api/v1/prompt-composer/sessions/${sessionId}`,
 
+  // Document Generator (builder-doc-type-guard §4.1): 문서 유형 초안 (무저장)
+  DOCUMENT_GENERATOR_OUTLINE_DRAFT: '/api/v1/document-generator/outline-draft',
+
   // Document Extractor (document-template-extractor)
   DOCUMENT_EXTRACTOR_EXTRACT: '/api/v1/document-extractor/extract',
   DOCUMENT_EXTRACTOR_REFINE: '/api/v1/document-extractor/refine',

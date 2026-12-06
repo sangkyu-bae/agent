@@ -4,6 +4,8 @@
 // 참고 문서 블록 위에 더한다. 0건이면 화면은 기존과 동일하다 (SC-2).
 import KnowledgeDocsBlock from '@/components/agent-builder/KnowledgeDocsBlock';
 import FormTemplateRequestCard from './FormTemplateRequestCard';
+import GenerationTypeRequestCard from './GenerationTypeRequestCard';
+import type { GenerationTypeRequestCardProps } from './GenerationTypeRequestCard';
 import { DOCUMENT_REQUEST_KIND } from '@/types/agentPipeline';
 import type { PipelineDocumentRequest } from '@/types/agentPipeline';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
@@ -26,6 +28,11 @@ interface DocumentsStepProps {
   templateBusy?: boolean;
   onTemplateDraftChange?: (draft: DocumentExtractorDraft | null) => void;
   onTemplateBusyChange?: (busy: boolean) => void;
+  /**
+   * builder-doc-type-guard §5.1: 확정 도구에 문서생성기가 있을 때만 부모가 넘긴다.
+   * 없으면 화면은 기존과 같다.
+   */
+  generator?: Omit<GenerationTypeRequestCardProps, 'locked'>;
 }
 
 const DocumentsStep = ({
@@ -43,14 +50,17 @@ const DocumentsStep = ({
   templateBusy = false,
   onTemplateDraftChange,
   onTemplateBusyChange,
+  generator,
 }: DocumentsStepProps) => {
   const formRequest = documentRequests.find(
     (r) => r.kind === DOCUMENT_REQUEST_KIND.FORM_TEMPLATE,
   );
   const templateReady = templateDraft?.confirmed === true;
-  // FR-14: 양식 확정 또는 KB 연결 중 하나면 [계속] 가능
-  const canContinue = templateReady || Boolean(attachedKbId);
-  const lockedLabel = attachedKbId || templateReady ? '✓ 문서 연결 완료' : '✓ 건너뜀';
+  const generatorReady = generator?.confirmed === true;
+  // FR-14 + builder-doc-type-guard: 양식 확정·문서 유형 확정·KB 연결 중 하나면 [계속] 가능
+  const canContinue = templateReady || generatorReady || Boolean(attachedKbId);
+  const lockedLabel =
+    attachedKbId || templateReady || generatorReady ? '✓ 문서 연결 완료' : '✓ 건너뜀';
 
   return (
     <div className="space-y-4">
@@ -77,6 +87,8 @@ const DocumentsStep = ({
           onBusyChange={(busy) => onTemplateBusyChange?.(busy)}
         />
       )}
+
+      {generator && <GenerationTypeRequestCard {...generator} locked={locked} />}
 
       <KnowledgeDocsBlock
         mode="wizard"

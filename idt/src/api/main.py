@@ -219,6 +219,10 @@ from src.api.routes.intent_router import (
     router as intent_router,
     get_analyze_intent_use_case,
 )
+from src.api.routes.document_generator_router import (
+    router as document_generator_router,
+    get_draft_generation_outline_use_case,
+)
 from src.api.routes.document_extractor_router import (
     router as document_extractor_router,
     get_extract_document_use_case,
@@ -1288,6 +1292,25 @@ def _document_template_archive_dir() -> str:
     return settings.document_template_dir or os.path.join(
         "uploads", "document_templates"
     )
+
+
+def create_draft_generation_outline_factory():
+    """builder-doc-type-guard Design §2.3 — 초안 UseCase 는 상태가 없어 1회 생성 공유."""
+    from langchain_openai import ChatOpenAI
+
+    from src.application.document_generator.outline_draft_use_case import (
+        DraftGenerationOutlineUseCase,
+    )
+
+    use_case = DraftGenerationOutlineUseCase(
+        llm=ChatOpenAI(
+            model=settings.openai_llm_model,
+            api_key=settings.openai_api_key,
+            temperature=0,
+        ),
+        logger=get_app_logger(),
+    )
+    return lambda: use_case
 
 
 def create_document_extractor_factories():
@@ -6845,6 +6868,11 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_cleanup_jobs_use_case] = _bj_cleanup_f
     app.dependency_overrides[get_list_my_schedules_use_case] = _bj_my_sch_f
 
+    # builder-doc-type-guard Design §4.1: 문서 유형 초안 (무저장, LLM 1회)
+    app.dependency_overrides[get_draft_generation_outline_use_case] = (
+        create_draft_generation_outline_factory()
+    )
+
     # document-template-extractor Design §6: extract/refine/files DI
     _de_extract_f, _de_refine_f = create_document_extractor_factories()
     app.dependency_overrides[get_extract_document_use_case] = _de_extract_f
@@ -7472,6 +7500,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_attachment_router)
     app.include_router(intent_router)
     app.include_router(document_extractor_router)
+    app.include_router(document_generator_router)
     app.include_router(retrieval_router)
     app.include_router(routed_retrieval_router)
     app.include_router(hybrid_search_router)

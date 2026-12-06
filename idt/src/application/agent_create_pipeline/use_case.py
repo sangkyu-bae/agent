@@ -339,6 +339,9 @@ class AgentCreatePipelineUseCase:
         PipelinePolicy.validate_template_tools(
             tool_ids, has_template=ctx.document_template is not None
         )
+        # Design Ref: builder-doc-type-guard §6.1 — 파이프라인은 문서 유형을
+        # 받지 않으므로 문서생성기가 있으면 저장 전에 거부한다.
+        PipelinePolicy.validate_generator_tools(tool_ids, has_generation_type=False)
         request = CreateAgentRequest(
             user_request=ctx.user_request[:1000],
             name=PipelinePolicy.resolve_agent_name(

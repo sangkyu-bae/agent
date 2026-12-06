@@ -64,3 +64,29 @@ export const EMPTY_GENERATOR_DRAFT: DocumentGeneratorDraft = {
 export const DOCUMENT_THEMES_PATH = '/document-themes';
 export const THEME_UNAVAILABLE_WARNING =
   '연결된 테마를 사용할 수 없어 기본 모양으로 생성됩니다. 다른 테마를 고르거나 테마 없음으로 바꾸세요.';
+
+// ── builder-doc-type-guard §4.2: 문서 유형 초안 (백엔드 OutlineDraftRequest/Response) ──
+
+export interface OutlineDraftRequest {
+  user_request: string;
+  purpose?: string;
+  agent_name?: string;
+}
+
+export interface OutlineDraftResponse {
+  name: string;
+  description: string;
+  sections: DocumentSectionRequest[];
+  output_format: GeneratorOutputFormat;
+  /** LLM 실패·0섹션 — 빈 카드 + 직접 입력 안내 (Plan FR-04) */
+  degraded: boolean;
+}
+
+// builder-doc-type-guard §5: 화면 문구 (서버 422 GENERATION_TYPE_REQUIRED 와 같은 의미)
+export const GENERATOR_TYPE_REQUIRED_MESSAGE =
+  '문서생성기: 문서 유형 섹션을 1개 이상 등록하세요';
+export const OUTLINE_DEGRADED_MESSAGE =
+  '초안을 만들지 못했습니다. 섹션을 직접 입력하세요.';
+export const OUTLINE_LOADING_MESSAGE = '목차 초안을 만드는 중…';
+export const GENERATOR_SKIPPED_NOTICE =
+  '건너뜀 — 스튜디오에서 문서 유형을 등록해야 저장할 수 있습니다.';

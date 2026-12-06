@@ -65,7 +65,10 @@ from src.domain.collection.permission_interfaces import (
 )
 from src.domain.department.interfaces import DepartmentRepositoryInterface
 from src.domain.document_extractor.policies import DEFAULT_MAX_SLOTS
-from src.domain.document_generator.policies import DEFAULT_MAX_SECTIONS
+from src.domain.document_generator.policies import (
+    DEFAULT_MAX_SECTIONS,
+    GenerationTypeRequirementPolicy,
+)
 from src.domain.knowledge_base.interfaces import KnowledgeBaseRepositoryInterface
 from src.domain.knowledge_base.policy import KnowledgeBasePolicy
 from src.domain.llm_model.interfaces import LlmModelRepositoryInterface
@@ -259,6 +262,13 @@ class UpdateAgentUseCase:
             # 바인딩이 주입할 대상을 찾는다 — 이 순서가 원 결함의 해소 지점).
             clamp = _NO_CLAMP
             if request.tool_ids is not None:
+                # Design Ref: builder-doc-type-guard §6.2 — 새로 붙이는 문서생성기만
+                # 문서 유형을 요구한다. 기존 보유 에이전트의 다른 수정은 막지 않는다.
+                GenerationTypeRequirementPolicy.validate_update(
+                    [w.tool_id for w in agent.workers if w.worker_type == "tool"],
+                    request.tool_ids,
+                    request.document_generation_type is not None,
+                )
                 clamp = await self._rebuild_tool_workers(
                     agent, request, request_id,
                     viewer_user_id or agent.user_id, viewer_role,

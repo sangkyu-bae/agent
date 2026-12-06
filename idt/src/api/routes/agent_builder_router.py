@@ -623,6 +623,8 @@ _VALIDATION_CODE_PREFIXES = (
     "IMAGE_MODEL_INVALID",
     "IMAGE_CONFIG_INVALID",
     "MODEL_KIND_MISMATCH",
+    # builder-doc-type-guard §6.1: 문서생성기 문서 유형 누락
+    "GENERATION_TYPE_REQUIRED",
 )
 
 

@@ -55,7 +55,10 @@ from src.domain.collection.permission_interfaces import (
 from src.domain.department.interfaces import DepartmentRepositoryInterface
 from src.domain.document_extractor.policies import DEFAULT_MAX_SLOTS
 from src.domain.extension_hooks import ExtensionHooks
-from src.domain.document_generator.policies import DEFAULT_MAX_SECTIONS
+from src.domain.document_generator.policies import (
+    DEFAULT_MAX_SECTIONS,
+    GenerationTypeRequirementPolicy,
+)
 from src.domain.knowledge_base.entities import KnowledgeBase
 from src.domain.knowledge_base.interfaces import KnowledgeBaseRepositoryInterface
 from src.domain.knowledge_base.policy import KnowledgeBasePolicy
@@ -228,6 +231,14 @@ class CreateAgentUseCase:
                     skeleton.workers,
                     self._max_template_slots,
                 )
+
+            # Design Ref: builder-doc-type-guard §6.2 — 문서생성기는 문서 유형과
+            # 함께만 생긴다. 없으면 실행이 반드시 실패하므로 저장 전에 거부한다
+            # (모든 생성 경로 공통).
+            GenerationTypeRequirementPolicy.validate_create(
+                [w.tool_id for w in skeleton.workers],
+                request.document_generation_type is not None,
+            )
 
             # Step 1.8 (doc-generator §4-3): 문서 유형 검증 + 워커 tool_config 주입.
             # 실패 시 예외 전파 = 생성 전체 롤백(R6).

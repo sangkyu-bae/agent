@@ -19,6 +19,7 @@ from src.domain.agent_create_pipeline.stages import (
     StageRecord,
     StageStatus,
 )
+from src.domain.document_generator.policies import GenerationTypeRequirementPolicy
 from src.domain.intent.schemas import IntentResult, IntentSpec
 from src.domain.tool_selection.schemas import SelectionResult
 
@@ -302,6 +303,20 @@ class PipelinePolicy:
             raise ValueError(
                 "문서추출기 도구가 없는 에이전트에는 양식을 등록할 수 없습니다"
             )
+
+    @staticmethod
+    def validate_generator_tools(
+        tool_ids: Sequence[str], has_generation_type: bool
+    ) -> None:
+        """문서생성기가 확정 목록에 있는데 문서 유형이 없으면 저장 전에 거부.
+
+        builder-doc-type-guard Design §6.1. 파이프라인은 문서 유형을 받지 않으므로
+        CREATE 단계는 문서생성기를 포함한 채로 저장할 수 없다(위저드는 PROMPT 에서
+        멈추고 스튜디오로 저장한다). 판정은 생성·수정과 같은 도메인 정책.
+        """
+        GenerationTypeRequirementPolicy.validate_create(
+            tool_ids, has_generation_type
+        )
 
     @staticmethod
     def empty_candidate_selection(

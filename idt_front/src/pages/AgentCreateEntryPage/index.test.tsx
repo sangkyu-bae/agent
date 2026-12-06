@@ -1043,3 +1043,109 @@ describe('⑦ 양식 드래프트 핸드오프 (wizard-template-request)', () =>
     });
   });
 });
+
+// ── builder-doc-type-guard Design §8.3 F-5 — 문서 유형 카드 ─────────────────
+describe('문서 유형 카드 (builder-doc-type-guard)', () => {
+  const GEN = 'internal:document_generator';
+
+  const stubCatalogWithGenerator = () =>
+    server.use(
+      http.get(`*${API_ENDPOINTS.TOOL_CATALOG}`, () =>
+        HttpResponse.json({
+          tools: [
+            { tool_id: 'internal:a', source: 'internal', name: '문서 검색', description: '', mcp_server_id: null, mcp_server_name: null, requires_env: [], is_builtin: false },
+            { tool_id: GEN, source: 'internal', name: '문서생성기', description: '', mcp_server_id: null, mcp_server_name: null, requires_env: [], is_builtin: false },
+          ],
+        }),
+      ),
+    );
+
+  const stubOutline = () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`*${API_ENDPOINTS.DOCUMENT_GENERATOR_OUTLINE_DRAFT}`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({
+          name: '보고서',
+          description: '',
+          sections: [{ title: '개요', guidance: '' }, { title: '결론', guidance: '' }],
+          output_format: 'docx',
+          degraded: false,
+        });
+      }),
+    );
+    return bodies;
+  };
+
+  const toolsWithGenerator = baseResult({
+    ...TOOLS_PROPOSED,
+    recommended_tool_ids: ['internal:a', GEN],
+    final_tool_ids: ['internal:a', GEN],
+  });
+  const promptWithGenerator = baseResult({
+    ...PROMPT_READY,
+    recommended_tool_ids: ['internal:a', GEN],
+    final_tool_ids: ['internal:a', GEN],
+  });
+
+  const goToDocuments = async () => {
+    stubCatalogWithGenerator();
+    stubStream([
+      sseBody(toolsWithGenerator, ['intent', 'tools']),
+      sseBody(promptWithGenerator, ['intent', 'tools', 'prompt']),
+    ]);
+    renderPage();
+    const user = await submitDescription('종목 보고서를 Word 로 만드는 에이전트');
+    await screen.findByText('이 도구들을 사용할까요?');
+    return user;
+  };
+
+  it('확정한 문서 유형이 스튜디오 핸드오프에 실린다', async () => {
+    const bodies = stubOutline();
+    const user = await goToDocuments();
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await screen.findByDisplayValue('개요');
+    expect(bodies[0]).toMatchObject({
+      user_request: '종목 보고서를 Word 로 만드는 에이전트',
+      purpose: '문서 Q&A',
+    });
+    await user.click(screen.getByRole('button', { name: '확정' }));
+    await user.click(screen.getByRole('button', { name: '계속' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    await user.click(screen.getByRole('button', { name: '스튜디오로 보내기' }));
+
+    const intent = useAgentDraftStore.getState().pendingIntent;
+    expect(intent).toMatchObject({
+      kind: 'wizard',
+      result: {
+        documentGeneratorDraft: {
+          sections: [{ title: '개요', guidance: '' }, { title: '결론', guidance: '' }],
+          outputFormat: 'docx',
+        },
+      },
+    });
+  });
+
+  it('확정하지 않고 건너뛰면 문서 유형을 넘기지 않는다', async () => {
+    stubOutline();
+    const user = await goToDocuments();
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await screen.findByDisplayValue('개요');
+    await user.click(screen.getByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    await user.click(screen.getByRole('button', { name: '스튜디오로 보내기' }));
+
+    const intent = useAgentDraftStore.getState().pendingIntent;
+    expect(intent?.kind === 'wizard' && intent.result.documentGeneratorDraft).toBeFalsy();
+  });
+
+  it('도구 단계에서 문서생성기를 빼면 카드가 없고 초안도 요청하지 않는다', async () => {
+    const bodies = stubOutline();
+    const user = await goToDocuments();
+    await user.click(screen.getByRole('checkbox', { name: /문서생성기/ }));
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await screen.findByText('참고할 문서가 있나요?');
+    expect(screen.queryByRole('region', { name: '문서 유형' })).not.toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+  });
+});

@@ -13,6 +13,7 @@
 import { applyToolsToForm } from './agentFormPrefill';
 import { attachKbToForm } from './kbQuickSetup';
 import { DOCUMENT_EXTRACTOR_TOOL_ID } from '@/types/documentExtractor';
+import { DOCUMENT_GENERATOR_TOOL_ID } from '@/types/documentGenerator';
 import type { AgentBuilderFormData } from '@/types/agentBuilder';
 import type { WizardResult } from '@/store/agentDraftStore';
 import type { CatalogTool } from '@/types/toolCatalog';
@@ -40,6 +41,12 @@ export const wizardResultToForm = (
     form.tools.includes(DOCUMENT_EXTRACTOR_TOOL_ID)
       ? { ...form, documentExtractorDraft: result.documentExtractorDraft }
       : form;
+  // builder-doc-type-guard §2.2: 문서 유형 카드가 확정한 드래프트 — 도구가 남아 있을 때만
+  const withGenerator: AgentBuilderFormData =
+    result.documentGeneratorDraft &&
+    withTemplate.tools.includes(DOCUMENT_GENERATOR_TOOL_ID)
+      ? { ...withTemplate, documentGeneratorDraft: result.documentGeneratorDraft }
+      : withTemplate;
   // agent-kb-quick-setup FR-13: 문서 단계의 KB 를 RAG 도구 + kb_id 로 프리필
-  return result.kbId ? attachKbToForm(withTemplate, result.kbId) : withTemplate;
+  return result.kbId ? attachKbToForm(withGenerator, result.kbId) : withGenerator;
 };
