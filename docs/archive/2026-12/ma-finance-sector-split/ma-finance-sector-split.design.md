@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-06
 > **Status**: Draft
-> **Planning Doc**: [ma-finance-sector-split.plan.md](../../01-plan/features/ma-finance-sector-split.plan.md)
+> **Planning Doc**: [ma-finance-sector-split.plan.md](ma-finance-sector-split.plan.md)
 
 ---
 
