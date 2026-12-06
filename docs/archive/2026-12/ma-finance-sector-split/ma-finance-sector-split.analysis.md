@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (idt + idt_front)
 > **Analyst**: 배상규
 > **Date**: 2026-12-06
-> **Design Doc**: [ma-finance-sector-split.design.md](../02-design/features/ma-finance-sector-split.design.md) (v0.2)
+> **Design Doc**: [ma-finance-sector-split.design.md](ma-finance-sector-split.design.md) (v0.2)
 > **대상 코드**: worktree `wt/ma-finance-sector-split` (base `1befe9c`, 미커밋)
 
 ---

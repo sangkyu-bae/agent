@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-06
 > **Status**: Completed (미커밋 — PR 대기)
-> **Plan / Design / Analysis**: [plan v0.3](../01-plan/features/ma-finance-sector-split.plan.md) · [design v0.2](../02-design/features/ma-finance-sector-split.design.md) · [analysis](../03-analysis/ma-finance-sector-split.analysis.md)
+> **Plan / Design / Analysis**: [plan v0.3](ma-finance-sector-split.plan.md) · [design v0.2](ma-finance-sector-split.design.md) · [analysis](ma-finance-sector-split.analysis.md)
 
 ---
 

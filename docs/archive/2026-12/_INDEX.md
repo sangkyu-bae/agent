@@ -29,6 +29,7 @@
 | ma-extra-confirmation | completed | 96.5% (Check 95.75% → G-1 테스트 강화·문서 동기화, SC 5/7·SC-5 화면·SC-6 실회차 대기, 로컬 강한 약세 재판정 막힘 대상 5/18·추가 차단 0, PR #246) | 2026-12-05 | [ma-extra-confirmation/](ma-extra-confirmation/) |
 | kb-delete-cleanup | completed | 100% (Check 95.4% → Act-1 Important 1·Minor 6, SC 7/7, PR #250) | 2026-12-06 | [kb-delete-cleanup/](kb-delete-cleanup/) |
 | kb-scope-publish-sync | completed | 98.4% (Check 95.4% → Act-1 Important 1·Minor 7, SC 6/7·SC-6 화면 대기, 실DB E2E 통과, PR #251) | 2026-12-06 | [kb-scope-publish-sync/](kb-scope-publish-sync/) |
+| ma-finance-sector-split | completed | 95.95% (Check 93.2% → Act-1 Important 1·Minor 3·문서 정정, SC 6/7·SC-6 실회차 대기, 201개 재현 지주회사 77·스팩 69·금융 51·증권 2·보험 2, PR #256) | 2026-12-06 | [ma-finance-sector-split/](ma-finance-sector-split/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -153,3 +154,7 @@
 | kb-scope-publish-sync | 에이전트 부서 × KB 부서 일치 검사(A부서 공개 에이전트가 B부서 KB 사용 통과) — Plan 범위 밖 | 후속 후보 | 요청 시 |
 | kb-scope-publish-sync | 실행 경로 KB 범위 검사 없음 — 좁히기 409 로 예방하지만 실행 시 kb_id 필터만 씀 | 후속 후보 | 권한 강화 시 |
 | kb-scope-publish-sync | KB 삭제 확인창의 사용 에이전트 경고(kb-delete-cleanup 이월)에 `KbAgentUsageReader` 재사용 가능 | 후속 후보 | KB 삭제 UX 작업 시 |
+| **ma-finance-sector-split** | **배포 후 보정 스크립트**: 백엔드·프론트 배포 → `uv run python -m scripts.reclassify_finance_positions` dry-run(바뀔 열린 '금융' 포지션 목록) → `--apply`. 마이그레이션·MCP 변경 없음. 시장 분석 설정에 DART 서버가 없으면 재분류 안 됨 | 배포 의존 | **배포 직후** |
+| ma-finance-sector-split | SC-6 실회차 — `gate.sector` 에 `refined_from`·`rule`, 지주회사 보유 + 은행 후보 겹침 0, 리포트 상세 섹터 줄 'KIS 금융 → DART 재분류' 표시 | 실측 | 평일 장중 |
+| ma-finance-sector-split | M-3 판단 기록에 KSIC·회사명 원문 없음(rule 만) · M-4 `ma_position.sector_source` String(8)·주석 "kis\|dart"(`kis+dart` 8자 딱 맞음) · M-5 보정 스크립트가 `sector_code`·`sector_source` 는 그대로 | 코드 | 다음 마이그레이션·섹터 작업 때 |
+| ma-finance-sector-split | 알려진 한계 — 효성·HDC·HS효성·해성산업(+우) 는 KSIC 649·64999 에 회사명 '홀딩스'·'지주' 없어 '금융' 유지(649 규칙은 창투 오탐) | 규칙 | 오분류 실사례 나오면 |
