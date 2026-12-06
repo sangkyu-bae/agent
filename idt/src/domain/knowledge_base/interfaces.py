@@ -41,6 +41,20 @@ class KnowledgeBaseRepositoryInterface(ABC):
         ...
 
     @abstractmethod
+    async def find_deleted(
+        self, request_id: str, kb_ids: list[str] | None = None
+    ) -> list[KnowledgeBase]:
+        """kb-delete-cleanup §3.2 — status=deleted KB (관리자 일괄 정리 대상)."""
+        ...
+
+    @abstractmethod
+    async def count_active_by_collection(
+        self, collection_name: str, exclude_kb_id: str, request_id: str
+    ) -> int:
+        """kb-delete-cleanup §3.2 — 같은 컬렉션을 쓰는 다른 active KB 수."""
+        ...
+
+    @abstractmethod
     async def update_chunking(
         self,
         kb_id: str,

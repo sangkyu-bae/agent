@@ -367,28 +367,7 @@ class TestGetKnowledgeBase:
         assert resp.status_code == 403
 
 
-class TestDeleteKnowledgeBase:
-    def test_returns_200_with_cleanup_notice(
-        self, client: TestClient, mock_use_case: AsyncMock
-    ):
-        resp = client.delete(f"/api/v1/knowledge-bases/{KB_ID}")
-        assert resp.status_code == 200
-        assert "vectors" in resp.json()["message"]
-
-    def test_not_found_returns_404(
-        self, client: TestClient, mock_use_case: AsyncMock
-    ):
-        mock_use_case.delete.side_effect = ValueError("not found")
-        resp = client.delete(f"/api/v1/knowledge-bases/{KB_ID}")
-        assert resp.status_code == 404
-
-    def test_no_access_returns_403(
-        self, client: TestClient, mock_use_case: AsyncMock
-    ):
-        mock_use_case.delete.side_effect = PermissionError("no access")
-        resp = client.delete(f"/api/v1/knowledge-bases/{KB_ID}")
-        assert resp.status_code == 403
-
+# kb-delete-cleanup — KB 삭제 테스트는 tests/api/test_kb_cleanup_router.py 로 옮김
 
 class TestUploadDocument:
     def _upload_result(self) -> UnifiedUploadResult:

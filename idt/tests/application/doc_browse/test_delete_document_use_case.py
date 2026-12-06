@@ -143,6 +143,24 @@ class TestDeleteVerified:
         deps["metadata_repo"].delete_by_document_id.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_missing_collection_counts_zero_and_still_deletes(self, deps):
+        """kb-delete-cleanup Do — 컬렉션이 이미 없으면 지울 청크도 없다(영구 실패 방지)."""
+        deps["qdrant_client"].collection_exists.return_value = False
+        deps["es_repo"].delete_by_query.return_value = 3
+
+        result = await deps["uc"].delete_verified(
+            "gone-col", "doc-123", "a.pdf", "42", "req-1"
+        )
+
+        assert result.deleted_qdrant_chunks == 0
+        assert result.deleted_es_chunks == 3
+        deps["qdrant_client"].count.assert_not_awaited()
+        deps["qdrant_client"].delete.assert_not_awaited()
+        deps["metadata_repo"].delete_by_document_id.assert_awaited_once_with(
+            "doc-123", "req-1"
+        )
+
+    @pytest.mark.asyncio
     async def test_activity_log_failure_is_ignored(self, deps):
         deps["qdrant_client"].count.return_value = _make_count_result(1)
         deps["es_repo"].delete_by_query.return_value = 1

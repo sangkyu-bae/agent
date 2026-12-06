@@ -148,19 +148,6 @@ class KnowledgeBaseUseCase:
             )
         return kb
 
-    async def delete(self, kb_id: str, user: User, request_id: str) -> None:
-        kb = await self._find_or_raise(kb_id, request_id)
-        if not self._policy.can_delete(user, kb):
-            raise PermissionError(
-                f"No delete access to knowledge base '{kb_id}'"
-            )
-        await self._kb_repo.soft_delete(kb_id, request_id)
-        self._logger.info(
-            "KnowledgeBase soft-deleted (vectors remain until cleanup)",
-            request_id=request_id,
-            kb_id=kb_id,
-        )
-
     async def update_chunking(
         self,
         kb_id: str,

@@ -134,3 +134,37 @@ class TestRenameCollection:
     ) -> None:
         with pytest.raises(ValueError, match="Invalid collection name"):
             await use_case.rename_collection("old", "bad name!", "req-1")
+
+
+class TestPurgeCollection:
+    """kb-delete-cleanup Analysis G-1 — 컬렉션이 이미 없어도 권한 행은 지운다."""
+
+    async def test_existing_collection_is_deleted(self, mock_repo, mock_activity_log):
+        perm = AsyncMock()
+        uc = CollectionManagementUseCase(
+            repository=mock_repo,
+            policy=CollectionPolicy(),
+            activity_log=mock_activity_log,
+            default_collection="documents",
+            permission_service=perm,
+        )
+        mock_repo.collection_exists.return_value = True
+        assert await uc.purge_collection("kb-aaaaaaaa", "r", user_id="1") is True
+        mock_repo.delete_collection.assert_awaited_once_with("kb-aaaaaaaa")
+        perm.on_collection_deleted.assert_awaited_once_with("kb-aaaaaaaa", "r")
+
+    async def test_missing_collection_still_forgets_permissions(
+        self, mock_repo, mock_activity_log
+    ):
+        perm = AsyncMock()
+        uc = CollectionManagementUseCase(
+            repository=mock_repo,
+            policy=CollectionPolicy(),
+            activity_log=mock_activity_log,
+            default_collection="documents",
+            permission_service=perm,
+        )
+        mock_repo.collection_exists.return_value = False
+        assert await uc.purge_collection("kb-aaaaaaaa", "r", user_id="1") is False
+        mock_repo.delete_collection.assert_not_awaited()
+        perm.on_collection_deleted.assert_awaited_once_with("kb-aaaaaaaa", "r")

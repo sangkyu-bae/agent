@@ -913,7 +913,13 @@ export const handlers = [
   http.delete(`*${API_ENDPOINTS.KNOWLEDGE_BASE_DETAIL(':kbId')}`, ({ params }) =>
     HttpResponse.json({
       kb_id: params.kbId,
-      message: 'Knowledge base deleted. Stored vectors remain until cleanup.',
+      message: 'Knowledge base deleted with 3 documents.',
+      documents_deleted: 3,
+      qdrant_chunks: 30,
+      es_chunks: 30,
+      failed_documents: 0,
+      collection_deleted: true,
+      kb_deleted: true,
     })
   ),
 
