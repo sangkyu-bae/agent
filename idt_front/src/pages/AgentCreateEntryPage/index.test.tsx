@@ -1148,4 +1148,23 @@ describe('문서 유형 카드 (builder-doc-type-guard)', () => {
     expect(screen.queryByRole('region', { name: '문서 유형' })).not.toBeInTheDocument();
     expect(bodies).toHaveLength(0);
   });
+
+  it('문서생성기를 뺐다 다시 넣으면 이전 초안·확정을 버리고 새로 요청한다 (Act-1 G-4)', async () => {
+    const bodies = stubOutline();
+    const user = await goToDocuments();
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await screen.findByDisplayValue('개요');
+    await user.click(screen.getByRole('button', { name: '확정' }));
+    await user.click(screen.getByRole('button', { name: '계속' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    await user.click(screen.getByRole('button', { name: '이전' }));
+    await screen.findByText('이 도구들을 사용할까요?');
+
+    await user.click(screen.getByRole('checkbox', { name: /문서생성기/ }));
+    await user.click(screen.getByRole('checkbox', { name: /문서생성기/ }));
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    await screen.findByDisplayValue('개요');
+    expect(screen.getByRole('button', { name: '확정' })).toBeInTheDocument();
+  }, 15000);
 });

@@ -311,12 +311,18 @@ const AgentCreateEntryPage = () => {
   const handleSkipQuestions = () => handleAnswers([]);
 
   const handleToggleTool = (toolId: string) => {
-    setState((prev) => ({
-      ...prev,
-      selectedIds: prev.selectedIds.includes(toolId)
-        ? prev.selectedIds.filter((id) => id !== toolId)
-        : [...prev.selectedIds, toolId],
-    }));
+    setState((prev) => {
+      const removing = prev.selectedIds.includes(toolId);
+      // builder-doc-type-guard Act-1 G-4: 문서생성기를 빼면 초안·확정도 버린다 (Design F-5).
+      const dropGenerator = removing && toolId === DOCUMENT_GENERATOR_TOOL_ID;
+      return {
+        ...prev,
+        selectedIds: removing
+          ? prev.selectedIds.filter((id) => id !== toolId)
+          : [...prev.selectedIds, toolId],
+        ...(dropGenerator ? { generatorDraft: null, generatorConfirmed: false } : {}),
+      };
+    });
   };
 
   // agent-kb-quick-setup FR-11: 도구 확정은 서버 호출 없이 문서 단계로 넘어간다.

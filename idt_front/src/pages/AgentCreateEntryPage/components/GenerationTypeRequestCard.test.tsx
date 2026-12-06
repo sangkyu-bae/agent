@@ -91,6 +91,29 @@ const renderCard = (props: Parameters<typeof Harness>[0] = {}) => {
 };
 
 describe('GenerationTypeRequestCard', () => {
+  it('서버 길이 제한(요청 1000·목적 300·이름 200)으로 잘라 보낸다 (Act-1 G-2)', async () => {
+    const bodies = stubOutline(OK);
+    const Wrapper = createWrapper();
+    render(
+      <Wrapper>
+        <GenerationTypeRequestCard
+          userRequest={'가'.repeat(1500)}
+          purpose={'나'.repeat(400)}
+          agentName={'다'.repeat(250)}
+          draft={null}
+          confirmed={false}
+          onDraftChange={() => {}}
+          onConfirmedChange={() => {}}
+        />
+      </Wrapper>,
+    );
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    const body = bodies[0] as { user_request: string; purpose: string; agent_name: string };
+    expect(body.user_request).toHaveLength(1000);
+    expect(body.purpose).toHaveLength(300);
+    expect(body.agent_name).toHaveLength(200);
+  });
+
   it('마운트 시 초안을 1회 요청해 섹션을 채운다', async () => {
     const bodies = stubOutline(OK);
     renderCard();

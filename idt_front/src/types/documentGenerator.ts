@@ -90,3 +90,10 @@ export const OUTLINE_DEGRADED_MESSAGE =
 export const OUTLINE_LOADING_MESSAGE = '목차 초안을 만드는 중…';
 export const GENERATOR_SKIPPED_NOTICE =
   '건너뜀 — 스튜디오에서 문서 유형을 등록해야 저장할 수 있습니다.';
+
+/** 초안 요청 길이 상한 — 서버 OutlineDraftRequest 와 같다 (builder-doc-type-guard Act-1 G-2). */
+export const OUTLINE_REQUEST_LIMITS = {
+  userRequest: 1000,
+  purpose: 300,
+  agentName: 200,
+} as const;

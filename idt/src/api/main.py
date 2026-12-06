@@ -1296,19 +1296,16 @@ def _document_template_archive_dir() -> str:
 
 
 def create_draft_generation_outline_factory():
-    """builder-doc-type-guard Design §2.3 — 초안 UseCase 는 상태가 없어 1회 생성 공유."""
-    from langchain_openai import ChatOpenAI
+    """builder-doc-type-guard Design §2.3 — 초안 UseCase 는 상태가 없어 1회 생성 공유.
 
+    보조 LLM 공급자 경유(관리자 설정 모델 + PII 마스킹) — ChatOpenAI 직접 생성 금지.
+    """
     from src.application.document_generator.outline_draft_use_case import (
         DraftGenerationOutlineUseCase,
     )
 
     use_case = DraftGenerationOutlineUseCase(
-        llm=ChatOpenAI(
-            model=settings.openai_llm_model,
-            api_key=settings.openai_api_key,
-            temperature=0,
-        ),
+        llm_provider=get_utility_llm_provider(),
         logger=get_app_logger(),
     )
     return lambda: use_case
@@ -7072,6 +7069,7 @@ def create_app() -> FastAPI:
         # 되묻기 상한의 단일 출처는 INTENT_* config 다 (Analysis G-02/G-03) —
         # 어댑터 프롬프트의 "남은 라운드"와 파이프라인 재clamp 가 같은 값을 본다.
         _pipeline_limits = IntentConfig().slot_limits()
+        _pipeline_outline = create_draft_generation_outline_factory()
 
         def _pipeline_factory(
             session: AsyncSession = Depends(get_session),
@@ -7094,6 +7092,8 @@ def create_app() -> FastAPI:
                 limits=_pipeline_limits,
                 # tool-access-control module-3: 셀렉터 후보를 허용 도구로 한정
                 tool_access_resolver=make_tool_access_resolver(session, logger),
+                # builder-doc-type-guard Act-1(G-1): 문서생성기 선택 시 문서 유형 초안
+                outline_draft_use_case=_pipeline_outline(),
             )
 
         app.dependency_overrides[get_agent_pipeline_use_case] = _pipeline_factory

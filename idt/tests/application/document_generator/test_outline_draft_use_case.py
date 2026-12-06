@@ -45,9 +45,23 @@ def _output(n=4):
     )
 
 
+class _FakeProvider:
+    """UtilityLLMProviderPort 대역 — 관리자 설정 모델을 호출 시점에 공급."""
+
+    def __init__(self, llm):
+        self.llm = llm
+        self.temperatures = []
+
+    async def get(self, temperature: float = 0.0):
+        self.temperatures.append(temperature)
+        return self.llm
+
+
 def _use_case(structured, timeout=5.0):
     return DraftGenerationOutlineUseCase(
-        llm=_FakeLlm(structured), logger=MagicMock(), timeout_seconds=timeout
+        llm_provider=_FakeProvider(_FakeLlm(structured)),
+        logger=MagicMock(),
+        timeout_seconds=timeout,
     )
 
 
@@ -111,3 +125,25 @@ async def test_t4_zero_sections_degraded():
     res = await _use_case(fake).execute(REQ, "req-1")
     assert res.degraded is True
     assert res.sections == []
+
+
+@pytest.mark.asyncio
+async def test_provider_without_model_degraded():
+    """공급자가 모델을 못 주면(None) LLM 호출 없이 degraded — 위저드는 계속 진행."""
+    use_case = DraftGenerationOutlineUseCase(
+        llm_provider=_FakeProvider(None), logger=MagicMock()
+    )
+    res = await use_case.execute(REQ, "req-1")
+    assert res.degraded is True
+    assert res.sections == []
+
+
+@pytest.mark.asyncio
+async def test_uses_provider_model_at_call_time_with_temperature_zero():
+    fake = _FakeStructured(result=_output(2))
+    provider = _FakeProvider(_FakeLlm(fake))
+    use_case = DraftGenerationOutlineUseCase(llm_provider=provider, logger=MagicMock())
+    await use_case.execute(REQ, "req-1")
+    await use_case.execute(REQ, "req-2")
+    assert provider.temperatures == [0.0, 0.0]
+    assert len(fake.calls) == 2

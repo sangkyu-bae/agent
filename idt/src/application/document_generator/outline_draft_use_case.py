@@ -3,6 +3,10 @@
 위저드에서 문서생성기를 고르면 요청 문장으로 섹션 아웃라인 초안을 만든다.
 LLM 구조화 출력 1회, 실패·시간 초과·0섹션은 degraded 로 돌려준다 — 위저드는
 빈 카드로 진행할 수 있어야 한다 (Plan FR-04). 저장하지 않는다.
+
+모델은 UtilityLLMProviderPort 로 호출 시점마다 얻는다 — 관리자 설정 보조 모델을
+따라가고(admin-default-llm-routing), 공급자가 감싼 PII 마스킹을 거친다
+(pii-masking-integration: 보조 LLM 은 모두 이 공급자를 거친다).
 """
 import asyncio
 
@@ -19,6 +23,7 @@ from src.domain.document_generator.outline import (
     OutlineDraftPolicy,
 )
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
+from src.domain.llm.interfaces import UtilityLLMProviderPort
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
 DEFAULT_TIMEOUT_SECONDS = 20.0
@@ -56,11 +61,11 @@ _SYSTEM_PROMPT = f"""\
 class DraftGenerationOutlineUseCase:
     def __init__(
         self,
-        llm,
+        llm_provider: UtilityLLMProviderPort,
         logger: LoggerInterface,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     ) -> None:
-        self._llm = llm.with_structured_output(_OutlineOutput)
+        self._llm_provider = llm_provider
         self._logger = logger
         self._timeout = timeout_seconds
 
@@ -76,8 +81,11 @@ class DraftGenerationOutlineUseCase:
             request_id=request_id, output_format=output_format,
         )
         try:
+            llm = await self._llm_provider.get(0.0)
+            if llm is None:
+                raise RuntimeError("utility LLM unavailable")
             raw: _OutlineOutput = await asyncio.wait_for(
-                self._llm.ainvoke(
+                llm.with_structured_output(_OutlineOutput).ainvoke(
                     self._messages(request),
                     config={
                         "tags": [INTERNAL_LLM_TAG],

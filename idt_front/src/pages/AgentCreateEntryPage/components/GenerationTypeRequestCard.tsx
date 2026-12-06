@@ -10,6 +10,7 @@ import {
   GENERATOR_SKIPPED_NOTICE,
   OUTLINE_DEGRADED_MESSAGE,
   OUTLINE_LOADING_MESSAGE,
+  OUTLINE_REQUEST_LIMITS,
 } from '@/types/documentGenerator';
 import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
 import { countFilledSections, outlineResponseToDraft } from '@/utils/documentGenerator';
@@ -44,12 +45,15 @@ const GenerationTypeRequestCard = ({
   // 요청만 보낸다 — 상태 변경은 응답 후에만 (effect 에서 불려도 동기 setState 없음).
   // mutate() 콜백이 아니라 mutateAsync 의 Promise 로 받는다: 개발 모드 StrictMode 의
   // 이중 마운트에서 옵저버가 다시 붙으면 mutate 콜백이 버려져 로딩이 끝나지 않았다.
+  // 서버 제한 길이를 넘으면 422 → 빈 카드가 되므로 잘라 보낸다 (Act-1 G-2).
   const sendRequest = () => {
+    const purposeText = purpose.slice(0, OUTLINE_REQUEST_LIMITS.purpose);
+    const nameText = agentName.slice(0, OUTLINE_REQUEST_LIMITS.agentName);
     outline
       .mutateAsync({
-        user_request: userRequest,
-        ...(purpose ? { purpose } : {}),
-        ...(agentName ? { agent_name: agentName } : {}),
+        user_request: userRequest.slice(0, OUTLINE_REQUEST_LIMITS.userRequest),
+        ...(purposeText ? { purpose: purposeText } : {}),
+        ...(nameText ? { agent_name: nameText } : {}),
       })
       .then((res) => {
         setDegraded(res.degraded);
