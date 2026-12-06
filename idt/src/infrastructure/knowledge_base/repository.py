@@ -1,5 +1,5 @@
 """KnowledgeBaseRepository — MySQL 영속화 (knowledge-base-scoping Design §5.3)."""
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.collection.permission_schemas import CollectionScope
@@ -158,6 +158,25 @@ class KnowledgeBaseRepository(KnowledgeBaseRepositoryInterface):
         await self._session.execute(stmt)
         await self._session.flush()
 
+    async def find_deleted(
+        self, request_id: str, kb_ids: list[str] | None = None
+    ) -> list[KnowledgeBase]:
+        stmt = select(KnowledgeBaseModel).where(KnowledgeBaseModel.status == "deleted")
+        if kb_ids is not None:
+            stmt = stmt.where(KnowledgeBaseModel.id.in_(kb_ids))
+        result = await self._session.execute(stmt.order_by(KnowledgeBaseModel.id))
+        return [self._to_domain(m) for m in result.scalars().all()]
+
+    async def count_active_by_collection(
+        self, collection_name: str, exclude_kb_id: str, request_id: str
+    ) -> int:
+        stmt = select(func.count()).where(
+            KnowledgeBaseModel.collection_name == collection_name,
+            KnowledgeBaseModel.status == "active",
+            KnowledgeBaseModel.id != exclude_kb_id,
+        )
+        return int((await self._session.execute(stmt)).scalar_one())
+
     def _to_domain(self, model: KnowledgeBaseModel) -> KnowledgeBase:
         return KnowledgeBase(
             id=model.id,
@@ -178,3 +197,28 @@ class KnowledgeBaseRepository(KnowledgeBaseRepositoryInterface):
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
+
+    async def update_scope(
+        self,
+        kb_id: str,
+        scope: CollectionScope,
+        department_id: str | None,
+        request_id: str,
+    ) -> None:
+        """kb-scope-publish-sync §3.2: 범위·부서 컬럼만 갱신.
+
+        updated_at 은 모델 onupdate 가 채운다.
+        """
+        self._logger.info(
+            "KnowledgeBase scope update",
+            request_id=request_id,
+            kb_id=kb_id,
+            scope=scope.value,
+            department_id=department_id,
+        )
+        await self._session.execute(
+            update(KnowledgeBaseModel)
+            .where(KnowledgeBaseModel.id == kb_id)
+            .values(scope=scope.value, department_id=department_id)
+        )
+        await self._session.flush()

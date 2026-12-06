@@ -190,29 +190,7 @@ class TestGet:
         assert kb.id == "kb-1"
 
 
-class TestDelete:
-    async def test_not_found_raises(self, use_case, mock_kb_repo):
-        mock_kb_repo.find_by_id.return_value = None
-        with pytest.raises(ValueError, match="not found"):
-            await use_case.delete("ghost", _user(), "req-1")
-
-    async def test_non_owner_raises_permission_error(
-        self, use_case, mock_kb_repo
-    ):
-        mock_kb_repo.find_by_id.return_value = _kb(owner_id=99)
-        with pytest.raises(PermissionError):
-            await use_case.delete("kb-1", _user(user_id=1), "req-1")
-
-    async def test_owner_soft_deletes(self, use_case, mock_kb_repo):
-        mock_kb_repo.find_by_id.return_value = _kb(owner_id=1)
-        await use_case.delete("kb-1", _user(user_id=1), "req-1")
-        mock_kb_repo.soft_delete.assert_awaited_once_with("kb-1", "req-1")
-
-    async def test_admin_can_delete_others(self, use_case, mock_kb_repo):
-        mock_kb_repo.find_by_id.return_value = _kb(owner_id=99)
-        await use_case.delete("kb-1", _user(role=UserRole.ADMIN), "req-1")
-        mock_kb_repo.soft_delete.assert_awaited_once()
-
+# kb-delete-cleanup Analysis G-2 — KB 삭제는 KbCleanupUseCase 가 맡는다
 
 _CUSTOM_CONFIG = {
     "version": 1,

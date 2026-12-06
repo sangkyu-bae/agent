@@ -1,5 +1,6 @@
 """Knowledge Base domain interfaces."""
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 
 from src.domain.auth.entities import User
 from src.domain.collection.permission_schemas import CollectionScope
@@ -40,6 +41,20 @@ class KnowledgeBaseRepositoryInterface(ABC):
         ...
 
     @abstractmethod
+    async def find_deleted(
+        self, request_id: str, kb_ids: list[str] | None = None
+    ) -> list[KnowledgeBase]:
+        """kb-delete-cleanup §3.2 — status=deleted KB (관리자 일괄 정리 대상)."""
+        ...
+
+    @abstractmethod
+    async def count_active_by_collection(
+        self, collection_name: str, exclude_kb_id: str, request_id: str
+    ) -> int:
+        """kb-delete-cleanup §3.2 — 같은 컬렉션을 쓰는 다른 active KB 수."""
+        ...
+
+    @abstractmethod
     async def update_chunking(
         self,
         kb_id: str,
@@ -60,6 +75,38 @@ class KnowledgeBaseRepositoryInterface(ABC):
         self, kb_id: str, revision_mode: str, request_id: str
     ) -> None:
         """document-revision §4.2 #10: 개정 판정 모드 컬럼만 갱신."""
+        ...
+
+    @abstractmethod
+    async def update_scope(
+        self,
+        kb_id: str,
+        scope: CollectionScope,
+        department_id: str | None,
+        request_id: str,
+    ) -> None:
+        """kb-scope-publish-sync §3.1: 범위·부서 컬럼만 갱신."""
+        ...
+
+
+@dataclass(frozen=True)
+class KbAgentRef:
+    """KB 를 도구로 쓰는 활성 에이전트 (kb-scope-publish-sync §3.1)."""
+
+    agent_id: str
+    name: str
+    visibility: str
+    user_id: str
+
+
+class KbAgentUsageReaderInterface(ABC):
+    """knowledge_base → agent_builder 저장소 직접 의존을 끊는 조회 포트."""
+
+    @abstractmethod
+    async def find_agents_using_kb(
+        self, kb_id: str, request_id: str
+    ) -> list[KbAgentRef]:
+        """status=active 에이전트 중 도구 설정 kb_id 가 같은 것 (중복 제거)."""
         ...
 
 

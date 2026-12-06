@@ -70,7 +70,8 @@ from src.domain.document_generator.policies import (
     GenerationTypeRequirementPolicy,
 )
 from src.domain.knowledge_base.interfaces import KnowledgeBaseRepositoryInterface
-from src.domain.knowledge_base.policy import KnowledgeBasePolicy
+from src.domain.knowledge_base.errors import KbScopeTooNarrowError
+from src.domain.knowledge_base.policy import SCOPE_RANK, KnowledgeBasePolicy
 from src.domain.llm_model.interfaces import LlmModelRepositoryInterface
 from src.domain.llm.reasoning_effort_policy import ensure_effort_supported
 from src.domain.llm_model.policies import LlmModelPolicy
@@ -229,6 +230,8 @@ class UpdateAgentUseCase:
                 await self._validate_visibility_scope(
                     request.visibility, agent.workers, request_id,
                     viewer_user_id or agent.user_id, viewer_role,
+                    target_department_id=request.department_id
+                    or agent.department_id,
                 )
 
             # agent-builder-edit-mapping FR-5: None = 모델 변경 안 함
@@ -466,12 +469,13 @@ class UpdateAgentUseCase:
     ) -> _ClampResult:
         """FR-06: 도구 변경 후 scope 재해석.
 
-        명시적 visibility 요청은 위반 시 422 거부(기존 계약), 미요청 시에는
+        명시적 visibility 요청은 위반 시 409 거부(기존 계약), 미요청 시에는
         현재 visibility 를 자동 clamp 하고 그 사실을 응답으로 알린다 (D §7).
         """
         if request.visibility is not None:
             await self._validate_visibility_scope(
-                request.visibility, workers, request_id, user_id, viewer_role
+                request.visibility, workers, request_id, user_id, viewer_role,
+                target_department_id=request.department_id or agent.department_id,
             )
             return _NO_CLAMP
 
@@ -662,20 +666,64 @@ class UpdateAgentUseCase:
         request_id: str,
         user_id: str,
         viewer_role: str,
+        target_department_id: str | None = None,
     ) -> None:
-        scopes = await self._lookup_collection_scopes(workers, request_id)
-        scopes += await self._lookup_kb_scopes(
-            workers, request_id, user_id, viewer_role
-        )
+        collection_scopes = await self._lookup_collection_scopes(workers, request_id)
+        kbs = await self._resolve_kbs(workers, request_id, user_id, viewer_role)
+        scopes = collection_scopes + [kb.scope.value for kb in kbs.values()]
         if not scopes:
             return
         clamped = VisibilityPolicy.clamp_visibility(requested, scopes)
-        if clamped != requested:
-            raise ValueError(
-                f"컬렉션 scope 제한으로 visibility를 "
-                f"'{requested}'로 설정할 수 없습니다. "
-                f"최대 허용: '{clamped}'"
+        if clamped == requested:
+            return
+        message = (
+            f"컬렉션 scope 제한으로 visibility를 "
+            f"'{requested}'로 설정할 수 없습니다. "
+            f"최대 허용: '{clamped}'"
+        )
+        # kb-scope-publish-sync §4.3 — 컬렉션은 통과하고 KB 만 막을 때 구조화(공개 모달이 풂)
+        if VisibilityPolicy.clamp_visibility(requested, collection_scopes) == requested:
+            raise self._too_narrow_error(
+                message, requested, clamped, kbs, user_id, viewer_role,
+                target_department_id,
             )
+        raise ValueError(message)
+
+    @staticmethod
+    def _too_narrow_error(
+        message: str,
+        requested: str,
+        clamped: str,
+        kbs: dict,
+        user_id: str,
+        viewer_role: str,
+        target_department_id: str | None,
+    ) -> KbScopeTooNarrowError:
+        required = KnowledgeBasePolicy.scope_for_visibility(requested)
+        role = UserRole.ADMIN if viewer_role == UserRole.ADMIN.value else UserRole.USER
+        owner = UpdateAgentUseCase._owner_ref(user_id)
+        narrow = [
+            {
+                "kb_id": kb_id,
+                "name": kb.name,
+                "scope": kb.scope.value,
+                "can_change": KnowledgeBasePolicy.can_manage_settings_ref(
+                    owner, role, kb
+                ),
+            }
+            for kb_id, kb in kbs.items()
+            if SCOPE_RANK[kb.scope] < SCOPE_RANK[required]
+        ]
+        return KbScopeTooNarrowError(
+            message,
+            requested=requested,
+            max_visibility=clamped,
+            required_scope=required.value,
+            target_department_id=(
+                target_department_id if required.value == "DEPARTMENT" else None
+            ),
+            kbs=narrow,
+        )
 
     async def _lookup_collection_scopes(
         self, workers: list[WorkerDefinition], request_id: str
@@ -695,17 +743,6 @@ class UpdateAgentUseCase:
             )
             scopes.append(perm.scope.value if perm else "PERSONAL")
         return scopes
-
-    async def _lookup_kb_scopes(
-        self,
-        workers: list[WorkerDefinition],
-        request_id: str,
-        user_id: str,
-        viewer_role: str,
-    ) -> list[str]:
-        """kb-rag-filter D3/D7: kb_id 워커의 KB scope 수집."""
-        kbs = await self._resolve_kbs(workers, request_id, user_id, viewer_role)
-        return [kb.scope.value for kb in kbs.values()]
 
     async def _resolve_kbs(
         self,

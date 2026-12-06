@@ -2,14 +2,15 @@
 
 기존 hybrid search와 동일한 `execute(request, request_id)` 시그니처를 유지하여
 InternalDocumentSearchTool을 수정하지 않고 끼워 넣을 수 있다.
-- RunContext의 agent_id로 승인 위키를 우선 검색(WikiFirstSearchUseCase)
+- 현재 실행 중인 에이전트(current_wiki_agent_id — 하위 그래프 구간이면 하위
+  에이전트)의 승인 위키를 우선 검색(WikiFirstSearchUseCase)
 - agent 컨텍스트가 없으면 기존 hybrid search로 폴백
 - WikiArticleRepository는 MySQL 세션이 필요하므로 매 호출마다 session_factory로
   세션을 열어 구성한다(ToolFactory 싱글톤 안전 — RunTracker와 동일 패턴).
 """
 from datetime import datetime, timezone
 
-from src.application.agent_run.context import get_current_run_context
+from src.application.agent_run.wiki_scope import current_wiki_agent_id
 from src.application.wiki.wiki_first_search_use_case import WikiFirstSearchUseCase
 from src.domain.hybrid_search.schemas import HybridSearchRequest, HybridSearchResponse
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
@@ -34,8 +35,8 @@ class RunScopedWikiSearch:
         self, request: HybridSearchRequest, request_id: str
     ) -> HybridSearchResponse:
         inner = self._inner_getter()
-        ctx = get_current_run_context()
-        agent_id = getattr(ctx, "agent_id", None) if ctx is not None else None
+        # Design Ref: subagent-wiki-scope §2.2 — 하위 그래프 구간이면 하위 에이전트 id
+        agent_id = current_wiki_agent_id()
         if not agent_id:
             # 에이전트 컨텍스트 없음(graph 외부 호출 등) → 기존 검색으로 폴백
             return await inner.execute(request, request_id)

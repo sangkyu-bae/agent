@@ -205,6 +205,11 @@ class SettingsBody(BaseModel):
     position_sizing_mode: Literal["off", "shadow", "live"] = "shadow"
     reduced_slot_weight: Decimal = _DEFAULTS.reduced_slot_weight
     sizing_score_margin: int = _DEFAULTS.sizing_score_margin
+    # ma-extra-confirmation §4 — 약세 체제 추가 확인
+    extra_confirmation_mode: Literal["off", "shadow", "live"] = "shadow"
+    extra_confirmation_by_regime: dict[str, int] = Field(
+        default_factory=lambda: dict(_DEFAULTS.extra_confirmation_by_regime)
+    )
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -258,6 +263,8 @@ class SettingsBody(BaseModel):
             position_sizing_mode=self.position_sizing_mode,
             reduced_slot_weight=self.reduced_slot_weight,
             sizing_score_margin=self.sizing_score_margin,
+            extra_confirmation_mode=self.extra_confirmation_mode,
+            extra_confirmation_by_regime=dict(self.extra_confirmation_by_regime),
         )
 
 
@@ -315,6 +322,8 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "position_sizing_mode": s.position_sizing_mode,
         "reduced_slot_weight": float(s.reduced_slot_weight),
         "sizing_score_margin": s.sizing_score_margin,
+        "extra_confirmation_mode": s.extra_confirmation_mode,
+        "extra_confirmation_by_regime": dict(s.extra_confirmation_by_regime),
     }
 
 

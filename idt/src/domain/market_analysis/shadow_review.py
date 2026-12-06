@@ -55,6 +55,13 @@ DEVICES: tuple[Device, ...] = (
     Device("correlation", "buy", "correlation", DeviceKind.GATE, "correlation_mode"),
     Device("distribution", "buy", "distribution", DeviceKind.GATE, "distribution_mode"),
     Device(
+        "extra_confirmation",
+        "buy",
+        "extra_confirmation",
+        DeviceKind.GATE,
+        "extra_confirmation_mode",
+    ),
+    Device(
         "industry_f2", "buy", "fundamental_server", DeviceKind.F2, "industry_f2_mode"
     ),
     Device(

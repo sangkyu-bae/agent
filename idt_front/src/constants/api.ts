@@ -140,6 +140,9 @@ export const API_ENDPOINTS = {
   // kb-custom-chunking D7: 청킹 설정 전체 교체
   KNOWLEDGE_BASE_CHUNKING: (kbId: string) =>
     `/api/v1/knowledge-bases/${kbId}/chunking`,
+  // kb-scope-publish-sync §4.2: KB 공개 범위 변경
+  KNOWLEDGE_BASE_SCOPE: (kbId: string) =>
+    `/api/v1/knowledge-bases/${kbId}/scope`,
   // KB 저장 내용 조회 (kb-content-browser)
   KNOWLEDGE_BASE_DOCUMENT_SUMMARY: (kbId: string, docId: string) =>
     `/api/v1/knowledge-bases/${kbId}/documents/${docId}/summary`,

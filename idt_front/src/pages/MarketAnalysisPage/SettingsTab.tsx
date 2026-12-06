@@ -578,6 +578,53 @@ const SettingsForm = ({
         </div>
       </Card>
 
+      {/* ma-extra-confirmation §5 — 약세 체제 추가 확인 */}
+      <Card title="약세 체제 추가 확인">
+        <p className="mb-3 text-xs text-fg-subtle">
+          약한 체제의 신규 매수는 확인 요소를 정한 개수 이상 갖춰야 합니다. 요소는 외국인+기관 5일 누적 순매수 &gt; 0(수급)과 시장 브리프 강도 상위 업종(주도 업종) 두 가지이며 서버가 셉니다. 모르는 요소는 세지 않고, 둘 다 모르면 판정하지 않습니다. 기록만이면 판정 결과만 판단 근거에 남깁니다.
+        </p>
+        <div className="mb-3 grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.extra_confirmation_mode}>
+            <select
+              aria-label="약세 추가 확인 모드"
+              value={form.extra_confirmation_mode}
+              onChange={(e) => set('extra_confirmation_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <p className="mb-2 text-xs text-fg-muted">체제별 필요 개수 (0 이면 확인하지 않음, 최대 2)</p>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {REGIMES.map((r) => (
+            <Field key={r} label={REGIME_LABELS[r]}>
+              <input
+                aria-label={`${REGIME_LABELS[r]} 추가 확인 필요 개수`}
+                type="number"
+                min={0}
+                max={2}
+                value={String(form.extra_confirmation_by_regime?.[r] ?? 0)}
+                onChange={(e) =>
+                  set('extra_confirmation_by_regime', {
+                    ...form.extra_confirmation_by_regime,
+                    [r]: Number(e.target.value),
+                  })
+                }
+                className={inputClass}
+              />
+            </Field>
+          ))}
+        </div>
+        {errors.extra_confirmation_by_regime && (
+          <p className="mt-2 text-xs text-danger">{errors.extra_confirmation_by_regime}</p>
+        )}
+      </Card>
+
       <Card title="매매 원칙">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="판단에 넣을 원칙 수" error={errors.max_principles}>

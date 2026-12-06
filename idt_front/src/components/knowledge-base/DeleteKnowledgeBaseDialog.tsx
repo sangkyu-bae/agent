@@ -23,8 +23,8 @@ const DeleteKnowledgeBaseDialog = ({
     description={
       <>
         <span className="font-semibold text-zinc-900">{kbName}</span>{' '}
-        지식베이스를 삭제할까요? 삭제 후에도 저장된 벡터 데이터는 정리
-        작업 전까지 남아 있습니다.
+        지식베이스를 삭제할까요? 문서와 검색 데이터가 함께 지워지며 되돌릴 수
+        없습니다.
       </>
     }
     confirmLabel="삭제"

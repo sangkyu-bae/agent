@@ -326,6 +326,10 @@ class DeleteDocumentUseCase:
     async def _delete_qdrant_chunks(
         self, collection_name: str, document_id: str
     ) -> int:
+        # kb-delete-cleanup — 컬렉션이 이미 없으면 지울 청크도 없다.
+        # count 가 404 로 실패해 메타데이터가 영영 안 지워지는 것을 막는다.
+        if not await self._qdrant_client.collection_exists(collection_name):
+            return 0
         qdrant_filter = models.Filter(
             must=[
                 models.FieldCondition(

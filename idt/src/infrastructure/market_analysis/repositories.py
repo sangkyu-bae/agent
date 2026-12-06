@@ -100,6 +100,11 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         "sizing_score_margin": row.sizing_score_margin
         if row.sizing_score_margin is not None
         else defaults.sizing_score_margin,
+        # ma-extra-confirmation §3.3 (V119) — JSON NULL 은 도메인 기본값
+        "extra_confirmation_mode": row.extra_confirmation_mode
+        or defaults.extra_confirmation_mode,
+        "extra_confirmation_by_regime": _int_map(row.extra_confirmation_by_regime)
+        or dict(defaults.extra_confirmation_by_regime),
         # ma-regime-price-limits §3.2 (V116) — NULL 은 덮어쓰기 없음
         "min_rr_by_regime": _decimal_map(row.min_rr_by_regime),
         "max_stop_pct_by_regime": _decimal_map(row.max_stop_pct_by_regime),
@@ -108,6 +113,10 @@ def _judgement_fields(row: MaSettingModel) -> dict:
 
 def _decimal_or(raw: Any, default: Decimal) -> Decimal:
     return default if raw is None else Decimal(str(raw))
+
+
+def _int_map(raw: dict | None) -> dict[str, int]:
+    return {str(k): int(v) for k, v in (raw or {}).items()}
 
 
 def _decimal_map(raw: dict | None) -> dict[str, Decimal]:
@@ -199,6 +208,8 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "position_sizing_mode": s.position_sizing_mode,
         "reduced_slot_weight": s.reduced_slot_weight,
         "sizing_score_margin": s.sizing_score_margin,
+        "extra_confirmation_mode": s.extra_confirmation_mode,
+        "extra_confirmation_by_regime": dict(s.extra_confirmation_by_regime),
         # 문자열로 저장 — JSON 숫자 변환 없이 소수 그대로
         "min_rr_by_regime": {k: str(v) for k, v in s.min_rr_by_regime.items()} or None,
         "max_stop_pct_by_regime": {
