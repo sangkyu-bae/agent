@@ -165,14 +165,19 @@ class TestKickoffDraft:
         assert saved == []
         logger.warning.assert_called_once()
 
-    async def test_예외는_warning으로_격리(self):
-        service, _, _, logger, saved, _, _ = _make(distill_error=RuntimeError("llm down"))
+    async def test_예외는_error와_스택으로_격리(self):
+        # feedback-wiki-draft-repo-fix T-3 (Plan SC-3): warning 으로 삼키면 배선
+        # 결함(저장소 생성 TypeError)이 드러나지 않았다 — error + exception 으로 남긴다.
+        boom = RuntimeError("llm down")
+        service, _, _, logger, saved, _, _ = _make(distill_error=boom)
 
         service.kickoff_draft("super", 77, "질문", "답변", "이유", "req-1")
         await service.drain()
 
         assert saved == []
-        logger.warning.assert_called_once()
+        logger.error.assert_called_once()
+        assert logger.error.call_args.kwargs["exception"] is boom
+        logger.warning.assert_not_called()
 
     async def test_세션은_dedup조회와_저장_2회_개폐(self):
         service, _, _, _, _, counter, _ = _make(draft=_DRAFT)
@@ -280,3 +285,25 @@ class TestReinforce:
 
         candidates = distiller.distill_feedback.await_args.kwargs["candidates"]
         assert len(candidates) == 20
+
+
+class TestRepoBuilderRequired:
+    """feedback-wiki-draft-repo-fix T-1·T-2 (Plan SC-2, FR-02).
+
+    기본 빌더가 WikiArticleRepository 를 인자 2개로 만들어 TypeError 가 나고
+    초안이 항상 0건이었다. 빌더를 빠뜨리면 생성 시점에 바로 실패해야 한다.
+    """
+
+    def test_repo_builder_없이_생성하면_TypeError(self):
+        import pytest
+
+        with pytest.raises(TypeError):
+            FeedbackWikiService(
+                session_factory=MagicMock(),
+                distiller=MagicMock(),
+                logger=MagicMock(),
+                enabled=True,
+            )
+
+    def test_기본_빌더가_없다(self):
+        assert not hasattr(FeedbackWikiService, "_default_repo_builder")
