@@ -17,7 +17,8 @@ def _build_use_case(session: MagicMock):
         patch.object(main_module.ElasticsearchClient, "from_config"),
     ):
         factory = main_module.create_kb_document_delete_factory(
-            lambda s: MagicMock(session=s)
+            lambda s: MagicMock(session=s),
+            collection_use_case_factory=lambda s: MagicMock(session=s),
         )
     return factory(session)
 
@@ -36,3 +37,24 @@ def test_factory_builds_use_case_with_single_request_session():
 
 def test_app_overrides_placeholder():
     assert get_delete_kb_document_use_case in main_module.app.dependency_overrides
+
+
+def test_kb_cleanup_factory_shares_the_request_session():
+    """kb-delete-cleanup §2 — 정리 UseCase 도 같은 요청 세션, 운영 배선 존재."""
+    from src.api.routes.knowledge_base_router import get_kb_cleanup_use_case
+
+    session = MagicMock()
+    with (
+        patch.object(main_module, "AsyncQdrantClient"),
+        patch.object(main_module.ElasticsearchClient, "from_config"),
+    ):
+        factory = main_module.create_kb_document_delete_factory(
+            lambda s: MagicMock(session=s),
+            collection_use_case_factory=lambda s: MagicMock(session=s),
+        )
+    uc = factory.cleanup_factory(session)
+    assert uc._kb_repo._session is session
+    assert uc._docs._session is session
+    assert uc._deleter._job_repo._session is session
+    assert uc._collections.session is session
+    assert get_kb_cleanup_use_case in main_module.app.dependency_overrides

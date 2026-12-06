@@ -406,6 +406,7 @@ from src.api.routes.knowledge_base_router import (
     get_kb_upload_use_case,
     get_kb_quick_create_use_case,
     get_delete_kb_document_use_case,
+    get_kb_cleanup_use_case,
     get_kb_document_chunks_use_case,
     get_kb_document_summary_use_case,
     get_kb_section_summaries_use_case,
@@ -5279,7 +5280,9 @@ def create_kb_browse_factories(kb_use_case_factory):
     return summary_factory, sections_factory, chunks_factory
 
 
-def create_kb_document_delete_factory(kb_use_case_factory):
+def create_kb_document_delete_factory(
+    kb_use_case_factory, collection_use_case_factory
+):
     """KB 문서 삭제 DI (kb-document-management Design §11.2).
 
     Qdrant/ES 클라이언트는 싱글턴. 가드·메타·잡 행·활동 로그는 같은 요청 세션을
@@ -5414,7 +5417,24 @@ def create_kb_document_delete_factory(kb_use_case_factory):
             logger=app_logger,
         )
 
+    def cleanup_factory(session: AsyncSession = Depends(get_session)):
+        # kb-delete-cleanup §2 — KB 삭제·관리자 일괄 정리 (같은 요청 세션)
+        from src.application.knowledge_base.cleanup_use_case import KbCleanupUseCase
+        from src.infrastructure.knowledge_base.repository import (
+            KnowledgeBaseRepository,
+        )
+
+        return KbCleanupUseCase(
+            kb_repo=KnowledgeBaseRepository(session, app_logger),
+            document_repo=DocumentMetadataRepository(session, app_logger),
+            document_deleter=_build(session),
+            collections=collection_use_case_factory(session),
+            policy=KnowledgeBasePolicy(),
+            logger=StructuredLogger("kb_cleanup"),
+        )
+
     delete_factory.management_factory = management_factory
+    delete_factory.cleanup_factory = cleanup_factory
     return delete_factory
 
 
@@ -7301,8 +7321,14 @@ def create_app() -> FastAPI:
         ),
     )
     # KB 문서 삭제 DI (kb-document-management)
-    _kb_delete_factory = create_kb_document_delete_factory(_kb_uc_factory)
+    _kb_delete_factory = create_kb_document_delete_factory(
+        _kb_uc_factory, collection_use_case_factory=_collection_uc_factory
+    )
     app.dependency_overrides[get_delete_kb_document_use_case] = _kb_delete_factory
+    # kb-delete-cleanup §4 — KB 삭제 정리·관리자 일괄 정리
+    app.dependency_overrides[get_kb_cleanup_use_case] = (
+        _kb_delete_factory.cleanup_factory
+    )
     # document-revision §4.2 #4~#8: 이력·되돌리기·연결·메타·재반영
     app.dependency_overrides[get_revision_management_use_case] = (
         _kb_delete_factory.management_factory

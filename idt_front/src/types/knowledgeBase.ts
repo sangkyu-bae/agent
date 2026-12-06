@@ -70,6 +70,17 @@ export interface KbMessageResponse {
   message: string;
 }
 
+/** kb-delete-cleanup §4.1 — KB 삭제 정리 결과. kb_deleted=false 면 다시 시도하면 이어서 지운다 */
+export interface KbDeleteResponse extends KbMessageResponse {
+  documents_deleted: number;
+  qdrant_chunks: number;
+  es_chunks: number;
+  failed_documents: number;
+  failed?: { document_id: string; reason: string }[];
+  collection_deleted: boolean;
+  kb_deleted: boolean;
+}
+
 export interface KbDocumentInfo {
   document_id: string;
   filename: string;

@@ -96,7 +96,7 @@ class DeleteKbDocumentUseCase:
             raise PermissionError(
                 f"No delete access to document '{document_id}'"
             )
-        await self._ensure_not_busy(document_id, request_id)
+        await self.ensure_not_busy(document_id, request_id)
         return ctx
 
     async def delete_checked(
@@ -156,7 +156,7 @@ class DeleteKbDocumentUseCase:
             )
         return previous.document_id
 
-    async def _ensure_not_busy(
+    async def ensure_not_busy(
         self, document_id: str, request_id: str
     ) -> None:
         """진행 중인 잡이 삭제 후 요약을 다시 쓰는 것을 막는다 (FR-05)."""
