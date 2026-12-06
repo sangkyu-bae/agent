@@ -28,15 +28,18 @@ class FeedbackWikiService:
         logger: LoggerInterface,
         *,
         enabled: bool,
-        repo_builder: Callable | None = None,
+        repo_builder: Callable,
         reinforce_enabled: bool = False,
     ) -> None:
+        # Design Ref: feedback-wiki-draft-repo-fix §2.1 — 저장소 빌더는 DI 가 만든다.
+        # 기본 빌더가 인자 2개로 만들어 TypeError → 초안 항상 0건이었다. 필수로 둬서
+        # 빠뜨리면 서비스 생성 시점에 바로 드러나게 한다 (Plan SC-2).
         self._session_factory = session_factory
         self._distiller = distiller
         self._logger = logger
         self._enabled = enabled
         self._reinforce_enabled = reinforce_enabled
-        self._repo_builder = repo_builder or self._default_repo_builder
+        self._repo_builder = repo_builder
         self._tasks: set[asyncio.Task] = set()
 
     @property
@@ -83,12 +86,14 @@ class FeedbackWikiService:
                 agent_id, message_id, question, answer, feedback_note, request_id
             )
         except Exception as e:
-            self._logger.warning(
+            # FR-06: 평가 저장에는 전파하지 않는다. 단 예상 못한 예외는 error+스택으로
+            # 남긴다 — warning 으로 삼켜 배선 결함이 드러나지 않았다 (Plan SC-3).
+            self._logger.error(
                 "feedback wiki draft failed (feedback unaffected)",
+                exception=e,
                 request_id=request_id,
                 message_id=message_id,
-                exception=e,
-            )  # FR-06
+            )
 
     async def _distill_and_save(
         self,
@@ -226,8 +231,3 @@ class FeedbackWikiService:
             trigger="feedback",
         )
         return True
-
-    def _default_repo_builder(self, session):
-        from src.infrastructure.wiki.wiki_repository import WikiArticleRepository
-
-        return WikiArticleRepository(session, self._logger)
