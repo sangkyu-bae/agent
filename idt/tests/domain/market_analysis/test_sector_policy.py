@@ -227,6 +227,8 @@ def test_sector_info_serializes_with_board():
         "level": "mid",
         "board": "kospi",
         "reason": None,
+        "refined_from": None,  # ma-finance-sector-split §3.2
+        "rule": None,
     }
 
 
@@ -245,3 +247,38 @@ def test_distribution_groups_standard_names_and_folds_the_rest():
         {"sector": "금융", "count": 1, "ratio": 0.1667},
     ]
     assert sector_distribution([]) == []
+
+
+# ── ma-finance-sector-split §3.2·§3.3 — 재분류 업종명 ──
+
+
+def test_distribution_keeps_refined_names():
+    from src.domain.market_analysis.sector import sector_distribution
+
+    rows = sector_distribution(["지주회사", "스팩", "금융", "지주회사"])
+    # 같은 수는 입력 순서 — 미확인으로 접히지 않는 것이 요점
+    assert [r["sector"] for r in rows] == ["지주회사", "스팩", "금융"]
+
+
+def test_holding_does_not_overlap_finance_but_overlaps_itself():
+    from src.domain.market_analysis.sector import overlapping_holdings
+
+    assert overlapping_holdings("금융", ["지주회사"]) == {}
+    assert overlapping_holdings("지주회사", ["지주회사", "금융"]) == {"지주회사": 1}
+
+
+def test_sector_info_dict_carries_the_refinement():
+    from src.domain.market_analysis.sector import SectorInfo
+
+    info = SectorInfo(
+        "지주회사",
+        None,
+        "kis+dart",
+        "ksic",
+        "kospi",
+        refined_from="금융",
+        rule="holding",
+    )
+    d = info.to_dict()
+    assert (d["refined_from"], d["rule"]) == ("금융", "holding")
+    assert SectorInfo.unknown().to_dict()["refined_from"] is None

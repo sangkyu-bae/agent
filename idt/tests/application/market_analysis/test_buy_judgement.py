@@ -1710,3 +1710,51 @@ async def test_xc_live_reason_also_reaches_the_macro_would_gate():
     # 수급이 충족되면(사유 없음) 가정 게이트는 통과 — False 는 추가 확인 사유 때문이다
     met, _ = await _run_xc("live", smart=100)
     assert met.gate["macro"]["would_pass"] is True
+
+
+# ── ma-finance-sector-split §3.4·SC-3 — 재분류 업종으로 한도·기록 ──
+
+
+def _held(*sectors):
+    return [MagicMock(sector=s) for s in sectors]
+
+
+def test_holding_held_does_not_count_against_a_bank_candidate():
+    from src.application.market_analysis.judgement import sector_check
+    from src.domain.market_analysis.sector import SectorInfo
+
+    bank = SectorInfo(
+        "금융", "0021", "kis+dart", "ksic", "kospi", refined_from="금융", rule="other"
+    )
+    reasons, record = sector_check(bank, _held("지주회사"), SETTING)
+    assert reasons == () and record["held_same"] == 0
+
+
+def test_holding_held_counts_against_another_holding():
+    from src.application.market_analysis.judgement import sector_check
+    from src.domain.market_analysis.sector import SectorInfo
+
+    sk = SectorInfo(
+        "지주회사",
+        None,
+        "kis+dart",
+        "ksic",
+        "kospi",
+        refined_from="금융",
+        rule="holding",
+    )
+    setting = dataclasses.replace(SETTING, max_same_sector=1)
+    reasons, record = sector_check(sk, _held("지주회사", "금융"), setting)
+    assert record["held_same"] == 1
+    assert reasons == ("SECTOR_LIMIT(지주회사 1>=1)",)
+    assert (record["refined_from"], record["rule"]) == ("금융", "holding")
+
+
+def test_unrefined_sector_record_has_no_refinement_keys():
+    from src.application.market_analysis.judgement import sector_check
+    from src.domain.market_analysis.sector import SectorInfo
+
+    _, record = sector_check(
+        SectorInfo("전기·전자", "0013", "kis", "mid", "kospi"), [], SETTING
+    )
+    assert "refined_from" not in record and "rule" not in record
