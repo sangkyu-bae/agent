@@ -197,3 +197,28 @@ class KnowledgeBaseRepository(KnowledgeBaseRepositoryInterface):
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
+
+    async def update_scope(
+        self,
+        kb_id: str,
+        scope: CollectionScope,
+        department_id: str | None,
+        request_id: str,
+    ) -> None:
+        """kb-scope-publish-sync §3.2: 범위·부서 컬럼만 갱신.
+
+        updated_at 은 모델 onupdate 가 채운다.
+        """
+        self._logger.info(
+            "KnowledgeBase scope update",
+            request_id=request_id,
+            kb_id=kb_id,
+            scope=scope.value,
+            department_id=department_id,
+        )
+        await self._session.execute(
+            update(KnowledgeBaseModel)
+            .where(KnowledgeBaseModel.id == kb_id)
+            .values(scope=scope.value, department_id=department_id)
+        )
+        await self._session.flush()

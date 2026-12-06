@@ -332,6 +332,59 @@ class TestUpdateVisibilityKbScope:
             await use_case.execute(agent.id, request, "req-1")
 
     @pytest.mark.asyncio
+    async def test_t11_too_narrow_error_lists_kbs_for_the_publish_modal(self):
+        """kb-scope-publish-sync §4.3 — ValueError 이면서 KB 목록·필요 범위를 싣는다."""
+        from src.domain.knowledge_base.errors import KbScopeTooNarrowError
+
+        agent = self._make_kb_agent()
+        agent.department_id = "dept-1"
+        use_case, _, _ = _make_use_case(
+            agent=agent, kb_by_id={"kb-1": self._make_kb(CollectionScope.PERSONAL)}
+        )
+        request = UpdateAgentRequest(visibility="department")
+        with pytest.raises(KbScopeTooNarrowError) as exc:
+            await use_case.execute(agent.id, request, "req-1")
+        e = exc.value
+        assert "최대 허용: 'private'" in str(e)
+        assert (e.requested, e.max_visibility, e.required_scope) == (
+            "department", "private", "DEPARTMENT",
+        )
+        assert e.target_department_id == "dept-1"
+        assert e.kbs == [{"kb_id": "kb-1", "name": "테스트 KB",
+                          "scope": "PERSONAL", "can_change": True}]
+
+    @pytest.mark.asyncio
+    async def test_t11_other_users_kb_cannot_change(self):
+        from src.domain.knowledge_base.errors import KbScopeTooNarrowError
+
+        agent = self._make_kb_agent()
+        kb = self._make_kb(CollectionScope.DEPARTMENT, owner_id=99)
+        kb.department_id = "dept-9"
+        use_case, _, _ = _make_use_case(agent=agent, kb_by_id={"kb-1": kb})
+        use_case._dept_repo = MagicMock()
+        use_case._dept_repo.find_departments_by_user = AsyncMock(
+            return_value=[MagicMock(department_id="dept-9")]
+        )
+        with pytest.raises(KbScopeTooNarrowError) as exc:
+            await use_case.execute(agent.id, UpdateAgentRequest(visibility="public"), "r")
+        assert exc.value.kbs[0]["can_change"] is False
+        assert exc.value.target_department_id is None
+
+    @pytest.mark.asyncio
+    async def test_t11_collection_worker_keeps_the_plain_error(self):
+        """kb_id 없는 컬렉션 워커 때문에 막히면 기존 ValueError 문자열 그대로(범위 밖)."""
+        from src.domain.knowledge_base.errors import KbScopeTooNarrowError
+
+        agent = _make_agent(user_id="1", workers=[
+            WorkerDefinition("internal_document_search", "rag_worker", "RAG", 0,
+                             tool_config={"collection_name": "private-coll"}),
+        ])
+        use_case, _, _ = _make_use_case(agent=agent)
+        with pytest.raises(ValueError, match="최대 허용") as exc:
+            await use_case.execute(agent.id, UpdateAgentRequest(visibility="public"), "r")
+        assert not isinstance(exc.value, KbScopeTooNarrowError)
+
+    @pytest.mark.asyncio
     async def test_public_kb_allows_public_visibility(self):
         agent = self._make_kb_agent()
         use_case, _, _ = _make_use_case(

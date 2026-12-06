@@ -64,6 +64,7 @@ from src.domain.collection.permission_schemas import CollectionScope
 from src.domain.kb_default_setting.errors import KbDefaultsNotConfiguredError
 from src.domain.knowledge_base.cleanup import KbPurgeResult
 from src.domain.knowledge_base.entities import KnowledgeBase
+from src.domain.knowledge_base.errors import KbScopeNarrowingBlockedError
 from src.domain.knowledge_base.search_schemas import KbSearchRequest
 from src.interfaces.dependencies.auth import get_current_user
 
@@ -141,6 +142,13 @@ class CreateKnowledgeBaseBody(BaseModel):
     # kb-custom-chunking (Design D1): 독립 opt-in — 조항 청킹과 상호배타
     use_custom_chunking: bool = False
     custom_chunking_config: dict | None = None
+
+
+class UpdateKbScopeBody(BaseModel):
+    """kb-scope-publish-sync §4.2 — DEPARTMENT 면 department_id 필수(UseCase 검증)."""
+
+    scope: CollectionScope
+    department_id: str | None = None
 
 
 class UpdateKbChunkingBody(BaseModel):
@@ -644,6 +652,55 @@ async def update_kb_chunking_settings(
     except (PermissionError, ValueError) as e:
         _raise_http(e)
     return _to_kb_info(kb)
+
+
+@router.patch(
+    "/{kb_id}/scope",
+    response_model=KbInfoResponse,
+    description=(
+        "지식베이스 공개 범위를 바꾼다 (kb-scope-publish-sync §4.2). 소유자/ADMIN 만 가능. "
+        "좁히기는 더 넓게 공개된 사용 에이전트가 있으면 409. "
+        "자동 생성(kb-) 컬렉션은 권한 행도 같은 범위로 바뀐다."
+    ),
+)
+async def update_kb_scope(
+    kb_id: str,
+    body: UpdateKbScopeBody,
+    current_user: User = Depends(get_current_user),
+    use_case: KnowledgeBaseUseCase = Depends(get_knowledge_base_use_case),
+):
+    request_id = str(uuid.uuid4())
+    try:
+        kb = await use_case.update_scope(
+            kb_id, current_user, body.scope, body.department_id, request_id
+        )
+    except KbScopeNarrowingBlockedError as e:
+        raise _narrowing_blocked_http(e, current_user)
+    except (PermissionError, ValueError) as e:
+        _raise_http(e)
+    return _to_kb_info(kb)
+
+
+def _narrowing_blocked_http(
+    e: KbScopeNarrowingBlockedError, user: User
+) -> HTTPException:
+    """409 — 남의 에이전트는 이름·공개 범위만(owned=false, 소유자 id 미노출)."""
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "KB_SCOPE_NARROWING_BLOCKED",
+            "message": "더 넓게 공개된 에이전트가 이 KB를 사용합니다",
+            "agents": [
+                {
+                    "agent_id": a.agent_id,
+                    "name": a.name,
+                    "visibility": a.visibility,
+                    "owned": a.user_id == str(user.id),
+                }
+                for a in e.agents
+            ],
+        },
+    )
 
 
 @router.delete("/{kb_id}", response_model=KbDeleteResponse)

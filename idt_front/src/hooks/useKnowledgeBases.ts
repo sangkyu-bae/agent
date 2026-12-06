@@ -9,6 +9,7 @@ import type {
   RevisionUploadOptions,
   SectionSummaryStatusResponse,
   UpdateKbChunkingRequest,
+  UpdateKbScopeRequest,
 } from '@/types/knowledgeBase';
 
 export const useKnowledgeBases = () =>
@@ -57,6 +58,20 @@ export const useUpdateKbChunking = (kbId: string) => {
   return useMutation({
     mutationFn: (body: UpdateKbChunkingRequest) =>
       knowledgeBaseService.updateKbChunking(kbId, body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.knowledgeBases.all,
+      });
+    },
+  });
+};
+
+/** KB 공개 범위 변경 (kb-scope-publish-sync §4.2) — 공개 모달이 여러 KB 를 바꾸므로 kbId 를 호출 때 받는다 */
+export const useUpdateKbScope = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kbId, body }: { kbId: string; body: UpdateKbScopeRequest }) =>
+      knowledgeBaseService.updateKbScope(kbId, body),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.knowledgeBases.all,

@@ -18,6 +18,7 @@ import type {
   KbSectionSummaryListResponse,
   KbStoreSource,
   KbUploadResponse,
+  UpdateKbScopeRequest,
   RevisionCheckResponse,
   RevisionLinkResponse,
   RevisionMetaRequest,
@@ -67,6 +68,18 @@ const knowledgeBaseService = {
   ): Promise<KnowledgeBaseInfo> => {
     const { data } = await authApiClient.patch<KnowledgeBaseInfo>(
       API_ENDPOINTS.KNOWLEDGE_BASE_CHUNKING(kbId),
+      body,
+    );
+    return data;
+  },
+
+  // kb-scope-publish-sync §4.2: 공개 범위 변경 (소유자·ADMIN, 좁히기 차단 시 409)
+  updateKbScope: async (
+    kbId: string,
+    body: UpdateKbScopeRequest,
+  ): Promise<KnowledgeBaseInfo> => {
+    const { data } = await authApiClient.patch<KnowledgeBaseInfo>(
+      API_ENDPOINTS.KNOWLEDGE_BASE_SCOPE(kbId),
       body,
     );
     return data;
