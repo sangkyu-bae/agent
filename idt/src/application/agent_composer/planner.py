@@ -5,12 +5,12 @@ Planner→Composer 2단계 파이프라인의 앞단. 요청을 분석해 BuildP
 도구는 방향 힌트만 제시하며(D5) 최종 선택·검증은 Composer와 서버 보정이 담당한다.
 PlannerInterface(application/agent_composer/interfaces.py) 구현체 — DI 교체 지점.
 """
-from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 from src.application.agent_composer.composer import build_candidates_block
 from src.application.agent_composer.interfaces import PlanResult
 from src.application.agent_composer.schemas import ComposeCurrentConfig
+from src.application.llm_model.utility_llm_resolver import UtilityLLMResolver
 from src.domain.agent_composer.policies import PlannerPolicy
 from src.domain.agent_composer.schemas import (
     BuildPlan,
@@ -91,11 +91,14 @@ class AgentPlanner:
 
     def __init__(
         self,
-        llm: ChatOpenAI,
+        llm_resolver: UtilityLLMResolver,
         logger: LoggerInterface,
         max_candidates: int = 100,
     ) -> None:
-        self._llm = llm.with_structured_output(_PlanOutput)
+        # Design Ref: llm-routing-hardcoded-openai §2.1 — 모델은 호출 시점에
+        # 관리자 설정(UtilityLLMProvider)에서 해석한다.
+        # 구조화 체인은 같은 모델이면 재사용.
+        self._llm_resolver = llm_resolver
         self._logger = logger
         self._max_candidates = max_candidates
 
@@ -126,7 +129,9 @@ class AgentPlanner:
             config = self._build_trace_config(
                 user_request, request_id, current_config, round_
             )
-            output: _PlanOutput = await self._llm.ainvoke(messages, config=config)
+            # Plan SC-1: 관리자 설정 모델로 호출
+            chain = await self._llm_resolver.structured(_PlanOutput, request_id)
+            output: _PlanOutput = await chain.ainvoke(messages, config=config)
             result = self._to_result(output)
             self._logger.info(
                 "AgentPlanner done",
