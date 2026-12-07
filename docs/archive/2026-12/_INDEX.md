@@ -31,6 +31,7 @@
 | kb-scope-publish-sync | completed | 98.4% (Check 95.4% → Act-1 Important 1·Minor 7, SC 6/7·SC-6 화면 대기, 실DB E2E 통과, PR #251) | 2026-12-06 | [kb-scope-publish-sync/](kb-scope-publish-sync/) |
 | ma-finance-sector-split | completed | 95.95% (Check 93.2% → Act-1 Important 1·Minor 3·문서 정정, SC 6/7·SC-6 실회차 대기, 201개 재현 지주회사 77·스팩 69·금융 51·증권 2·보험 2, PR #256) | 2026-12-06 | [ma-finance-sector-split/](ma-finance-sector-split/) |
 | extractor-tokenize-style-skip | completed | 97.0% (Check 93.5% → Act-1 Important 1(주석·속성값 오탐)+정규식 이중 시간 교체, SC 7/7, 로컬 오염 양식 3건 채움 재현 `8.5in 99in`→`8.5in 11in`, PR #258) | 2026-12-07 | [extractor-tokenize-style-skip/](extractor-tokenize-style-skip/) |
+| builder-doc-type-guard | completed | 95.0% 런타임 포함 (Check 95.8% → Act-1 99.0% 정적 → Claude 실측 재검증, SC 6/7·SC-6 Fix 탭 실측 대기, 위저드 문서 유형 초안·저장 422·Fix 탭 내부 도구 유지·논스톱 초안 자동 채움, PR #259·#260) | 2026-12-07 | [builder-doc-type-guard/](builder-doc-type-guard/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -164,3 +165,9 @@
 | extractor-tokenize-style-skip | G-3 서식 영역에만 토큰이 있던 칸이 `filled_slots` 에 채워진 것으로 집계 · G-5 docx 직접 채움 성공 때도 `hidden_token_restored` 경고 · G-6 점검 스크립트 DB 실패 시 한 줄 메시지 | 경미 | 추출기 채움 작업 시 |
 | extractor-tokenize-style-skip | G-7 조각 직렬화 `link[rel~="stylesheet"]` · G-8 프론트 `SKIP_TEXT_PARENTS`·백 `HIDDEN_TEXT_TAGS` 4종 일치 테스트 · 빌더 422 메시지·저장 양식 보기 화면 확인 | 경미·화면 | 프론트 띄울 때 |
 | extractor-tokenize-style-skip | 반복 예시값 원문 잔존(첫 출현만 토큰화, extractor-template-preview 이월) | 후속 후보 | 요청 시 |
+| **builder-doc-type-guard** | **배포: 백엔드 → 프론트(마이그레이션 없음)**. 배포 후 문서생성기를 고르고 문서 유형 없이 새로 만들거나 새로 붙이면 422 `GENERATION_TYPE_REQUIRED` — 기존 보유 에이전트의 다른 수정은 통과 | 배포 의존 | 다음 배포 |
+| builder-doc-type-guard | SC-6 Fix 탭 화면 실측("프롬프트만 간결하게" 후 문서생성기 유지) — composer·planner 가 `ChatOpenAI` 고정이라 OpenAI 크레딧 필요 | 실측 | OpenAI 크레딧 충전 또는 composer 공급자 경유 전환 후 |
+| builder-doc-type-guard | composer·planner 등 20여 곳 `ChatOpenAI` 하드코딩 → 보조 LLM 공급자(관리자 설정·PII 마스킹) 경유. 로컬 `.env UTILITY_LLM_MODEL_NAME` 이 관리자 기본 모델을 가리는 우선순위도 함께 검토 | 후속 후보 | 다음 사이클 후보 |
+| builder-doc-type-guard | 위저드 프롬프트 4,785자 > 상한 4,000자 → 스튜디오 저장 422(화면은 글자 수만 표시, 저장 전 미차단) | 기존 결함 | 위저드 프롬프트 작업 시 |
+| builder-doc-type-guard | 같은 도구를 두 표기(`document_generator`+`internal:document_generator`)로 보낸 PATCH 가 200 후, 같은 서버에서 이후 수정이 `agent_tool` 중복 키 500(재시작 시 해소) — 수정 요청 tool_ids 표기 정규화 부재 | 기존 결함 후보 | 별도 사이클 |
+| builder-doc-type-guard | 논스톱 생성(파이프라인 CREATE)의 실 LLM 초안 저장 확인, 추출기·발표 생성기의 같은 저장 검증 | 실측·범위 밖 | 요청 시 |
