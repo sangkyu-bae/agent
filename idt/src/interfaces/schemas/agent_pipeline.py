@@ -41,6 +41,22 @@ class IntentEchoIn(BaseModel):
     degraded: bool = False
 
 
+class RoleIn(BaseModel):
+    """담당 1개 — 요청 에코(R3)·응답 role_plan 공용 (wizard-role-subagents §3.3)."""
+
+    name: str = Field(..., min_length=1, max_length=40)
+    description: str = Field("", max_length=500)
+    tool_ids: list[str] = Field(..., min_length=1, max_length=10)
+    instruction: str = Field(..., min_length=1, max_length=4000)
+
+
+class RolePlanOut(BaseModel):
+    mode: Literal["explicit", "suggested"]
+    roles: list[RoleIn]
+    parent_tool_ids: list[str] = Field(default_factory=list)
+    note: str = ""
+
+
 class AgentPipelineRequest(BaseModel):
     """두 엔드포인트(동기/SSE) 공용 요청. 검증 규칙: Design §4.2."""
 
@@ -70,6 +86,13 @@ class AgentPipelineRequest(BaseModel):
 
     CREATE 단계가 RAG 도구와 tool_configs 를 주입한다.
     """
+
+    # --- wizard-role-subagents §3.3 (위저드 전용, 기본값이면 기존 동작) ---
+    roles_decided: bool = False
+    """true 면 roles 가 사용자 확정 값 — 서버는 LLM 재계획 없이 재검증만 한다."""
+
+    roles: list[RoleIn] = Field(default_factory=list, max_length=5)
+    """확정 담당. roles_decided 이고 빈 배열이면 "나누지 않기"."""
 
     document_template: DocumentTemplateRequest | None = None
     """wizard-template-request §4.2 — 위저드 양식 카드가 확정한 템플릿.
@@ -117,7 +140,10 @@ class IntentSummaryOut(BaseModel):
 class AgentPipelineResponse(BaseModel):
     """동기 200 응답 = SSE 최종 이벤트 payload (FR-15)."""
 
-    status: Literal["need_input", "tools_proposed", "prompt_ready", "created"]
+    status: Literal[
+        "need_input", "tools_proposed", "roles_proposed", "prompt_ready", "created",
+        "intent_failed",
+    ]
     round: int = 0
     steps: list[StageRecordOut]
     degraded_stages: list[str] = Field(default_factory=list)
@@ -146,3 +172,6 @@ class AgentPipelineResponse(BaseModel):
     """
     document_template_attached: bool = False
     """요청에 document_template 이 실려 있었는지 에코백 (D7)."""
+    # --- wizard-role-subagents §3.3 (additive) ---
+    role_plan: RolePlanOut | None = None
+    """roles_proposed: 제안 계획 / prompt_ready: 확정 계획 에코. 분할 없으면 null."""

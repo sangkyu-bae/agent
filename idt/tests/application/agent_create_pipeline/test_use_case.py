@@ -179,6 +179,11 @@ def _kinds(events) -> list[str]:
     return [e.kind for e in events if isinstance(e, StageEvent)]
 
 
+def _step(outcome, stage: str):
+    """단계 이름으로 찾는다 — 단계가 추가돼도 위치가 밀리지 않게."""
+    return next(s for s in outcome.steps if s.stage.value == stage)
+
+
 def _outcome(events) -> PipelineOutcome:
     assert isinstance(events[-1], PipelineOutcome)
     return events[-1]
@@ -201,7 +206,11 @@ async def test_happy_path_emits_five_stages_then_created_outcome() -> None:
     assert outcome.agent_id == "agt1"
     assert outcome.session_id == "ps1"
     assert outcome.bind_ok is True
-    assert [s.status for s in outcome.steps] == [StageStatus.OK] * 5
+    # wizard-role-subagents: ROLES 는 위저드 전용 — 논스톱 실행에선 미도달(skipped)
+    assert [s.status for s in outcome.steps if s.stage.value != "roles"] == (
+        [StageStatus.OK] * 5
+    )
+    assert _step(outcome, "roles").status is StageStatus.SKIPPED
     assert fakes["compose"].bind_calls == [("ps1", "u1", "agt1")]
 
 
@@ -218,7 +227,7 @@ async def test_need_input_stops_after_intent_and_echoes_questions() -> None:
     assert outcome.questions == (question,)
     assert outcome.round == 1  # 다음 재호출에 실을 값
     statuses = [s.status for s in outcome.steps]
-    assert statuses == [StageStatus.OK] + [StageStatus.SKIPPED] * 4
+    assert statuses == [StageStatus.OK] + [StageStatus.SKIPPED] * 5
     assert fakes["selector"].calls == []
     assert fakes["compose"].compose_calls == []
     assert fakes["create"].calls == []
@@ -270,8 +279,8 @@ async def test_prompt_degraded_still_creates_agent() -> None:
 
     outcome = _outcome(events)
     assert outcome.status == "created"
-    assert outcome.steps[2].status is StageStatus.DEGRADED
-    assert outcome.steps[2].reason == "폴백"
+    assert _step(outcome, "prompt").status is StageStatus.DEGRADED
+    assert _step(outcome, "prompt").reason == "폴백"
     assert len(fakes["create"].calls) == 1
 
 
@@ -309,7 +318,7 @@ async def test_bind_failure_is_absorbed_and_reported() -> None:
     assert outcome.status == "created"
     assert outcome.agent_id == "agt1"
     assert outcome.bind_ok is False
-    assert outcome.steps[4].status is StageStatus.FAILED
+    assert _step(outcome, "bind").status is StageStatus.FAILED
     assert len(logger.warnings) == 1
 
 
@@ -333,8 +342,8 @@ async def test_oversized_prompt_is_clamped_for_create() -> None:
     request = fakes["create"].calls[0]
     assert len(request.system_prompt) == PipelinePolicy.PROMPT_MAX_CHARS
     outcome = _outcome(events)
-    assert outcome.steps[3].status is StageStatus.OK
-    assert "절단" in (outcome.steps[3].reason or "")
+    assert _step(outcome, "create").status is StageStatus.OK
+    assert "절단" in (_step(outcome, "create").reason or "")
 
 
 async def test_created_outcome_reports_stored_prompt() -> None:
@@ -411,4 +420,4 @@ async def test_bind_conflict_contract_exception_is_absorbed() -> None:
 
     assert outcome.status == "created"
     assert outcome.bind_ok is False
-    assert outcome.steps[4].status is StageStatus.FAILED
+    assert _step(outcome, "bind").status is StageStatus.FAILED

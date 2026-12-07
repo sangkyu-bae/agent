@@ -9,10 +9,14 @@ from enum import StrEnum
 
 
 class PipelineStage(StrEnum):
-    """고정 5단계. 화면은 이 순서로 단계 바를 렌더한다 (Design §5)."""
+    """고정 6단계. 화면은 이 순서로 단계 바를 렌더한다 (Design §5).
+
+    wizard-role-subagents §3.3: ROLES 는 TOOLS 다음. 분할이 없으면 skipped.
+    """
 
     INTENT = "intent"
     TOOLS = "tools"
+    ROLES = "roles"
     PROMPT = "prompt"
     CREATE = "create"
     BIND = "bind"
@@ -21,6 +25,7 @@ class PipelineStage(StrEnum):
 STAGE_ORDER: tuple[PipelineStage, ...] = (
     PipelineStage.INTENT,
     PipelineStage.TOOLS,
+    PipelineStage.ROLES,
     PipelineStage.PROMPT,
     PipelineStage.CREATE,
     PipelineStage.BIND,

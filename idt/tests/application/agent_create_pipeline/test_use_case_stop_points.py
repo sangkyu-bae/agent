@@ -72,7 +72,7 @@ async def test_stop_after_tools_fills_remaining_steps_as_skipped() -> None:
     use_case, _ = _pipeline()
     outcome = _outcome(await _drain(use_case, stop_after=PipelineStop.TOOLS))
 
-    assert len(outcome.steps) == 5
+    assert len(outcome.steps) == 6
     for stage in ("prompt", "create", "bind"):
         assert _step(outcome, stage).status == StageStatus.SKIPPED
         assert _step(outcome, stage).reason == "stopped_for_review"
@@ -118,7 +118,7 @@ async def test_stop_after_prompt_returns_prompt_ready() -> None:
     )
     outcome = _outcome(events)
     assert outcome.status == "prompt_ready"
-    assert _stages_of(events) == ["intent", "tools", "prompt"]
+    assert _stages_of(events) == ["intent", "tools", "roles", "prompt"]
     assert outcome.session_id == "ps1"
     assert outcome.version_id == "pv1"
     assert outcome.assembled_prompt == "조립된 프롬프트"

@@ -109,6 +109,9 @@ _DECLARED_CONSUMERS = {
     "domain/agent_create_pipeline/interfaces.py",
     "application/agent_create_pipeline/use_case.py",
     "infrastructure/agent_create_pipeline/adapters.py",
+    # wizard-role-subagents §2.3 — 역할 계획 LLM 이 후보 도구 VO(ToolCandidate)를
+    # 받아 이름·설명을 프롬프트에 싣는다. domain VO 만 물고 LLM 구현은 물지 않는다.
+    "infrastructure/agent_create_pipeline/role_planner.py",
 }
 """tool_selection을 import 해도 되는 **선언된** 결선 지점.
 

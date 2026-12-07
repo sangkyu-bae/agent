@@ -3132,6 +3132,34 @@ def _build_pipeline_tool_selector(cfg):
         return NullToolSelector()
 
 
+def _build_pipeline_role_planner(cfg):
+    """위저드 역할 분담 계획기 (wizard-role-subagents §2.3).
+
+    셀렉터와 같은 경량 모델·팩토리를 쓴다. 미구성·조립 실패 시 Null 로 강하 —
+    분할 요청이 와도 ROLES 가 degraded 로 끝나고 기존처럼 진행한다.
+    """
+    from src.infrastructure.agent_create_pipeline.role_planner import (
+        LLMRolePlanner,
+        NullRolePlanner,
+    )
+
+    logger = get_app_logger()
+    llm_model = _build_tool_selector_llm_model()
+    if llm_model is None:
+        logger.warning("Pipeline role planner model unset — null planner")
+        return NullRolePlanner()
+    try:
+        return LLMRolePlanner(
+            llm_factory=_pii_llm_factory,
+            llm_model=llm_model,
+            logger=logger,
+            timeout_sec=cfg.AGENT_PIPELINE_ROLE_PLANNER_TIMEOUT_SEC,
+        )
+    except Exception as e:
+        logger.warning("Pipeline role planner build failed — null planner", exception=e)
+        return NullRolePlanner()
+
+
 def _build_search_pipeline_llm_model() -> LlmModel | None:
     """settings → search 파이프라인용 경량 LlmModel (DB 미등록 인라인 엔티티).
 
@@ -7014,6 +7042,7 @@ def create_app() -> FastAPI:
     _pipeline_cfg = AgentPipelineConfig()
     if _pipeline_cfg.AGENT_PIPELINE_ENABLED and _prompt_f is not None:
         _pipeline_selector = _build_pipeline_tool_selector(_pipeline_cfg)
+        _pipeline_role_planner = _build_pipeline_role_planner(_pipeline_cfg)
         # 되묻기 상한의 단일 출처는 INTENT_* config 다 (Analysis G-02/G-03) —
         # 어댑터 프롬프트의 "남은 라운드"와 파이프라인 재clamp 가 같은 값을 본다.
         _pipeline_limits = IntentConfig().slot_limits()
@@ -7039,6 +7068,7 @@ def create_app() -> FastAPI:
                 limits=_pipeline_limits,
                 # tool-access-control module-3: 셀렉터 후보를 허용 도구로 한정
                 tool_access_resolver=make_tool_access_resolver(session, logger),
+                role_planner=_pipeline_role_planner,
             )
 
         app.dependency_overrides[get_agent_pipeline_use_case] = _pipeline_factory

@@ -475,3 +475,26 @@ def test_buildtime_packages_do_not_import_runtime_datetime_helpers():
                 if any(n.startswith(forbidden) for n in names):
                     offenders.append(str(py.relative_to(src)))
     assert offenders == []
+
+
+# ── wizard-role-subagents §3.5 — appendix ───────────────────────────────────
+
+
+async def test_compose_appends_appendix_to_shown_and_saved_prompt():
+    repo = _FakeRepo()
+    uc = _use_case(reader=_FakeReader(metas=(_meta("t1"),)), repo=repo)
+    result = await uc.compose(
+        user_id=_USER, user_request="요청", request_id="r1",
+        appendix="## 담당 위임\n- 시세 담당: 주가",
+    )
+    assert result.prompt.assembled.endswith("\n\n## 담당 위임\n- 시세 담당: 주가")
+    assert repo.versions[0]["prompt"].assembled == result.prompt.assembled
+
+
+async def test_compose_without_appendix_is_unchanged():
+    uc = _use_case(reader=_FakeReader(metas=(_meta("t1"),)))
+    plain = await uc.compose(user_id=_USER, user_request="요청", request_id="r1")
+    blank = await uc.compose(
+        user_id=_USER, user_request="요청", request_id="r1", appendix="  ",
+    )
+    assert plain.prompt.assembled == blank.prompt.assembled

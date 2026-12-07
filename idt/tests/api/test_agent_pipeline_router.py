@@ -169,7 +169,7 @@ def test_need_input_echoes_questions_and_next_round() -> None:
         "options": ["문서 Q&A"], "allow_free_text": True,
     }]
     assert data["agent_id"] is None
-    assert [s["status"] for s in data["steps"]][1:] == ["skipped"] * 4
+    assert [s["status"] for s in data["steps"]][1:] == ["skipped"] * 5
 
 
 def test_request_fields_are_passed_to_use_case() -> None:
@@ -297,7 +297,8 @@ def test_sse_failure_emits_stage_failed_then_failed_result() -> None:
     final = events[-1][2]
     assert final["status"] == "failed"
     assert [s["status"] for s in final["steps"]] == [
-        "ok", "ok", "failed", "skipped", "skipped",
+        # wizard-role-subagents: roles 는 논스톱 실행에선 미도달(skipped)
+        "ok", "ok", "skipped", "failed", "skipped", "skipped",
     ]
 
 

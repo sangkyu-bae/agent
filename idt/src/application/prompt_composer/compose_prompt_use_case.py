@@ -15,7 +15,7 @@ degraded 로 돌려주므로 여기서 잡을 것이 없고, DB 실패는 잡으
 저장이 실패하면 version_id 를 줄 수 없으므로 200 으로 위장하면 호출자가 없는
 버전을 참조하게 된다 (Design §6.2).
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from src.application.prompt_composer.errors import (
     AgentAlreadyBoundError,
@@ -68,8 +68,12 @@ class ComposePromptUseCase:
         tool_ids: tuple[str, ...] = (),
         session_id: str | None = None,
         agent_id: str | None = None,
+        appendix: str = "",
     ) -> ComposeResult:
         """자연어 요청 → 구조화 프롬프트 + 저장된 버전.
+
+        wizard-role-subagents §3.5: `appendix` 가 있으면 조립 프롬프트 끝에 붙인
+        뒤 저장한다 — 화면에 보이는 것과 저장 버전이 같다. 빈 값이면 기존과 동일.
 
         Raises:
             PromptSessionNotFoundError: session_id 가 없거나 타인 소유 (→ 404)
@@ -84,6 +88,10 @@ class ComposePromptUseCase:
             request_id,
         )
         prompt = self._finalize(sections, metas, degraded, reason, unknown, elapsed)
+        if appendix.strip():
+            prompt = replace(
+                prompt, assembled=f"{prompt.assembled}\n\n{appendix.strip()}"
+            )
         resolved_id = await self._resolve_session(
             user_id, user_request, session_id, agent_id
         )

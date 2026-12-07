@@ -4,7 +4,9 @@
 infrastructure 어댑터다 (Do module-3).
 """
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 
+from src.domain.agent_create_pipeline.roles import RolePlannerResult, RoleSplitMode
 from src.domain.tool_selection.schemas import ToolCandidate
 
 
@@ -21,3 +23,23 @@ class ToolCandidateReaderPort(ABC):
            (degraded 경계: 사용자 지정 tool_ids 만으로도 쓸 수 있는 결과가 있다).
         2. 순서는 결정적이어야 한다 — 셀렉터 final_ids 순서의 기준이 된다.
         """
+
+
+class RolePlannerPort(ABC):
+    """역할 분담 계획 — wizard-role-subagents Design §2.3.
+
+    구현 계약: **예외를 발생시키지 않는다.** LLM 실패·시간 초과·응답 오류는
+    `RolePlannerResult(degraded=True, reason=…)` 로 돌려준다. 파이프라인은
+    분할 없이 진행한다(쓸 수 있는 결과가 이미 있으므로).
+    """
+
+    @abstractmethod
+    async def plan(
+        self,
+        *,
+        user_request: str,
+        mode: RoleSplitMode,
+        candidates: Sequence[ToolCandidate],
+        request_id: str,
+    ) -> RolePlannerResult:
+        """확정 도구 후보로 담당별 이름·역할·도구·지침 초안을 만든다."""

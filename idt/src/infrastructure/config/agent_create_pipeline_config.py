@@ -22,5 +22,8 @@ class AgentPipelineConfig(BaseSettings):
     # 대화 필터(3s)보다 여유 있게 — 빌더는 후보가 카탈로그 전체라 프롬프트가
     # 길고, 사용자는 생성 1회를 기다리는 중이라 지연 민감도가 낮다.
     AGENT_PIPELINE_SELECTOR_TIMEOUT_SEC: float = 5.0
+    # wizard-role-subagents §2.3: 역할 계획은 담당별 지침까지 쓰므로 셀렉터보다
+    # 길다. 넘기면 분할 없이 진행(degraded).
+    AGENT_PIPELINE_ROLE_PLANNER_TIMEOUT_SEC: float = 30.0
 
     model_config = {"env_file": ".env", "extra": "ignore"}

@@ -123,6 +123,17 @@ class PipelinePolicy:
             return "ask"
         return "proceed"
 
+    @staticmethod
+    def halts_on_intent_failure(*, degraded: bool, stop: PipelineStop | None) -> bool:
+        """의도 판정 실패 시 멈출지 (wizard-role-subagents 후속, 사용자 A안).
+
+        위저드(stop 있음)는 사람이 보고 있으므로 "의도 없이 진행"하지 않고 멈춰
+        [다시 시도]를 받는다 — 빈손 도구 추천으로 넘어가면 원인을 알 수 없다.
+        논스톱(stop 없음)은 되물을 사람이 없어 기존 계약(진행)을 유지한다.
+        `decide_after_intent` 의 "degraded 는 proceed" 는 논스톱 계약으로 남는다.
+        """
+        return degraded and stop is not None
+
     # ── 정지 지점 규칙 (agent-create-wizard §3.2) ───────────────────────
 
     @staticmethod
@@ -135,7 +146,9 @@ class PipelinePolicy:
         """
         after_intent = STAGE_ORDER[1:]
         if stop is None:
-            return after_intent
+            # wizard-role-subagents §2.2: ROLES 는 사용자 확인이 필요한 위저드
+            # 전용 — 논스톱 실행에서는 돌지 않는다(회귀 잠금 유지).
+            return tuple(s for s in after_intent if s is not PipelineStage.ROLES)
         end = after_intent.index(PipelineStage(stop.value)) + 1
         return after_intent[:end]
 

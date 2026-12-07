@@ -80,6 +80,7 @@ from src.application.agent_builder.sub_agent_context import (
     legacy_input,
     resolve_strategy,
 )
+from src.application.agent_builder.sub_agent_result import collect_sub_agent_answer
 from src.application.agent_builder.supervisor_hooks import (
     AttachmentRoutingHooks,
     DefaultHooks,
@@ -3491,12 +3492,8 @@ class WorkflowCompiler:
                     ),
                 },
             )
-            sub_messages = result.get("messages", [])
-
-            answer_content = ""
-            if sub_messages:
-                last = sub_messages[-1]
-                answer_content = message_text(last)
+            # wizard-role-subagents SC-3: 마지막 메시지가 아니라 워커 산출 전부.
+            answer_content = collect_sub_agent_answer(result.get("messages", []))
 
             from langchain_core.messages import AIMessage
             answer_msg = AIMessage(content=answer_content, name=clamp_llm_name(worker_id))

@@ -30,6 +30,7 @@ from src.application.agent_create_pipeline.use_case import (
 )
 from src.application.prompt_composer.errors import PromptSessionNotFoundError
 from src.domain.agent_create_pipeline.policies import PipelinePolicy
+from src.domain.agent_create_pipeline.roles import RoleDraft, RolePlan
 from src.domain.agent_create_pipeline.stages import (
     PipelineStage,
     PipelineStop,
@@ -46,6 +47,8 @@ from src.interfaces.schemas.agent_pipeline import (
     DocumentRequestOut,
     IntentSummaryOut,
     QuestionOut,
+    RoleIn,
+    RolePlanOut,
     StageRecordOut,
 )
 
@@ -218,7 +221,34 @@ def _run_kwargs(
         "kb_id": request.kb_id,
         # wizard-template-request FR-04 — 스키마 객체 그대로 전달 (변환 없음)
         "document_template": request.document_template,
+        # wizard-role-subagents §3.3 — 검증은 domain(RoleSplitPolicy)의 몫
+        "roles_decided": request.roles_decided,
+        "roles": tuple(_to_role_draft(r) for r in request.roles),
     }
+
+
+def _to_role_draft(role: RoleIn) -> RoleDraft:
+    return RoleDraft(
+        name=role.name, description=role.description,
+        tool_ids=tuple(role.tool_ids), instruction=role.instruction,
+    )
+
+
+def _role_plan_out(plan: RolePlan | None) -> RolePlanOut | None:
+    if plan is None:
+        return None
+    return RolePlanOut(
+        mode=plan.mode.value,
+        roles=[
+            RoleIn(
+                name=r.name, description=r.description,
+                tool_ids=list(r.tool_ids), instruction=r.instruction,
+            )
+            for r in plan.roles
+        ],
+        parent_tool_ids=list(plan.parent_tool_ids),
+        note=plan.note,
+    )
 
 
 def _to_intent_echo(echo) -> IntentResult | None:
@@ -293,6 +323,7 @@ def _to_response(outcome: PipelineOutcome) -> AgentPipelineResponse:
             for r in outcome.document_requests
         ],
         document_template_attached=outcome.document_template_attached,
+        role_plan=_role_plan_out(outcome.role_plan),
     )
 
 

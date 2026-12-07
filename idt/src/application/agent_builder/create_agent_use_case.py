@@ -24,6 +24,7 @@ from src.application.image_generation.binding import (
 from src.application.agent_builder.schemas import (
     CreateAgentRequest,
     CreateAgentResponse,
+    SubAgentConfigRequest,
     WorkerInfo,
 )
 from src.application.agent_builder.sub_agent_worker_builder import SubAgentWorkerBuilder
@@ -38,6 +39,7 @@ from src.domain.agent_builder.interfaces import (
     AgentDefinitionRepositoryInterface,
     SubscriptionRepositoryInterface,
 )
+from src.domain.agent_create_pipeline.roles import RoleSplitPolicy
 from src.domain.agent_builder.policies import (
     AgentBuilderPolicy,
     VisibilityPolicy,
@@ -156,6 +158,10 @@ class CreateAgentUseCase:
             "CreateAgentUseCase start", request_id=request_id, user_id=request.user_id
         )
         try:
+            # wizard-role-subagents §3.4: 새 하위 에이전트를 같은 세션에서 먼저
+            # 만들고 참조로 바꾼다 — 이후 단계는 기존 서브에이전트 경로 그대로.
+            if request.new_sub_agents:
+                request = await self._create_new_sub_agents(request, request_id)
             # Step 0: LLM 모델 ID 결정 (지정 없으면 기본 모델 사용)
             llm_model_id = await self._resolve_llm_model_id(
                 request.llm_model_id, request_id
@@ -412,6 +418,47 @@ class CreateAgentUseCase:
                 "CreateAgentUseCase failed", exception=e, request_id=request_id
             )
             raise
+
+    async def _create_new_sub_agents(
+        self, request: CreateAgentRequest, request_id: str
+    ) -> CreateAgentRequest:
+        """새 하위 에이전트를 먼저 저장하고 sub_agent_configs 참조로 바꾼다.
+
+        Design Ref: wizard-role-subagents §3.4. 하위도 이 UseCase 의 전체 검증
+        (모델·도구 권한·지침)을 거친다(재귀 1단 — new_sub_agents=None).
+        같은 요청 세션이라 어느 단계든 예외면 하위까지 함께 롤백된다.
+        """
+        specs = request.new_sub_agents or []
+        configs = list(request.sub_agent_configs or [])
+        if len(configs) + len(specs) > AgentBuilderPolicy.MAX_SUB_AGENTS:
+            raise ValueError(
+                "서브 에이전트는 최대 "
+                f"{AgentBuilderPolicy.MAX_SUB_AGENTS}개까지 선택할 수 있습니다."
+            )
+        for spec in specs:
+            child = await self.execute(
+                CreateAgentRequest(
+                    user_request=(spec.description or spec.name)[:1000],
+                    name=RoleSplitPolicy.child_name(request.name, spec.name),
+                    user_id=request.user_id,
+                    llm_model_id=request.llm_model_id,
+                    temperature=request.temperature,
+                    tool_ids=spec.tool_ids,
+                    system_prompt=spec.system_prompt,
+                    visibility="private",
+                ),
+                request_id,
+            )
+            configs.append(SubAgentConfigRequest(
+                ref_agent_id=child.agent_id, description=spec.description,
+            ))
+        self._logger.info(
+            "CreateAgentUseCase new sub agents created",
+            request_id=request_id, count=len(specs),
+        )
+        return request.model_copy(
+            update={"sub_agent_configs": configs, "new_sub_agents": None}
+        )
 
     async def _check_degraded_prompt(
         self, request: CreateAgentRequest, request_id: str

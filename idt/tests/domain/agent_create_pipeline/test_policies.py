@@ -251,8 +251,13 @@ def test_stages_to_run_without_stop_matches_legacy_tuple() -> None:
 
 
 def test_stages_to_run_without_stop_equals_stage_order_tail() -> None:
-    """intent 는 UseCase 가 별도로 먼저 실행한다 — 목록은 그 뒤만 담는다."""
-    assert PipelinePolicy.stages_to_run(None) == STAGE_ORDER[1:]
+    """intent 는 UseCase 가 별도로 먼저 실행한다 — 목록은 그 뒤만 담는다.
+
+    wizard-role-subagents: ROLES 는 위저드 전용이라 논스톱 목록에서 빠진다.
+    """
+    assert PipelinePolicy.stages_to_run(None) == tuple(
+        s for s in STAGE_ORDER[1:] if s is not PipelineStage.ROLES
+    )
 
 
 def test_stages_to_run_stopping_at_tools() -> None:
@@ -264,6 +269,7 @@ def test_stages_to_run_stopping_at_tools() -> None:
 def test_stages_to_run_stopping_at_prompt() -> None:
     assert PipelinePolicy.stages_to_run(PipelineStop.PROMPT) == (
         PipelineStage.TOOLS,
+        PipelineStage.ROLES,
         PipelineStage.PROMPT,
     )
 
