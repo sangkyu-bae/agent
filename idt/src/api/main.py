@@ -3776,6 +3776,9 @@ def create_agent_builder_factories():
             # agent-memory-injection D10: General Chat과 같은 조립기 싱글톤 공유 —
             # 에이전트 대화 런 supervisor 프롬프트에 개인∪부서 메모리 상주 주입.
             memory_assembler=get_memory_assembler(),
+            # agent-run-memory-extraction §4.4: 대화 라우트 정상 턴 뒤 후보 추출.
+            # 일반 채팅과 같은 싱글턴 — 플래그 off 면 서비스 내부 no-op.
+            memory_extractor=get_memory_extraction_service(),
             # pii-masking-integration §4.5: 런 scope·토큰 원복. None 이면 해제
             pii_masker=get_pii_masker(),
             # agent-run-source-citations §2.1: 답변 근거는 별도 세션에서 읽는다.

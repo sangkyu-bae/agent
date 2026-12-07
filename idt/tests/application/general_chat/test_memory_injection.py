@@ -170,6 +170,25 @@ class TestStreamIntegration:
         assert args[4] == "req-1"    # request_id
 
     @pytest.mark.asyncio
+    async def test_kickoff_run_id_is_plain_uuid(self):
+        """agent-run-memory-extraction Act-1 G-1: source_run_id 는 ai_run.id 와 같은
+        UUID 문자열이어야 한다. str(RunId) 는 "RunId(value='…')" 라 조인이 깨졌다."""
+        from src.domain.agent_run.value_objects import RunId
+
+        extractor = MagicMock()
+        uc = _make_uc(memory_extractor=extractor)
+        _wire_stream_agent(uc)
+        run_id = RunId("12345678-1234-1234-1234-123456789012")
+        uc._begin_observability = AsyncMock(return_value=(run_id, None, None))
+        uc._finish_observability = AsyncMock()
+
+        req = GeneralChatRequest(user_id="u1", session_id="s1", message="질문")
+        async for _ in uc.stream(req, request_id="req-1"):
+            pass
+
+        assert extractor.kickoff.call_args.args[3] == run_id.value
+
+    @pytest.mark.asyncio
     async def test_chart_edit_조기_리턴_경로는_추출_제외(self):
         """결정 ⑤: 차트 편집 턴은 저장 가치가 낮아 kickoff 미호출."""
         extractor = MagicMock()

@@ -119,6 +119,7 @@ from src.domain.conversation.value_objects import (
 from src.domain.llm_model.interfaces import LlmModelRepositoryInterface
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.application.pii_masking.message_masker import PiiMessageMasker
+from src.domain.memory.run_extraction_policy import AgentRunMemoryExtractionPolicy
 from src.domain.pii_masking.policies import PiiRunSummaryPolicy
 from src.domain.pii_masking.schemas import PiiRunScope
 from src.domain.tool_access.value_objects import ToolAccessSet
@@ -334,8 +335,12 @@ class RunAgentUseCase:
         # tool-access-control §2.1 (FR-09·10): 실행자 기준 도구 권한. None 이면 필터
         # 없음(기존 동작). 프로덕션 주입은 배선 계약 테스트가 고정한다.
         tool_access_resolver=None,
+        # agent-run-memory-extraction §4.2: 메모리 후보 추출(MemoryExtractionService
+        # 덕타입, kickoff). None 이면 추출 안 함 — 일반 채팅과 같은 서비스를 공유한다.
+        memory_extractor=None,
     ) -> None:
         self._pii_masker = pii_masker
+        self._memory_extractor = memory_extractor
         self._repository = repository
         self._tool_access_resolver = tool_access_resolver
         self._run_sources = run_sources
@@ -513,6 +518,12 @@ class RunAgentUseCase:
                 agent=agent, state=state, run_id=run_id,
                 request=request, request_id=request_id,
                 session_id=session_id,
+            )
+            # Design Ref: agent-run-memory-extraction §4.3 — 저장·승인 영속 뒤,
+            # 답변 송출 전(클라이언트가 답변 직후 끊으면 이후 코드가 돌지 않는다).
+            self._maybe_extract_memory(
+                agent=agent, request=request, answer=answer, state=state,
+                run_id=run_id, inject_memory=inject_memory, request_id=request_id,
             )
             # Design Ref: agent-run-feedback-wiring §4.3 — payload 는 _answer_payload 가
             # 만든다. agent-recursion-limit D7 / charts 선례: 플래그는 truthy 일 때만.
@@ -2181,6 +2192,47 @@ class RunAgentUseCase:
             if value:
                 payload[key] = value
         return payload
+
+    def _maybe_extract_memory(
+        self,
+        *,
+        agent,
+        request: RunAgentRequest,
+        answer: str,
+        state: "_StreamState",
+        run_id: RunId | None,
+        inject_memory: bool,
+        request_id: str,
+    ) -> None:
+        """대상 턴이면 메모리 후보 추출을 시작한다 (agent-run-memory-extraction §4.2).
+
+        sync — kickoff 는 create_task 만 하고 돌아온다. 판정·인자 구성을 포함해
+        어떤 예외도 런에 전파하지 않는다. __new__ 픽스처 호환을 위해 getattr.
+        """
+        extractor = getattr(self, "_memory_extractor", None)
+        if extractor is None:
+            return
+        try:
+            if not AgentRunMemoryExtractionPolicy.should_extract(
+                inject_memory=inject_memory,
+                include_user_context=bool(
+                    getattr(agent, "include_user_context", True)
+                ),
+                persist_conversation=request.persist_conversation,
+                approval_pending=bool(state.approval_pending),
+                limit_reached=bool(state.limit_reached),
+                answer=answer,
+            ):
+                return
+            extractor.kickoff(
+                request.user_id, request.query, answer,
+                run_id.value if run_id is not None else None, request_id,
+            )
+        except Exception as e:
+            self._logger.warning(
+                "agent run memory extraction skipped by error",
+                request_id=request_id, exception=e,
+            )
 
     def _resolve_answer(self, state: "_StreamState") -> tuple[str, list[str]]:
         """런의 최종 답변 결정 — 승인 대기면 결정적 템플릿.
