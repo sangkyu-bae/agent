@@ -13,6 +13,11 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  server: {
+    // Vite 8 은 에이전트 환경(CLAUDECODE)에서 띄우면 브라우저 오류를 HMR 웹소켓으로 전달한다.
+    // 웹소켓이 연결되기 전 오류가 나면 'reading send' TypeError 로 원래 오류를 가린다.
+    forwardConsole: false,
+  },
   test: {
     globals: true,
     environment: 'jsdom',
