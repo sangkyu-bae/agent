@@ -186,16 +186,16 @@ def test_tools_proposed_response_shape() -> None:
     assert data["agent_id"] is None
 
 
-def test_stopped_response_still_has_five_steps() -> None:
-    """정지해도 steps 는 5개다 — 화면이 단계 바를 고정 렌더한다 (§4.3)."""
+def test_stopped_response_still_has_six_steps() -> None:
+    """정지해도 steps 는 6개다(wizard-role-subagents: roles 추가) — 화면이 단계 바를 고정 렌더한다 (§4.3)."""
     data = _client(StubPipeline(_tools_proposed_items())).post(
         _URL, json=_body(stop_after="tools")
     ).json()
     assert [s["stage"] for s in data["steps"]] == [
-        "intent", "tools", "prompt", "create", "bind",
+        "intent", "tools", "roles", "prompt", "create", "bind",
     ]
     skipped = [s for s in data["steps"] if s["status"] == "skipped"]
-    assert len(skipped) == 3
+    assert len(skipped) == 4
     assert all(s["reason"] == _STOPPED for s in skipped)
 
 

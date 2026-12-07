@@ -264,3 +264,33 @@ describe('wizardResultToForm — 문서 유형 드래프트 (builder-doc-type-gu
     expect(form.documentGeneratorDraft ?? null).toBeNull();
   });
 });
+
+describe('wizardResultToForm — 역할 분담 초안 (wizard-role-subagents §5.2)', () => {
+  const base: WizardResult = {
+    systemPrompt: '부모 지침',
+    promptEdited: false,
+    toolIds: ['internal:a'],
+    suggestedName: '투자 보고서',
+    sessionId: null,
+    versionId: null,
+  };
+  const drafts = [
+    { name: '공시 담당', description: '공시 조사', systemPrompt: '공시 지침', toolIds: ['internal:b'] },
+    { name: '시세 담당', description: '주가', systemPrompt: '시세 지침', toolIds: ['internal:c'] },
+  ];
+
+  it('roleDrafts 를 newSubAgents 로 꽂는다', () => {
+    const form = wizardResultToForm({ ...base, roleDrafts: drafts }, FORM, {
+      catalogTools: CATALOG,
+    });
+    expect(form.newSubAgents).toEqual(drafts);
+    expect(form.subAgents).toEqual([]);
+  });
+
+  it('roleDrafts 가 없으면 newSubAgents 를 비운다', () => {
+    const form = wizardResultToForm(base, { ...FORM, newSubAgents: drafts }, {
+      catalogTools: CATALOG,
+    });
+    expect(form.newSubAgents ?? []).toEqual([]);
+  });
+});

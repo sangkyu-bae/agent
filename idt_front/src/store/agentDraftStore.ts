@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ComposeAgentDraftResponse } from '@/types/agentComposer';
+import type { NewSubAgentDraft } from '@/types/agentBuilder';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
 import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
 
@@ -30,6 +31,11 @@ export interface WizardResult {
    * 스튜디오 드래프트와 같은 형태라 폼에 그대로 꽂힌다. 없으면 undefined/null.
    */
   documentExtractorDraft?: DocumentExtractorDraft | null;
+  /**
+   * wizard-role-subagents §5.2: 역할 분담에서 확정한 하위 에이전트 초안.
+   * 스튜디오 저장 시 new_sub_agents 로 함께 만들어진다. 없으면 undefined/null.
+   */
+  roleDrafts?: NewSubAgentDraft[] | null;
   /**
    * builder-doc-type-guard §2.2: 문서 유형 카드가 확정한 문서생성기 드래프트.
    * 스튜디오 드래프트와 같은 형태라 폼에 그대로 꽂힌다. 없으면 undefined/null.

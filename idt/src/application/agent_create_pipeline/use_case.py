@@ -32,8 +32,17 @@ from src.application.agent_create_pipeline.events import (
     StageEvent,
 )
 from src.application.prompt_composer.compose_prompt_use_case import ComposeResult
-from src.domain.agent_create_pipeline.interfaces import ToolCandidateReaderPort
+from src.domain.agent_create_pipeline.interfaces import (
+    RolePlannerPort,
+    ToolCandidateReaderPort,
+)
 from src.domain.agent_create_pipeline.policies import PipelinePolicy
+from src.domain.agent_create_pipeline.roles import (
+    RoleDraft,
+    RolePlan,
+    RoleSplitMode,
+    RoleSplitPolicy,
+)
 from src.domain.agent_create_pipeline.spec import (
     PURPOSE_SLOT_KEY,
     build_agent_create_spec,
@@ -88,6 +97,12 @@ class _Run:
     # wizard-template-request §4.2 — 위저드 양식 카드가 확정한 템플릿.
     # CREATE 에서 CreateAgentRequest 로 그대로 전달 (검증은 기존 바인딩 경로).
     document_template: DocumentTemplateRequest | None = None
+    # wizard-role-subagents §2.2 — 역할 분담 에코(R3)와 결과
+    roles_decided: bool = False
+    roles_echo: tuple[RoleDraft, ...] = ()
+    role_plan: RolePlan | None = None
+    roles_pending: bool = False
+    """역할 계획을 사용자에게 확인받아야 함 → roles_proposed 로 정지."""
     records: list[StageRecord] = field(default_factory=list)
     intent: IntentResult | None = None
     selection: SelectionResult | None = None
@@ -110,8 +125,11 @@ class AgentCreatePipelineUseCase:
         spec: IntentSpec | None = None,
         limits: SlotLimits | None = None,
         tool_access_resolver: "ToolAccessResolver | None" = None,
+        role_planner: RolePlannerPort | None = None,
         outline_draft_use_case=None,
     ) -> None:
+        # wizard-role-subagents §2.3: 미주입이면 분할 요청 시 degraded(분할 없이 진행)
+        self._role_planner = role_planner
         self._intent = intent_use_case
         self._candidates = candidate_reader
         # tool-access-control module-3: 셀렉터 후보를 요청 사용자 허용 도구로 한정.
@@ -145,6 +163,8 @@ class AgentCreatePipelineUseCase:
         intent_echo: IntentResult | None = None,
         kb_id: str | None = None,
         document_template: DocumentTemplateRequest | None = None,
+        roles_decided: bool = False,
+        roles: Sequence[RoleDraft] = (),
     ) -> AsyncIterator[StageEvent | PipelineOutcome]:
         """파이프라인 실행 — StageEvent* 를 yield 하고 PipelineOutcome 으로 끝난다.
 
@@ -168,6 +188,8 @@ class AgentCreatePipelineUseCase:
             intent_echo=intent_echo,
             kb_id=kb_id,
             document_template=document_template,
+            roles_decided=roles_decided,
+            roles_echo=tuple(roles),
         )
         self._logger.info(
             "pipeline start",
@@ -178,6 +200,17 @@ class AgentCreatePipelineUseCase:
         async for event in self._stage(PipelineStage.INTENT, ctx, self._run_intent):
             yield event
         assert ctx.intent is not None  # _run_intent 가 항상 채운다
+        # 사용자 A안: 위저드는 의도 판정 실패(LLM 장애)에서 멈춘다. 재사용 의도는
+        # 판정을 하지 않았으므로 기록이 OK 다 — 기록 기준으로 판단한다.
+        intent_degraded = any(
+            r.stage is PipelineStage.INTENT and r.status is StageStatus.DEGRADED
+            for r in ctx.records
+        )
+        if PipelinePolicy.halts_on_intent_failure(
+            degraded=intent_degraded, stop=ctx.stop
+        ):
+            yield self._intent_failed_outcome(ctx)
+            return
         # 되묻기가 정지 지점보다 우선한다 — 물을 것이 남았는데 도구를
         # 추천하면 근거 없는 추천이 된다.
         # prompt-depth G-01 — round/max_rounds 를 넘겨야 "required 는 찼지만
@@ -193,6 +226,7 @@ class AgentCreatePipelineUseCase:
         # 흩어지면 후속 R1 수렴에서 재사용할 수 없다 (Design Option C).
         runners = {
             PipelineStage.TOOLS: self._run_tools,
+            PipelineStage.ROLES: self._run_roles,
             PipelineStage.PROMPT: self._run_prompt,
             PipelineStage.CREATE: self._run_create,
             PipelineStage.BIND: self._run_bind,
@@ -200,6 +234,9 @@ class AgentCreatePipelineUseCase:
         for stage in PipelinePolicy.stages_to_run(ctx.stop):
             async for event in self._stage(stage, ctx, runners[stage]):
                 yield event
+            if ctx.roles_pending:  # wizard-role-subagents §2.2 — 사용자 확인 대기
+                yield self._roles_outcome(ctx)
+                return
             if PipelinePolicy.decide_after_stage(stage, ctx.stop) == "stop":
                 yield self._stopped_outcome(ctx)
                 return
@@ -295,6 +332,53 @@ class AgentCreatePipelineUseCase:
             )
         return StageRecord(PipelineStage.TOOLS, StageStatus.OK)
 
+    # ── ROLES (wizard-role-subagents §2.2) ──────────────────────────────
+
+    async def _run_roles(self, ctx: _Run) -> StageRecord:
+        # 논스톱 실행은 PipelinePolicy.stages_to_run 이 이 단계를 빼므로 오지 않는다.
+        assert ctx.selection is not None
+        tools = PipelinePolicy.resolve_tool_ids(ctx.selection)
+        if ctx.roles_decided:
+            return self._apply_confirmed_roles(ctx, tools)
+        mode = RoleSplitPolicy.decide(ctx.user_request, tools)
+        if mode is RoleSplitMode.SKIP:
+            return _roles_record(StageStatus.SKIPPED, "역할 분담 요청 없음")
+        return await self._plan_roles(ctx, mode, tools)
+
+    def _apply_confirmed_roles(self, ctx: _Run, tools) -> StageRecord:
+        """R3 에코 — LLM 없이 재검증만 한다(D10). 빈 목록 = 나누지 않기."""
+        mode = RoleSplitPolicy.decide(ctx.user_request, tools)
+        if mode is RoleSplitMode.SKIP:
+            mode = RoleSplitMode.EXPLICIT
+        plan = RoleSplitPolicy.validate(mode, ctx.roles_echo, tools)
+        if plan is None:
+            return _roles_record(StageStatus.SKIPPED, "나누지 않기")
+        ctx.role_plan = plan
+        return _roles_record(StageStatus.OK, f"확정 담당 {len(plan.roles)}개")
+
+    async def _plan_roles(self, ctx: _Run, mode: RoleSplitMode, tools) -> StageRecord:
+        if self._role_planner is None:
+            return _roles_record(
+                StageStatus.DEGRADED, "역할 계획기 미구성 — 나누지 않고 진행"
+            )
+        assignable = set(RoleSplitPolicy.assignable_tools(tools))
+        candidates = tuple(
+            c for c in await self._candidates.list_active() if c.tool_id in assignable
+        )
+        result = await self._role_planner.plan(
+            user_request=ctx.user_request, mode=mode,
+            candidates=candidates, request_id=ctx.request_id,
+        )
+        if result.degraded:
+            reason = result.reason or "역할 계획 실패"
+            return _roles_record(StageStatus.DEGRADED, f"{reason} — 나누지 않고 진행")
+        plan = RoleSplitPolicy.validate(mode, result.drafts, tools)
+        if plan is None:
+            return _roles_record(StageStatus.SKIPPED, "나눌 담당이 2개 미만")
+        ctx.role_plan = plan
+        ctx.roles_pending = True
+        return _roles_record(StageStatus.OK, f"담당 {len(plan.roles)}개 제안")
+
     async def _run_prompt(self, ctx: _Run) -> StageRecord:
         assert ctx.selection is not None
         intent_payload = (
@@ -302,14 +386,22 @@ class AgentCreatePipelineUseCase:
             if ctx.intent is not None and not ctx.intent.degraded
             else None
         )
+        # wizard-role-subagents §3.5: 분할 시 부모 도구만으로 조립 + 담당 위임 부록.
+        # appendix 는 분할 때만 넘긴다(다른 compose 구현·기존 호출과 호환).
+        extra = (
+            {"appendix": RoleSplitPolicy.render_parent_appendix(ctx.role_plan)}
+            if ctx.role_plan is not None
+            else {}
+        )
         result = await self._compose.compose(
             user_id=ctx.user_id,
             user_request=ctx.user_request,
             request_id=ctx.request_id,
             history=[turn.model_dump() for turn in ctx.history],
             intent=intent_payload,
-            tool_ids=PipelinePolicy.resolve_tool_ids(ctx.selection),
+            tool_ids=self._prompt_tool_ids(ctx),
             session_id=ctx.session_id,
+            **extra,
         )
         ctx.compose = result
         if result.prompt.degraded:
@@ -319,6 +411,13 @@ class AgentCreatePipelineUseCase:
                 result.prompt.reason or "프롬프트 생성 실패 — 규칙기반 폴백",
             )
         return StageRecord(PipelineStage.PROMPT, StageStatus.OK)
+
+    @staticmethod
+    def _prompt_tool_ids(ctx: _Run) -> tuple[str, ...]:
+        assert ctx.selection is not None
+        if ctx.role_plan is not None:
+            return ctx.role_plan.parent_tool_ids
+        return PipelinePolicy.resolve_tool_ids(ctx.selection)
 
     async def _allowed_candidates(self, candidates, ctx: _Run):
         """후보 리더 포트 계약(예외 금지 → 빈 후보 강하)과 같은 규칙으로 실패를 다룬다."""
@@ -438,6 +537,17 @@ class AgentCreatePipelineUseCase:
 
     # ── 결과 조립 ───────────────────────────────────────────────────────────
 
+    def _intent_failed_outcome(self, ctx: _Run) -> PipelineOutcome:
+        """의도 판정 실패 정지 — round 는 그대로(재시도는 같은 라운드)."""
+        return PipelineOutcome(
+            status="intent_failed",
+            steps=PipelinePolicy.finalize_steps(ctx.records, "intent_failed"),
+            round=ctx.round,
+            intent=ctx.intent,
+            kb_id=ctx.kb_id,
+            document_template_attached=ctx.document_template is not None,
+        )
+
     def _need_input_outcome(self, ctx: _Run) -> PipelineOutcome:
         assert ctx.intent is not None
         return PipelineOutcome(
@@ -475,7 +585,12 @@ class AgentCreatePipelineUseCase:
             round=ctx.round,
             intent=ctx.intent,
             recommended_tool_ids=ctx.selection.selected_ids,
-            final_tool_ids=ctx.selection.final_ids,
+            # wizard-role-subagents §3.3: 분할 확정 후 prompt_ready 는 부모 도구
+            final_tool_ids=(
+                ctx.role_plan.parent_tool_ids
+                if ctx.role_plan is not None and compose is not None
+                else ctx.selection.final_ids
+            ),
             unknown_tool_ids=(
                 compose.prompt.unknown_tool_ids if compose is not None else ()
             ),
@@ -493,7 +608,16 @@ class AgentCreatePipelineUseCase:
                 ctx.selection.final_ids, ctx.intent
             ),
             document_template_attached=ctx.document_template is not None,
+            role_plan=ctx.role_plan,
         )
+
+    def _roles_outcome(self, ctx: _Run) -> PipelineOutcome:
+        """역할 계획 확인 정지 — 정지 결과와 같고 status 만 다르다 (§2.2).
+
+        PROMPT 전이라 compose 가 없다 → final_tool_ids 는 확정 도구 그대로.
+        """
+        assert ctx.role_plan is not None
+        return replace(self._stopped_outcome(ctx), status="roles_proposed")
 
     def _created_outcome(self, ctx: _Run) -> PipelineOutcome:
         assert (
@@ -528,3 +652,8 @@ class AgentCreatePipelineUseCase:
             ),
             document_template_attached=ctx.document_template is not None,
         )
+
+
+def _roles_record(status: StageStatus, reason: str) -> StageRecord:
+    """ROLES 단계 기록 — 생략·강하 사유는 화면 툴팁에 그대로 쓰인다 (FR-10)."""
+    return StageRecord(PipelineStage.ROLES, status, reason)

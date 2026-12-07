@@ -518,3 +518,27 @@ describe('LeftConfigPanel — 저장 양식 이름 배지 (extractor-template-pr
     expect(screen.getByTitle('저장된 양식 미리보기')).toBeInTheDocument();
   });
 });
+
+describe('LeftConfigPanel — 저장 시 생성할 하위 에이전트 (wizard-role-subagents F-5)', () => {
+  const DRAFTS = [
+    { name: '공시 담당', description: '공시 조사', systemPrompt: '공시 지침', toolIds: ['internal:a'] },
+    { name: '시세 담당', description: '주가 분석', systemPrompt: '시세 지침', toolIds: ['internal:b'] },
+  ];
+
+  it('초안을 "저장 시 생성"으로 보여주고 개수에 더한다', () => {
+    renderPanel({ newSubAgents: DRAFTS });
+    expect(screen.getByText('서브에이전트 (2)')).toBeInTheDocument();
+    expect(screen.getByText('공시 담당')).toBeInTheDocument();
+    expect(screen.getByText('시세 담당')).toBeInTheDocument();
+    expect(screen.getAllByText('저장 시 생성')).toHaveLength(2);
+    expect(screen.queryByText('서브에이전트가 없습니다')).not.toBeInTheDocument();
+  });
+
+  it('[빼기]는 해당 초안만 지운다', async () => {
+    const { onChange } = renderPanel({ newSubAgents: DRAFTS });
+    await userEvent.setup().click(screen.getByRole('button', { name: '공시 담당 빼기' }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ newSubAgents: [DRAFTS[1]] }),
+    );
+  });
+});

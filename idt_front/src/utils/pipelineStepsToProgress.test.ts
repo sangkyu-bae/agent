@@ -149,3 +149,42 @@ describe('pipelineStepsToProgress', () => {
     );
   });
 });
+
+describe('pipelineStepsToProgress — 역할 분담 단계 (wizard-role-subagents)', () => {
+  const base = [
+    step(PIPELINE_STAGE.INTENT, PIPELINE_STAGE_STATUS.OK),
+    step(PIPELINE_STAGE.TOOLS, PIPELINE_STAGE_STATUS.OK),
+  ];
+
+  it('roles 가 생략(skipped)이면 진행바에서 감춘다', () => {
+    const result = pipelineStepsToProgress([
+      ...base,
+      step(PIPELINE_STAGE.ROLES, PIPELINE_STAGE_STATUS.SKIPPED, '역할 분담 요청 없음'),
+    ]);
+    expect(result.map((s) => s.id)).not.toContain('roles');
+  });
+
+  it('roles 가 ok 면 도구 다음에 "역할 분담"으로 보인다', () => {
+    const result = pipelineStepsToProgress([
+      ...base,
+      step(PIPELINE_STAGE.ROLES, PIPELINE_STAGE_STATUS.OK),
+    ]);
+    expect(result.map((s) => s.id).slice(0, 3)).toEqual(['intent', 'tools', 'roles']);
+    expect(result[2].label).toBe('역할 분담');
+    expect(result[2].status).toBe(PROGRESS_STEP_STATUS.COMPLETED);
+  });
+
+  it('roles 가 진행 중이면 보인다', () => {
+    const result = pipelineStepsToProgress(base, PIPELINE_STAGE.ROLES);
+    const roles = result.find((s) => s.id === 'roles');
+    expect(roles?.status).toBe(PROGRESS_STEP_STATUS.IN_PROGRESS);
+  });
+
+  it('roles 가 degraded 면 사유 배지와 함께 보인다', () => {
+    const result = pipelineStepsToProgress([
+      ...base,
+      step(PIPELINE_STAGE.ROLES, PIPELINE_STAGE_STATUS.DEGRADED, '시간 초과'),
+    ]);
+    expect(result.find((s) => s.id === 'roles')?.badgeLabel).toBe('시간 초과');
+  });
+});

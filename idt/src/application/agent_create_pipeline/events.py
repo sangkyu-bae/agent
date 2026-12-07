@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from src.domain.agent_create_pipeline.policies import DocumentRequest
+from src.domain.agent_create_pipeline.roles import RolePlan
 from src.domain.agent_create_pipeline.stages import StageRecord
 from src.domain.intent.schemas import IntentResult, SlotQuestion
 
@@ -36,8 +37,12 @@ class PipelineOutcome:
         # agent-create-wizard §3.3 — 위저드 정지 지점 2종 (additive).
         # 구형 소비자는 이 값을 받지 않는다: stop_after 를 보내야만 나온다.
         "tools_proposed",
+        # wizard-role-subagents §2.2 — 역할 분담 확인 정지 (additive).
+        "roles_proposed",
         "prompt_ready",
         "created",
+        # wizard-role-subagents 후속(A안) — 위저드 의도 판정 실패 정지 (additive).
+        "intent_failed",
     ]
     steps: tuple[StageRecord, ...]
     """항상 5단계 전체 (PipelinePolicy.finalize_steps 계약)."""
@@ -82,3 +87,6 @@ class PipelineOutcome:
 
     document_template_attached: bool = False
     """요청에 document_template 이 실려 있었는지 에코백 (D7)."""
+    # --- wizard-role-subagents §3.3 (additive) ---
+    role_plan: RolePlan | None = None
+    """roles_proposed: 제안 계획 / prompt_ready: 확정 계획 에코. 분할 없으면 None."""

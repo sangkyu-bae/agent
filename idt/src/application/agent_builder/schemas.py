@@ -130,6 +130,19 @@ class SubAgentConfigRequest(BaseModel):
     description: str = Field("", max_length=500, description="상위 에이전트에서의 역할 설명")
 
 
+class NewSubAgentRequest(BaseModel):
+    """저장 시 함께 만들 하위 에이전트 초안 (wizard-role-subagents §3.3).
+
+    생성 UseCase 가 같은 요청 세션에서 먼저 저장하고 부모가 참조한다.
+    이름은 서버가 "{부모 이름} · {name}" 으로 만든다(D8).
+    """
+
+    name: str = Field(..., min_length=1, max_length=40)
+    description: str = Field("", max_length=500)
+    system_prompt: str = Field(..., min_length=1, max_length=4000)
+    tool_ids: list[str] = Field(..., min_length=1, max_length=10)
+
+
 class CreateAgentRequest(BaseModel):
     user_request: str = Field(..., max_length=1000)
     name: str = Field(..., max_length=200)
@@ -147,6 +160,8 @@ class CreateAgentRequest(BaseModel):
     tool_ids: list[str] | None = None
     tool_configs: dict[str, RagToolConfigRequest] | None = None
     sub_agent_configs: list[SubAgentConfigRequest] | None = None
+    # wizard-role-subagents §3.3: 새로 만들 하위 에이전트(최대 3). 미전송 = 기존 동작.
+    new_sub_agents: list[NewSubAgentRequest] | None = Field(None, max_length=3)
     # agent-skill-toggle: 등록 시점 부착 스킬(목표 상태). None/[] = 부착 없음.
     skill_ids: list[str] | None = None
     # document-template-extractor GA4: 확정 템플릿 (document_extractor 도구 필요)

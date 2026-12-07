@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAgentDraftStore } from '@/store/agentDraftStore';
 import type { AgentCreateIntent } from '@/store/agentDraftStore';
@@ -19,7 +19,10 @@ import type {
   PipelineDocumentRequest,
   PipelineIntentEcho,
   PipelineQuestion,
+  PipelineRole,
+  PipelineRolePlan,
 } from '@/types/agentPipeline';
+import type { NewSubAgentDraft } from '@/types/agentBuilder';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
 import { DOCUMENT_GENERATOR_TOOL_ID } from '@/types/documentGenerator';
 import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
@@ -33,12 +36,19 @@ import IntentStep from './components/IntentStep';
 import ToolsStep from './components/ToolsStep';
 import PromptStep from './components/PromptStep';
 import DocumentsStep from './components/DocumentsStep';
+import RolesStep from './components/RolesStep';
 import { RAG_CATALOG_TOOL_ID } from '@/utils/agentDetailMapping';
 import WizardFailureCard from './components/WizardFailureCard';
 import PipelineUnavailableCard from './components/PipelineUnavailableCard';
 
 // agent-kb-quick-setup FR-11: 'documents' 는 서버 호출이 없는 클라이언트 로컬 단계다.
-type WizardStep = 'description' | 'intent' | 'tools' | 'documents' | 'prompt';
+type WizardStep =
+  | 'description'
+  | 'intent'
+  | 'tools'
+  | 'documents'
+  | 'roles'
+  | 'prompt';
 
 /**
  * 질문 라운드 이력 (wizard-chat-layout FR-07).
@@ -75,6 +85,17 @@ interface WizardState {
   templateDraft: DocumentExtractorDraft | null;
   templateSkipped: boolean;
   templateBusy: boolean;
+  // wizard-role-subagents §5.1 — 역할 분담 상태.
+  /** roles_proposed 의 제안 계획(카드 표시용). */
+  roleProposal: PipelineRolePlan | null;
+  /** 사용자가 역할 카드에서 결정했는가 — 이후 요청에 roles 를 에코백한다. */
+  rolesDecided: boolean;
+  /** 확정 담당(빈 배열 = 나누지 않기). */
+  confirmedRoles: PipelineRole[];
+  /** prompt_ready 가 돌려준 확정 계획 — 스튜디오 핸드오프에 쓴다. */
+  rolePlan: PipelineRolePlan | null;
+  /** 직전 응답이 intent_failed(의도 판정 실패) — 실패 카드 표시. */
+  intentFailed: boolean;
   // builder-doc-type-guard §2.2 — 문서 유형 카드 상태 (문서생성기 선택 시)
   generatorDraft: DocumentGeneratorDraft | null;
   generatorConfirmed: boolean;
@@ -101,9 +122,23 @@ const EMPTY: WizardState = {
   templateDraft: null,
   templateSkipped: false,
   templateBusy: false,
+  roleProposal: null,
+  rolesDecided: false,
+  confirmedRoles: [],
+  rolePlan: null,
+  intentFailed: false,
   generatorDraft: null,
   generatorConfirmed: false,
 };
+
+/** 확정 계획 → 스튜디오 하위 에이전트 초안 (Design §5.2). */
+const toRoleDrafts = (plan: PipelineRolePlan | null): NewSubAgentDraft[] =>
+  (plan?.roles ?? []).map((role) => ({
+    name: role.name,
+    description: role.description,
+    systemPrompt: role.instruction,
+    toolIds: role.tool_ids,
+  }));
 
 /**
  * 응답의 document_requests 를 상태에 반영한다 (D1 / FR-03).
@@ -175,6 +210,12 @@ const AgentCreateEntryPage = () => {
 
   /** 응답 status → 다음 단계 전이 (agent-create-wizard Design §5.2). */
   const applyResult = (result: AgentPipelineResponse, sent: WizardState) => {
+    // 의도 판정 실패(LLM 장애) — 진행하지 않고 실패 카드로 [다시 시도]를 받는다.
+    if (result.status === 'intent_failed') {
+      setState({ ...sent, intentFailed: true });
+      return;
+    }
+
     if (result.status === 'need_input') {
       setState({
         ...sent,
@@ -220,10 +261,24 @@ const AgentCreateEntryPage = () => {
       return;
     }
 
+    if (result.status === 'roles_proposed') {
+      setState({
+        ...sent,
+        roleProposal: result.role_plan ?? null,
+        rolesDecided: false,
+        suggestedName: result.suggested_name ?? sent.suggestedName,
+        ...syncDocumentRequests(sent, result),
+      });
+      setStep('roles');
+      return;
+    }
+
     if (result.status === 'prompt_ready') {
       const prompt = result.assembled_prompt ?? '';
       setState({
         ...sent,
+        // wizard-role-subagents: 확정 계획(없으면 분할 없음)
+        rolePlan: result.role_plan ?? null,
         prompt,
         promptOriginal: prompt,
         promptClampReason: result.prompt_clamp_reason,
@@ -249,9 +304,24 @@ const AgentCreateEntryPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pipeline.result]);
 
+  // 의도 판정 실패 [다시 시도]는 직전 요청을 그대로 재전송한다(어느 라운드든).
+  const lastDispatch = useRef<{ body: AgentPipelineRequest; next: WizardState } | null>(
+    null,
+  );
+
   const dispatch = (body: AgentPipelineRequest, next: WizardState) => {
-    setPendingState(next);
+    // 새 요청이 나가면 이전 의도 실패 표시는 지운다.
+    const cleared = { ...next, intentFailed: false };
+    lastDispatch.current = { body, next: cleared };
+    setPendingState(cleared);
     void pipeline.send(body);
+  };
+
+  const handleRetryIntent = () => {
+    const last = lastDispatch.current;
+    if (!last || pipeline.isPending) return;
+    setState((prev) => ({ ...prev, intentFailed: false }));
+    dispatch(last.body, last.next);
   };
 
   // ── 단계별 액션 ─────────────────────────────────────────────────────
@@ -328,6 +398,14 @@ const AgentCreateEntryPage = () => {
   // agent-kb-quick-setup FR-11: 도구 확정은 서버 호출 없이 문서 단계로 넘어간다.
   const handleConfirmTools = () => {
     if (pipeline.isPending) return;
+    // wizard-role-subagents: 도구가 바뀌면 역할 계획도 다시 받아야 한다.
+    setState((prev) => ({
+      ...prev,
+      roleProposal: null,
+      rolesDecided: false,
+      confirmedRoles: [],
+      rolePlan: null,
+    }));
     setStep('documents');
   };
 
@@ -355,11 +433,25 @@ const AgentCreateEntryPage = () => {
         ...(snapshot.kbId ? { kb_id: snapshot.kbId } : {}),
         // wizard-template-request FR-08: 확정 템플릿만 동봉 (미확정이면 undefined)
         ...(template ? { document_template: template } : {}),
+        // wizard-role-subagents §2.2: 결정한 뒤엔 확정 담당을 에코백(재계획 없음)
+        ...(snapshot.rolesDecided
+          ? { roles_decided: true, roles: snapshot.confirmedRoles }
+          : {}),
         stop_after: PIPELINE_STOP.PROMPT,
       },
       snapshot,
     );
   };
+
+  /** 역할 카드 [이대로 진행] — 남은 담당을 확정해 프롬프트를 요청한다. */
+  const handleConfirmRoles = (roles: PipelineRole[]) => {
+    if (pipeline.isPending) return;
+    const next: WizardState = { ...state, rolesDecided: true, confirmedRoles: roles };
+    setState(next);
+    requestPrompt(null, next);
+  };
+  /** [나누지 않기] — 빈 목록으로 확정한다. */
+  const handleDeclineRoles = () => handleConfirmRoles([]);
 
   /** 건너뛰기 — 미확정 양식은 버리고 이력에 "건너뜀"으로 남긴다 (FR-10/11). */
   const handleSkipDocuments = () => {
@@ -412,7 +504,9 @@ const AgentCreateEntryPage = () => {
       result: {
         systemPrompt: state.prompt,
         promptEdited: state.prompt !== state.promptOriginal,
-        toolIds: state.selectedIds,
+        // wizard-role-subagents §5.2: 분할했으면 부모는 하위에 배정되지 않은 도구만
+        toolIds: state.rolePlan?.parent_tool_ids ?? state.selectedIds,
+        roleDrafts: toRoleDrafts(state.rolePlan),
         suggestedName: state.suggestedName,
         sessionId: state.sessionId,
         versionId: state.versionId,
@@ -432,7 +526,7 @@ const AgentCreateEntryPage = () => {
   const handleRetry = () => {
     pipeline.clearError();
     if (step === 'tools') handleConfirmTools();
-    else if (step === 'documents') requestPrompt();
+    else if (step === 'documents' || step === 'roles') requestPrompt();
     else if (step === 'prompt') handleRegeneratePrompt();
     else if (step === 'intent') handleSkipQuestions();
     else handleResendDescription();
@@ -453,8 +547,10 @@ const AgentCreateEntryPage = () => {
 
   // ── 렌더 ────────────────────────────────────────────────────────────
 
-  const toolNames = state.selectedIds.map(
-    (id) => catalogTools?.find((t) => t.tool_id === id)?.name ?? id,
+  const toolName = (id: string) =>
+    catalogTools?.find((t) => t.tool_id === id)?.name ?? id;
+  const toolNames = (state.rolePlan?.parent_tool_ids ?? state.selectedIds).map(
+    toolName,
   );
 
   // 첫 전송 전에는 진행바를 감춘다 — 전부 '대기중'인 5단계는 정보가 아니라
@@ -554,7 +650,10 @@ const AgentCreateEntryPage = () => {
       })}
 
       {/* 도구 카드 — 프롬프트 단계에선 잠긴 이력으로 남는다 (FR-09) */}
-      {(step === 'tools' || step === 'documents' || step === 'prompt') && (
+      {(step === 'tools' ||
+        step === 'documents' ||
+        step === 'roles' ||
+        step === 'prompt') && (
         <ToolsStep
           recommendedIds={state.recommendedIds}
           selectedIds={state.selectedIds}
@@ -568,12 +667,12 @@ const AgentCreateEntryPage = () => {
       )}
 
       {/* 문서 단계 (agent-kb-quick-setup FR-11) — 프롬프트 단계에선 잠긴 이력으로 남는다 */}
-      {(step === 'documents' || step === 'prompt') && (
+      {(step === 'documents' || step === 'roles' || step === 'prompt') && (
         <DocumentsStep
           agentName={state.suggestedName}
           attachedKbId={state.kbId}
           isPending={pipeline.isPending}
-          locked={step === 'prompt'}
+          locked={step === 'roles' || step === 'prompt'}
           onAttached={handleKbAttached}
           onDetach={handleKbDetached}
           onSkip={handleSkipDocuments}
@@ -602,6 +701,27 @@ const AgentCreateEntryPage = () => {
         />
       )}
 
+      {/* 역할 분담 (wizard-role-subagents §5.1) — 프롬프트 단계에선 확정했을 때만 잠긴 이력 */}
+      {step === 'roles' && state.roleProposal && (
+        <RolesStep
+          plan={state.roleProposal}
+          toolName={toolName}
+          isPending={pipeline.isPending}
+          onConfirm={handleConfirmRoles}
+          onDecline={handleDeclineRoles}
+        />
+      )}
+      {step === 'prompt' && state.rolePlan && (
+        <RolesStep
+          plan={state.rolePlan}
+          toolName={toolName}
+          isPending={pipeline.isPending}
+          locked
+          onConfirm={handleConfirmRoles}
+          onDecline={handleDeclineRoles}
+        />
+      )}
+
       {step === 'prompt' && (
         <PromptStep
           value={state.prompt}
@@ -614,6 +734,18 @@ const AgentCreateEntryPage = () => {
           onSubmit={handleSendToStudio}
           // [이전]은 도구 단계로 — 도구 카드 잠금이 풀리고(FR-09) 문서 단계는 재확정 후 다시 보인다 (kbId 유지)
           onBack={() => setStep('tools')}
+        />
+      )}
+
+      {state.intentFailed && !pipeline.error && !pipeline.isPending && (
+        <WizardFailureCard
+          title="의도를 파악하지 못했어요"
+          error={{
+            kind: PIPELINE_ERROR.FAILED,
+            message: '요청 내용을 분석하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+          }}
+          onRetry={handleRetryIntent}
+          onManualCreate={() => goStudio({ kind: 'blank' })}
         />
       )}
 

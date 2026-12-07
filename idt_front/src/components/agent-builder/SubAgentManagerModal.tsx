@@ -11,6 +11,8 @@ interface SubAgentManagerModalProps {
   /** 현재 편집 중인 에이전트 ID — 자기 자신은 후보에서 제외 */
   currentAgentId: string | null;
   selected: SubAgentConfig[];
+  /** 저장 시 함께 만들 하위 초안 수 — 상한 계산에 포함 (wizard-role-subagents G-8) */
+  reservedCount?: number;
   models?: LlmModel[];
   onAdd: (candidate: SubAgentCandidate) => void;
   onRemove: (refAgentId: string) => void;
@@ -26,6 +28,7 @@ const SubAgentManagerModal = ({
   isOpen,
   currentAgentId,
   selected,
+  reservedCount = 0,
   models,
   onAdd,
   onRemove,
@@ -59,7 +62,8 @@ const SubAgentManagerModal = ({
     return m ? `${m.provider}:${m.model_name}` : null;
   };
 
-  const isFull = selected.length >= MAX_SUB_AGENTS;
+  // wizard-role-subagents G-8: 저장 시 생성할 초안도 같은 상한(서버 MAX_SUB_AGENTS)을 쓴다.
+  const isFull = selected.length + reservedCount >= MAX_SUB_AGENTS;
 
   if (!isOpen) return null;
 
@@ -131,6 +135,7 @@ const SubAgentManagerModal = ({
             {isFull && (
               <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-[11.5px] text-amber-700">
                 서브에이전트는 최대 {MAX_SUB_AGENTS}개까지 추가할 수 있습니다.
+                {reservedCount > 0 && ` (저장 시 생성할 초안 ${reservedCount}개 포함)`}
               </p>
             )}
             <div className="flex-1 overflow-y-auto">

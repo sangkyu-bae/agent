@@ -11,10 +11,11 @@ from src.domain.agent_create_pipeline.stages import (
 )
 
 
-def test_stage_order_is_the_five_fixed_stages_in_order() -> None:
+def test_stage_order_is_the_six_fixed_stages_in_order() -> None:
     assert STAGE_ORDER == (
         PipelineStage.INTENT,
         PipelineStage.TOOLS,
+        PipelineStage.ROLES,
         PipelineStage.PROMPT,
         PipelineStage.CREATE,
         PipelineStage.BIND,
@@ -24,7 +25,7 @@ def test_stage_order_is_the_five_fixed_stages_in_order() -> None:
 def test_stage_values_are_wire_strings() -> None:
     """응답 JSON에 그대로 실리는 문자열 — 변경은 프론트 계약 파괴다."""
     assert [s.value for s in STAGE_ORDER] == [
-        "intent", "tools", "prompt", "create", "bind",
+        "intent", "tools", "roles", "prompt", "create", "bind",
     ]
     assert [s.value for s in StageStatus] == [
         "ok", "degraded", "failed", "skipped",

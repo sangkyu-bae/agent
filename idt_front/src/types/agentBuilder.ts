@@ -27,6 +27,25 @@ export interface SubAgentConfigRequest {
 }
 
 /** 폼이 보유하는 서브에이전트 항목 (표시용 name 포함). */
+/**
+ * 저장 시 함께 만들 하위 에이전트 초안 (wizard-role-subagents §5.2).
+ * 위저드 역할 분담에서 온다. 스튜디오는 확인·제거만 한다(편집은 저장 후).
+ */
+export interface NewSubAgentDraft {
+  name: string;
+  description: string;
+  systemPrompt: string;
+  toolIds: string[];
+}
+
+/** 생성 요청 new_sub_agents 원소 — 백엔드 NewSubAgentRequest 와 1:1. */
+export interface NewSubAgentRequest {
+  name: string;
+  description: string;
+  system_prompt: string;
+  tool_ids: string[];
+}
+
 export interface SubAgentConfig {
   ref_agent_id: string;
   name: string;
@@ -65,6 +84,8 @@ export interface CreateBuilderAgentRequest {
   tool_ids?: string[];
   tool_configs?: Record<string, ToolConfigPayload>;
   sub_agent_configs?: SubAgentConfigRequest[];
+  // wizard-role-subagents: 저장 시 함께 만들 하위 에이전트(최대 3)
+  new_sub_agents?: NewSubAgentRequest[];
   // builtin-tools D5: 빌트인 수동 opt-out (생성 폼 전용 — 카탈로그/저장 형식 모두 수용)
   exclude_builtin_tool_ids?: string[];
   // builtin-middleware D5: 빌트인 미들웨어 수동 opt-out (생성 폼 전용)
@@ -196,6 +217,8 @@ export interface AgentBuilderFormData {
    */
   draftArgKeys?: Record<string, string>;
   subAgents: SubAgentConfig[];
+  /** wizard-role-subagents: 저장 시 생성할 하위 에이전트 초안 (생성 모드 전용) */
+  newSubAgents?: NewSubAgentDraft[];
   // agent-skill-toggle: 부착 스킬 id 목록(단일 진실원, 저장 시 skill_ids로 전송)
   skills: string[];
   // document-template-extractor: 확정 전까지 프론트가 보유하는 드래프트 (R4)

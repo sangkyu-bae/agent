@@ -2,6 +2,8 @@ import type { PipelineError } from '@/hooks/useAgentPipelineStream';
 
 interface WizardFailureCardProps {
   error: PipelineError;
+  /** 제목 — 기본 '진행하지 못했습니다'. 의도 판정 실패는 별도 문구. */
+  title?: string;
   onRetry: () => void;
   onManualCreate: () => void;
 }
@@ -16,6 +18,7 @@ interface WizardFailureCardProps {
  */
 const WizardFailureCard = ({
   error,
+  title = '진행하지 못했습니다',
   onRetry,
   onManualCreate,
 }: WizardFailureCardProps) => (
@@ -23,9 +26,7 @@ const WizardFailureCard = ({
     role="alert"
     className="rounded-2xl border border-red-200 bg-red-50/60 p-5"
   >
-    <h3 className="text-[14px] font-semibold text-red-700">
-      진행하지 못했습니다
-    </h3>
+    <h3 className="text-[14px] font-semibold text-red-700">{title}</h3>
     <p className="mt-1 text-[12.5px] leading-relaxed text-red-600">
       {error.message}
     </p>

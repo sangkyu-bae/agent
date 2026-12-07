@@ -454,6 +454,17 @@ const AgentBuilderPage = () => {
           tool_ids: toolIds,
           tool_configs: toolConfigs,
           sub_agent_configs: subAgentConfigs,
+          // wizard-role-subagents §5.2: 저장 시 함께 만들 하위 에이전트 (없으면 생략)
+          ...((form.newSubAgents ?? []).length > 0
+            ? {
+                new_sub_agents: (form.newSubAgents ?? []).map((d) => ({
+                  name: d.name,
+                  description: d.description,
+                  system_prompt: d.systemPrompt,
+                  tool_ids: d.toolIds,
+                })),
+              }
+            : {}),
           // builtin-tools D8: 폼에서 수동 해제된 빌트인만 전송 (없으면 생략)
           exclude_builtin_tool_ids:
             form.excludedBuiltinTools.length > 0

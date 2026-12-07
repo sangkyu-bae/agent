@@ -104,6 +104,26 @@ describe('SubAgentManagerModal', () => {
     });
   });
 
+  it('저장 시 생성할 초안도 3개 상한에 포함한다 (wizard-role-subagents G-8)', async () => {
+    mockList();
+    const selected: SubAgentConfig[] = [{ ref_agent_id: 'x1', name: 'X1', description: '' }];
+    renderModal({ selected, reservedCount: 2 });
+    await waitFor(() => expect(screen.getByText('검색봇')).toBeInTheDocument());
+    screen.getAllByRole('button', { name: '추가' }).forEach((btn) => {
+      expect(btn).toBeDisabled();
+    });
+    expect(screen.getByText(/저장 시 생성할 초안 2개 포함/)).toBeInTheDocument();
+  });
+
+  it('초안이 없으면 기존처럼 추가할 수 있다', async () => {
+    mockList();
+    renderModal({ selected: [], reservedCount: 0 });
+    await waitFor(() => expect(screen.getByText('검색봇')).toBeInTheDocument());
+    screen.getAllByRole('button', { name: '추가' }).forEach((btn) => {
+      expect(btn).toBeEnabled();
+    });
+  });
+
   it('현재 서브에이전트 제거 시 onRemove를 호출한다', async () => {
     mockList();
     const selected: SubAgentConfig[] = [
