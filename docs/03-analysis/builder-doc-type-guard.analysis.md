@@ -4,7 +4,7 @@
 > **Date**: 2026-12-06
 > **Plan**: [builder-doc-type-guard.plan.md](../01-plan/features/builder-doc-type-guard.plan.md) (v0.3)
 > **Design**: [builder-doc-type-guard.design.md](../02-design/features/builder-doc-type-guard.design.md) (v0.2 C안)
-> **방식**: 정적 분석(gap-detector) + 실행한 테스트 결과. 실제 LLM·화면 E2E 미실행
+> **방식**: 정적 분석(gap-detector) + 실행한 테스트 결과. §7 에서 실제 LLM(Claude)·화면·API 실측으로 재검증
 
 ---
 
@@ -101,3 +101,47 @@
 | **정적 종합** | **95.8%** | **99.0%** |
 
 남은 것: §5 실측(L1·화면) — 서버 기동 후. 논스톱 경로 실측은 실제 LLM 초안으로 섹션 ≥1 이 채워져 저장되는지 확인.
+
+---
+
+## 7. 재검증 — 실측 (2026-12-06, Claude)
+
+OpenAI 크레딧 소진(429 `insufficient_quota`)으로, worktree `.env` 의 보조 모델·도구 추천 모델만 `claude-sonnet-5-5` 로 바꿔 실측했다(`UTILITY_LLM_MODEL_NAME`, `TOOL_SELECTOR_PROVIDER/MODEL_NAME`, 원본은 `.env.bak-claude-test`). 초안 UseCase 가 `UtilityLLMProviderPort` 경유라 설정만으로 전환됐다. 서버: worktree 백엔드 8000·프론트 5173.
+
+### 7.1 실측 결과
+
+| 확인 | 결과 | 근거 |
+|---|---|---|
+| L1 outline-draft 무토큰 | ✅ 401 | `curl` 401 |
+| L1 outline-draft E2E ③ 문장 | ✅ 200, 8.8초, 섹션 6·DOCX·degraded=false | 검토 개요 → 최근 공시 → 최신 재무 → 3개월 주가 → 종합 의견 → 리스크 |
+| L1 생성 — 문서생성기만·유형 없음 | ✅ 422 `GENERATION_TYPE_REQUIRED:` | `POST /api/v1/agents` |
+| L1 수정 — 원래 문서생성기 보유 에이전트 이름만 | ✅ 200 | `[검증] 투자 검토 보고서(역할 분담)` 이름 수정·원복 |
+| 화면 SC-3 초안 실패 | ✅ "초안을 만들지 못했습니다. 섹션을 직접 입력하세요." + 빈 패널 | OpenAI 429 상태에서 확인 |
+| 화면 SC-1 위저드 카드 | ✅ 도구 추천에 문서생성기 포함 → 문서 단계 카드에 이름·설명·섹션 6 채워짐 → 확정 요약 "섹션 6 · DOCX" | Chrome |
+| 위저드 → 스튜디오 | ✅ 도구함 배지 "✓ 투자 검토 보고서 · 섹션 6 · DOCX" | Chrome |
+| SC-2 저장 | ✅ `[검증] 문서 유형 가드 투자 검토 보고서`(1aa1d88a) 저장, `document_generation_type` 섹션 6·docx, 워커 `tool_config.type_id` 연결 | GET detail |
+| SC-2 첫 실행 | ✅ 222초, `투자 검토 보고서.docx` 생성(42,649바이트, 제목 1~6장), "등록된 문서 유형이 없습니다" 없음 | `POST /agents/{id}/run`(persist_conversation=false), run `fcf3d124` |
+| SC-6 Fix 탭 실 LLM | ❌ 미실행 | composer·planner 가 `ChatOpenAI` 하드코딩(`main.py` compose DI)이라 Claude 전환 불가 — 기존 구조, 후속 후보로 기록 |
+
+### 7.2 실측 중 발견·처리
+
+| # | 심각도 | 내용 | 처리 |
+|---|---|---|---|
+| R-1 | Important | 카드 자동 초안을 `mutate()` 콜백으로 받으면 개발 모드 StrictMode 이중 마운트에서 콜백이 버려져 "목차 초안을 만드는 중…"에서 멈춤(서버는 2초 만에 응답) | 수정 — `mutateAsync` Promise + 로컬 loading, StrictMode 렌더 회귀 테스트 추가. 실패 시 "초안을 만들었습니다" 문구 숨김 |
+| R-2 | Minor(기존) | 위저드 프롬프트가 4,785자로 상한 4,000자 초과 → 스튜디오 저장 422. 화면은 글자 수만 보이고 저장 전 막지 않음 | 범위 밖. 실측은 3,900자로 잘라 저장 |
+| R-3 | Minor(기존 후보) | 같은 도구를 두 표기(`document_generator`+`internal:document_generator`)로 보낸 PATCH 가 200 으로 통과한 뒤, 그 서버에서 이름만 바꾸는 PATCH 도 `agent_tool` 중복 키 500(재시작하면 해소, DB 무손상) | 범위 밖. 수정 요청의 tool_ids 중복 표기 정규화 부재로 추정 |
+| R-4 | 참고 | PATCH 직후 GET detail 이 이전 이름을 돌려줌(DB 는 갱신됨) — 상세 캐시 | 동작 확인만 |
+
+### 7.3 재검증 일치율
+
+| 축 | Act-1 | 재검증 |
+|---|:-:|:-:|
+| Structural | 99% | 99% |
+| Functional | 99% | 99% |
+| Contract | 99% | 99% |
+| Runtime | — | 87.5% (계획 8건 중 7건 통과, SC-6 미실행) |
+| **종합** | **99.0%**(정적) | **95.0%** = 0.15×99 + 0.25×99 + 0.25×99 + 0.35×87.5 |
+
+Plan SC 재판정: SC-1 ✅ · SC-2 ✅ · SC-3 ✅ · SC-4 ✅ · SC-5 ✅(실측) · SC-6 ⚠️ Partial(단위 테스트만) · SC-7 ✅ → **6/7**.
+
+검증(현재 작업 트리 = WIP 커밋 + master 병합 + Act-1 + 공급자 경유 변경): 백엔드 기능 묶음 414 passed(contracts 포함), 프론트 기능 묶음 213 중 211 — 실패 2건(AgentBuilderPage 오프너, 5초 타임아웃)은 단독 재실행 46/46 통과(부하 간헐).
