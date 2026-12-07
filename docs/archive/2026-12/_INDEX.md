@@ -30,6 +30,7 @@
 | kb-delete-cleanup | completed | 100% (Check 95.4% → Act-1 Important 1·Minor 6, SC 7/7, PR #250) | 2026-12-06 | [kb-delete-cleanup/](kb-delete-cleanup/) |
 | kb-scope-publish-sync | completed | 98.4% (Check 95.4% → Act-1 Important 1·Minor 7, SC 6/7·SC-6 화면 대기, 실DB E2E 통과, PR #251) | 2026-12-06 | [kb-scope-publish-sync/](kb-scope-publish-sync/) |
 | ma-finance-sector-split | completed | 95.95% (Check 93.2% → Act-1 Important 1·Minor 3·문서 정정, SC 6/7·SC-6 실회차 대기, 201개 재현 지주회사 77·스팩 69·금융 51·증권 2·보험 2, PR #256) | 2026-12-06 | [ma-finance-sector-split/](ma-finance-sector-split/) |
+| extractor-tokenize-style-skip | completed | 97.0% (Check 93.5% → Act-1 Important 1(주석·속성값 오탐)+정규식 이중 시간 교체, SC 7/7, 로컬 오염 양식 3건 채움 재현 `8.5in 99in`→`8.5in 11in`, PR #258) | 2026-12-07 | [extractor-tokenize-style-skip/](extractor-tokenize-style-skip/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -158,3 +159,8 @@
 | ma-finance-sector-split | SC-6 실회차 — `gate.sector` 에 `refined_from`·`rule`, 지주회사 보유 + 은행 후보 겹침 0, 리포트 상세 섹터 줄 'KIS 금융 → DART 재분류' 표시 | 실측 | 평일 장중 |
 | ma-finance-sector-split | M-3 판단 기록에 KSIC·회사명 원문 없음(rule 만) · M-4 `ma_position.sector_source` String(8)·주석 "kis\|dart"(`kis+dart` 8자 딱 맞음) · M-5 보정 스크립트가 `sector_code`·`sector_source` 는 그대로 | 코드 | 다음 마이그레이션·섹터 작업 때 |
 | ma-finance-sector-split | 알려진 한계 — 효성·HDC·HS효성·해성산업(+우) 는 KSIC 649·64999 에 회사명 '홀딩스'·'지주' 없어 '금융' 유지(649 규칙은 창투 오탐) | 규칙 | 오분류 실사례 나오면 |
+| **extractor-tokenize-style-skip** | **배포: 백엔드·프론트(마이그레이션 없음), 배포 후 `python -m scripts.scan_hidden_template_tokens`(idt/, 읽기 전용) 실행 → 영향 양식 소유자에게 재확정 안내**. 채움 방어는 서식 손상만 막고 영향 양식의 본문 칸은 재확정 전까지 비어 있음(로컬 active `4663aeda` 1건) | 배포 의존 | **배포 직후** |
+| extractor-tokenize-style-skip | G-2 잘못 저장된 양식(토큰이 서식 영역에만)을 저장 양식 보기로 열면 본문 예시값을 칸으로 칠해 정상처럼 보임 — 토큰 미발견 시 missingSlotKeys 보고 | 화면 | 미리보기 작업 시 |
+| extractor-tokenize-style-skip | G-3 서식 영역에만 토큰이 있던 칸이 `filled_slots` 에 채워진 것으로 집계 · G-5 docx 직접 채움 성공 때도 `hidden_token_restored` 경고 · G-6 점검 스크립트 DB 실패 시 한 줄 메시지 | 경미 | 추출기 채움 작업 시 |
+| extractor-tokenize-style-skip | G-7 조각 직렬화 `link[rel~="stylesheet"]` · G-8 프론트 `SKIP_TEXT_PARENTS`·백 `HIDDEN_TEXT_TAGS` 4종 일치 테스트 · 빌더 422 메시지·저장 양식 보기 화면 확인 | 경미·화면 | 프론트 띄울 때 |
+| extractor-tokenize-style-skip | 반복 예시값 원문 잔존(첫 출현만 토큰화, extractor-template-preview 이월) | 후속 후보 | 요청 시 |
