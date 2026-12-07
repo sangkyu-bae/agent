@@ -8,7 +8,9 @@ from collections.abc import Sequence
 
 from src.domain.agent_create_pipeline.interfaces import ToolCandidateReaderPort
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.mcp_registry.interfaces import MCPServerRegistryRepositoryInterface
 from src.domain.tool_catalog.interfaces import ToolCatalogRepositoryInterface
+from src.domain.tool_selection.aliasing import group_key
 from src.domain.tool_selection.interfaces.tool_selector_port import ToolSelectorPort
 from src.domain.tool_selection.schemas import (
     SelectionResult,
@@ -30,9 +32,11 @@ class CatalogCandidateReader(ToolCandidateReaderPort):
         self,
         repository: ToolCatalogRepositoryInterface,
         logger: LoggerInterface,
+        server_repository: MCPServerRegistryRepositoryInterface | None = None,
     ) -> None:
         self._repository = repository
         self._logger = logger
+        self._server_repository = server_repository
 
     async def list_active(self) -> tuple[ToolCandidate, ...]:
         """포트 계약: 예외 금지 — 실패는 빈 튜플 + warning (degraded 강하)."""
@@ -44,16 +48,42 @@ class CatalogCandidateReader(ToolCandidateReaderPort):
                 exception=e,
             )
             return ()
-        return tuple(
-            ToolCandidate(
-                tool_id=entry.tool_id,
-                name=entry.name,
-                description=entry.description or "",
-                source=_to_source(entry.source),
-                server_name=None,  # 사람이 읽는 서버명은 런타임에 없다 (위키)
+        servers = await self._server_labels()
+        candidates = []
+        for entry in entries:
+            name, description = servers.get(group_key(entry.tool_id), (None, None))
+            candidates.append(
+                ToolCandidate(
+                    tool_id=entry.tool_id,
+                    name=entry.name,
+                    description=entry.description or "",
+                    source=_to_source(entry.source),
+                    server_name=name,
+                    server_description=description,
+                )
             )
-            for entry in entries
-        )
+        return tuple(candidates)
+
+    async def _server_labels(self) -> dict[str, tuple[str, str]]:
+        """``mcp:{server_id}`` → (서버 이름, 설명). 실패·미주입이면 빈 맵.
+
+        tool-recommendation-coverage §3.5: 셀렉터가 후보를 서버별로 묶고
+        사람이 읽는 서버 이름을 머리말에 쓴다. 조회 실패는 선별을 막지 않는다.
+        """
+        if self._server_repository is None:
+            return {}
+        try:
+            servers = await self._server_repository.find_all_active(_REQUEST_ID)
+        except Exception as e:
+            self._logger.warning(
+                "pipeline server label load failed — unnamed groups",
+                exception=e,
+            )
+            return {}
+        return {
+            f"mcp:{server.id}": (server.name, server.description or "")
+            for server in servers
+        }
 
 
 class NullToolSelector(ToolSelectorPort):

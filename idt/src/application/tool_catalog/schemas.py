@@ -8,6 +8,9 @@ class ToolCatalogItemResponse(BaseModel):
     name: str
     description: str
     mcp_server_id: str | None = None
+    # tool-recommendation-coverage: 사람이 읽는 MCP 서버 이름(프론트 타입에는 이미
+    # 있었지만 응답이 채우지 않아 위저드 묶음 제목이 UUID 로 나왔다). 내부 도구는 None.
+    mcp_server_name: str | None = None
     requires_env: list[str] = []
     # builtin-tools D4: 에이전트 생성 시 자동 주입되는 빌트인 여부
     is_builtin: bool = False

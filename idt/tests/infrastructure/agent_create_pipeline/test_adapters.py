@@ -110,3 +110,73 @@ async def test_null_selector_always_falls_back_preserving_required() -> None:
     assert result.selected_ids == ()
     assert result.final_ids == ("internal:a", "internal:b")
     assert result.reason
+
+
+# --- tool-recommendation-coverage §3.5 (R-1·R-2), §3.6 (C-1) -----------------
+
+
+class FakeServerRepo:
+    def __init__(self, servers=(), error: Exception | None = None) -> None:
+        self.servers = list(servers)
+        self.error = error
+
+    async def find_all_active(self, request_id: str):
+        if self.error is not None:
+            raise self.error
+        return self.servers
+
+
+def _server(server_id, name, description):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(id=server_id, name=name, description=description)
+
+
+async def test_r1_mcp_candidates_get_server_name_and_description() -> None:
+    repo = FakeCatalogRepo([
+        _entry(tool_id="mcp:s1:find_corp", source="mcp"),
+        _entry(tool_id="internal:excel_export"),
+    ])
+    reader = CatalogCandidateReader(
+        repository=repo,
+        logger=FakeLogger(),
+        server_repository=FakeServerRepo(
+            [_server("s1", "mcp-dart-server", "DART 공시")]
+        ),
+    )
+    mcp, internal = await reader.list_active()
+    assert mcp.server_name == "mcp-dart-server"
+    assert mcp.server_description == "DART 공시"
+    assert internal.server_name is None and internal.server_description is None
+
+
+async def test_r2_server_lookup_failure_keeps_candidates() -> None:
+    logger = FakeLogger()
+    reader = CatalogCandidateReader(
+        repository=FakeCatalogRepo([_entry(tool_id="mcp:s1:find_corp", source="mcp")]),
+        logger=logger,
+        server_repository=FakeServerRepo(error=RuntimeError("db down")),
+    )
+    (only,) = await reader.list_active()
+    assert only.tool_id == "mcp:s1:find_corp"
+    assert only.server_name is None
+    assert logger.warnings
+
+
+async def test_r_unknown_server_stays_unnamed() -> None:
+    reader = CatalogCandidateReader(
+        repository=FakeCatalogRepo([_entry(tool_id="mcp:gone:x", source="mcp")]),
+        logger=FakeLogger(),
+        server_repository=FakeServerRepo([_server("s1", "a", "b")]),
+    )
+    (only,) = await reader.list_active()
+    assert only.server_name is None
+
+
+def test_c1_pipeline_selector_top_k_default_is_12() -> None:
+    from src.infrastructure.config.agent_create_pipeline_config import (
+        AgentPipelineConfig,
+    )
+
+    field = AgentPipelineConfig.model_fields["AGENT_PIPELINE_SELECTOR_TOP_K"]
+    assert field.default == 12

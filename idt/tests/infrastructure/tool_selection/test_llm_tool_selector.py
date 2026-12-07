@@ -432,9 +432,11 @@ async def test_prompt_contains_every_candidate_id():
 
     await selector.select("질의", candidates)
 
+    # tool-recommendation-coverage §3.3: 프롬프트는 실제 id 대신 번호(t1…)를 쓴다.
+    # 모든 후보가 번호와 이름으로 빠짐없이 들어가는지 본다.
     prompt_text = str(captured[0])
-    for c in candidates:
-        assert c.tool_id in prompt_text
+    for index, c in enumerate(candidates, start=1):
+        assert f"t{index} | {c.name}" in prompt_text
 
 
 # ── #11 NullSelectionCache (Design §8.3 #11) ────────────────────────────────
@@ -588,6 +590,7 @@ def test_summarize_handles_empty():
 
 def test_prompt_keeps_one_line_per_tool():
     """도구 1건 = 1줄 — 실측 docstring이 섞여도 형식이 깨지지 않는다."""
+    from src.domain.tool_selection.aliasing import build_alias_book
     from src.domain.tool_selection.schemas import ToolCandidate, ToolSource
     from src.infrastructure.tool_selection.prompts import build_user_prompt
 
@@ -607,5 +610,11 @@ def test_prompt_keeps_one_line_per_tool():
         ),
     ]
 
-    body = build_user_prompt("질의", candidates).split("사용 가능한 도구:\n")[1]
-    assert len(body.splitlines()) == len(candidates)
+    # tool-recommendation-coverage §3.3: 묶음 머리말([…]) 줄이 생겼다 — 도구 줄만 센다.
+    body = build_user_prompt("질의", build_alias_book(candidates)).split(
+        "사용 가능한 도구:\n"
+    )[1]
+    tool_lines = [line for line in body.splitlines() if line.startswith("- ")]
+    assert len(tool_lines) == len(candidates)
+    assert all(not line.startswith("- ") for line in body.splitlines()
+               if line.startswith("["))
