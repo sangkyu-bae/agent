@@ -589,10 +589,12 @@ class GeneralChatUseCase:
 
             # agent-memory-extraction 결정 ⑤: 답변 확정 후 후보 추출 킥오프.
             # sync 즉시 반환(fire-and-forget) — yield 지연 0, 실패는 서비스가 격리.
+            # agent-run-memory-extraction Act-1 G-1: source_run_id 는 ai_run.id 와
+            # 같은 UUID — str(RunId) 는 "RunId(value='…')" 라 조인이 깨졌다.
             if self._memory_extractor is not None:
                 self._memory_extractor.kickoff(
                     request.user_id, request.message, answer,
-                    str(run_id) if run_id is not None else None, request_id,
+                    run_id.value if run_id is not None else None, request_id,
                 )
 
             yield self._build_event(

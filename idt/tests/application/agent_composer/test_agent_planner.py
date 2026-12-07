@@ -2,15 +2,15 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
+from src.application.agent_composer.interfaces import PlanResult
 from src.application.agent_composer.planner import (
     AgentPlanner,
     _PlanOutput,
     _QuestionOutput,
     _ToolHintOutput,
 )
-from src.application.agent_composer.interfaces import PlanResult
 from src.application.agent_composer.schemas import ComposeCurrentConfig
+from src.application.llm_model.utility_llm_resolver import UtilityLLMResolver
 from src.domain.agent_composer.schemas import (
     BuildPlan,
     CandidateTool,
@@ -60,7 +60,9 @@ def _make_planner(output: _PlanOutput | None = None, max_candidates: int = 100):
     mock_llm.ainvoke = AsyncMock(return_value=output or _make_output())
     logger = MagicMock()
     planner = AgentPlanner(
-        llm=mock_llm, logger=logger, max_candidates=max_candidates
+        llm_resolver=UtilityLLMResolver.fixed(mock_llm, logger, "planner"),
+        logger=logger,
+        max_candidates=max_candidates,
     )
     return planner, mock_llm, logger
 
@@ -220,3 +222,27 @@ class TestAgentPlannerTracing:
         await planner.plan("봇", _candidates(), "req-1")
         config = mock_llm.ainvoke.call_args.kwargs["config"]
         assert config["callbacks"] == [sentinel]
+
+
+class TestPlannerUsesUtilityProvider:
+    """llm-routing-hardcoded-openai C-2: 관리자 설정 모델(공급자)로 호출."""
+
+    @pytest.mark.asyncio
+    async def test_c2_plan_uses_provider_model_not_fallback(self):
+        provider_llm = MagicMock()
+        provider_llm.with_structured_output = MagicMock(return_value=provider_llm)
+        provider_llm.ainvoke = AsyncMock(return_value=_make_output())
+        provider = MagicMock()
+        provider.get = AsyncMock(return_value=provider_llm)
+        fallback = MagicMock()
+        logger = MagicMock()
+        planner = AgentPlanner(
+            llm_resolver=UtilityLLMResolver(provider, fallback, logger, "planner"),
+            logger=logger,
+        )
+
+        await planner.plan("요청", _candidates(), "req-1")
+
+        provider_llm.with_structured_output.assert_called_once_with(_PlanOutput)
+        provider_llm.ainvoke.assert_awaited_once()
+        fallback.assert_not_called()

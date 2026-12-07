@@ -5,10 +5,10 @@ nl-agent-composer D3: 역량 분해·coverage 근거·도구 선택·flow_hint·
 (agent-instruction-required: 레거시 자동생성 ToolSelector/PromptGenerator는 제거됨 —
 자동 구성은 이 Fix 에이전트 compose 경로가 전담한다.)
 """
-from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 from src.application.agent_composer.schemas import ComposeCurrentConfig
+from src.application.llm_model.utility_llm_resolver import UtilityLLMResolver
 from src.domain.agent_composer.policies import ComposePolicy
 from src.domain.agent_composer.schemas import BuildPlan, CandidateTool
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
@@ -133,11 +133,14 @@ class AgentComposer:
 
     def __init__(
         self,
-        llm: ChatOpenAI,
+        llm_resolver: UtilityLLMResolver,
         logger: LoggerInterface,
         max_candidates: int = 100,
     ) -> None:
-        self._llm = llm.with_structured_output(_ComposeOutput)
+        # Design Ref: llm-routing-hardcoded-openai §2.1 — 모델은 호출 시점에
+        # 관리자 설정(UtilityLLMProvider)에서 해석한다.
+        # 구조화 체인은 같은 모델이면 재사용.
+        self._llm_resolver = llm_resolver
         self._logger = logger
         self._max_candidates = max_candidates
 
@@ -177,9 +180,9 @@ class AgentComposer:
             config = self._build_trace_config(
                 user_request, request_id, current_config
             )
-            output: _ComposeOutput = await self._llm.ainvoke(
-                messages, config=config
-            )
+            # Plan SC-1: 관리자 설정 모델로 호출
+            chain = await self._llm_resolver.structured(_ComposeOutput, request_id)
+            output: _ComposeOutput = await chain.ainvoke(messages, config=config)
             self._logger.info(
                 "AgentComposer done",
                 request_id=request_id,

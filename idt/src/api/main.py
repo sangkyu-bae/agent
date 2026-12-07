@@ -979,6 +979,18 @@ def get_utility_llm_provider() -> UtilityLLMProvider:
             ttl_seconds=settings.llm_model_cache_ttl_seconds,
             max_instances=settings.llm_instance_cache_max_entries,
         )
+        # llm-routing-hardcoded-openai FR-06: .env 값이 관리자 기본 모델보다
+        # 우선한다는 사실을 부팅 로그로 드러낸다(규칙은 그대로 유지).
+        app_logger.info(
+            "Utility LLM source",
+            request_id="utility-llm-provider",
+            # Act-1 G-3: 설정 출처일 뿐 — env 모델이 비활성·미등록이면 공급자가
+            # 관리자 기본 모델로 내려가며 별도 warning 을 남긴다.
+            configured_source=(
+                "env" if settings.utility_llm_model_name else "admin_default"
+            ),
+            configured_model_name=settings.utility_llm_model_name,
+        )
     return _utility_llm_provider
 
 
@@ -1575,12 +1587,16 @@ def create_conversation_use_case_factory():
             logger=app_logger,
             # pii-masking-integration §11.1: 대화 원문 요약 — 외부 LLM 경계
             llm_guard=_pii_llm_factory.guard,
+            # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
+            llm_provider=get_utility_llm_provider(),
         )
         llm = LangChainConversationLLM(
             model_name=settings.openai_llm_model,
             api_key=settings.openai_api_key,
             logger=app_logger,
             llm_guard=_pii_llm_factory.guard,
+            # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
+            llm_provider=get_utility_llm_provider(),
         )
         policy = SummarizationPolicy()
         return ConversationUseCase(
@@ -2972,6 +2988,8 @@ def create_general_chat_use_case_factory():
             logger=app_logger,
             # pii-masking-integration §11.1: 대화 원문 요약 — 외부 LLM 경계
             llm_guard=_pii_llm_factory.guard,
+            # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
+            llm_provider=get_utility_llm_provider(),
         )
         policy = SummarizationPolicy()
 
@@ -3744,6 +3762,8 @@ def create_agent_builder_factories():
             logger=app_logger,
             # pii-masking-integration §11.1: 대화 원문 요약 — 외부 LLM 경계
             llm_guard=_pii_llm_factory.guard,
+            # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
+            llm_provider=get_utility_llm_provider(),
         )
 
     def _build_run_agent_uc(session: AsyncSession):
@@ -3776,6 +3796,9 @@ def create_agent_builder_factories():
             # agent-memory-injection D10: General Chat과 같은 조립기 싱글톤 공유 —
             # 에이전트 대화 런 supervisor 프롬프트에 개인∪부서 메모리 상주 주입.
             memory_assembler=get_memory_assembler(),
+            # agent-run-memory-extraction §4.4: 대화 라우트 정상 턴 뒤 후보 추출.
+            # 일반 채팅과 같은 싱글턴 — 플래그 off 면 서비스 내부 no-op.
+            memory_extractor=get_memory_extraction_service(),
             # pii-masking-integration §4.5: 런 scope·토큰 원복. None 이면 해제
             pii_masker=get_pii_masker(),
             # agent-run-source-citations §2.1: 답변 근거는 별도 세션에서 읽는다.
@@ -5939,25 +5962,41 @@ def create_agent_composer_factories():
         ComposeAgentUseCase,
     )
     from src.application.agent_composer.planner import AgentPlanner
+    from src.application.llm_model.utility_llm_resolver import (
+        UtilityLLMResolver,
+    )
     from src.infrastructure.llm_model.llm_model_repository import (
         LlmModelRepository,
     )
 
     app_logger = get_app_logger()
 
-    llm = ChatOpenAI(
-        model=settings.openai_llm_model,
-        api_key=settings.openai_api_key,
-        temperature=0,
+    # llm-routing-hardcoded-openai §2.1: 관리자 설정 모델(보조 LLM 공급자)을
+    # 호출 시점에 쓴다. 공급자가 모델을 못 주면 기존 OpenAI 모델로 내려가고
+    # warning 을 남긴다. 폴백도 PII 가드를 거친다(공급자 경로와 같은 경계).
+    def _composer_fallback_llm():
+        return _pii_llm_factory.guard(
+            ChatOpenAI(
+                model=settings.openai_llm_model,
+                api_key=settings.openai_api_key,
+                temperature=0,
+            )
+        )
+
+    # fix-agent-planner-hitl D6: Planner는 Composer와 같은 모델 해석기를 공유
+    llm_resolver = UtilityLLMResolver(
+        get_utility_llm_provider(),
+        _composer_fallback_llm,
+        app_logger,
+        purpose="agent_composer",
     )
     composer = AgentComposer(
-        llm=llm,
+        llm_resolver=llm_resolver,
         logger=app_logger,
         max_candidates=settings.composer_max_candidates,
     )
-    # fix-agent-planner-hitl D6: Planner는 Composer와 동일 LLM 인스턴스 재사용
     planner = AgentPlanner(
-        llm=llm,
+        llm_resolver=llm_resolver,
         logger=app_logger,
         max_candidates=settings.composer_max_candidates,
     )

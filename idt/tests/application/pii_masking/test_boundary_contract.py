@@ -25,14 +25,17 @@ ALLOWED_DIRECT_CONSTRUCTION: dict[str, tuple[int, str]] = {
         4,
         "팩토리 본체 — PiiGuardedLLMFactory·compiler가 감싼다",
     ),
-    "infrastructure/conversation/langchain_llm.py": (1, "llm_guard 주입 (main.py)"),
+    "infrastructure/conversation/langchain_llm.py": (
+        1,
+        "공급자 None 시 폴백 — llm_guard 주입 (main.py)",
+    ),
     "infrastructure/conversation/langchain_summarizer.py": (
         1,
-        "llm_guard 주입 (main.py)",
+        "공급자 None 시 폴백 — llm_guard 주입 (main.py)",
     ),
     "infrastructure/hallucination/adapter.py": (
-        2,
-        "provider 미주입 레거시 폴백 — main은 provider 주입",
+        3,
+        "provider 미주입 레거시 폴백(평가·근거 판정·인용 검증) — main은 provider 주입",
     ),
     "infrastructure/intent/adapter.py": (1, "provider 미주입 레거시 폴백"),
     "infrastructure/memory/extractor.py": (
@@ -77,7 +80,8 @@ ALLOWED_DIRECT_CONSTRUCTION: dict[str, tuple[int, str]] = {
     "infrastructure/llm/ollama/ollama_client.py": (1, "독립 Ollama 클라이언트 API"),
     "api/main.py": (
         1,
-        "에이전트 생성 보조(create_agent_composer_factories) — 대화 경로 밖",
+        "에이전트 초안·계획(create_agent_composer_factories) 공급자 None 시 폴백"
+        " — guard 로 감쌈",
     ),
 }
 
@@ -230,3 +234,29 @@ def test_compiler_keeps_raw_llm_factory():
     for call in _calls(tree, "WorkflowCompiler"):
         value = _kw(call, "llm_factory")
         assert isinstance(value, ast.Name) and value.id == "_llm_factory"
+
+
+# llm-routing-hardcoded-openai §8.2 K-2·K-3: 보조 LLM 은 관리자 설정 공급자를 거친다.
+def test_main_wires_utility_provider_into_conversation_llm_adapters():
+    tree = _tree(MAIN)
+    for name in ("LangChainSummarizer", "LangChainConversationLLM"):
+        calls = _calls(tree, name)
+        assert calls, name
+        for call in calls:
+            assert _is_call_to(
+                _kw(call, "llm_provider"), "get_utility_llm_provider"
+            ), name
+
+
+def test_main_wires_resolver_into_agent_composer_and_planner():
+    tree = _tree(MAIN)
+    for name in ("AgentComposer", "AgentPlanner"):
+        calls = _calls(tree, name)
+        assert calls, name
+        for call in calls:
+            assert _kw(call, "llm") is None, name
+            assert _kw(call, "llm_resolver") is not None, name
+    resolvers = _calls(tree, "UtilityLLMResolver")
+    assert resolvers
+    for call in resolvers:
+        assert _is_call_to(call.args[0], "get_utility_llm_provider")
