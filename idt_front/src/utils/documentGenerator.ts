@@ -1,8 +1,14 @@
 // doc-generator Design §5: 드래프트 ↔ 요청/프리필 변환 (순수 함수)
+import {
+  DOCUMENT_GENERATOR_TOOL_ID,
+  EMPTY_GENERATOR_DRAFT,
+  GENERATOR_TYPE_REQUIRED_MESSAGE,
+} from '@/types/documentGenerator';
 import type {
   DocumentGenerationTypeInfo,
   DocumentGenerationTypeRequest,
   DocumentGeneratorDraft,
+  OutlineDraftResponse,
 } from '@/types/documentGenerator';
 
 /**
@@ -44,3 +50,43 @@ export const draftFromGenerationTypeInfo = (
   themeName: info.theme_name ?? null,
   themeAvailable: info.theme_available ?? true,
 });
+
+// ── builder-doc-type-guard ─────────────────────────────────────────────
+
+/** 제목이 있는 섹션 수 — 빈 제목 행은 서버 SectionPolicy 가 거부한다. */
+export const countFilledSections = (
+  draft: DocumentGeneratorDraft | null | undefined,
+): number => (draft?.sections ?? []).filter((s) => s.title.trim() !== '').length;
+
+/** 초안 응답 → 폼 드래프트. 이름이 비면 에이전트 이름으로 채운다 (§4.2). */
+export const outlineResponseToDraft = (
+  res: OutlineDraftResponse,
+  fallbackName: string,
+): DocumentGeneratorDraft => ({
+  ...EMPTY_GENERATOR_DRAFT,
+  name: res.name.trim() || fallbackName,
+  description: res.description,
+  sections: res.sections.map((s) => ({ title: s.title, guidance: s.guidance ?? '' })),
+  outputFormat: res.output_format === 'pdf' ? 'pdf' : 'docx',
+});
+
+const hasGenerator = (toolIds: readonly string[] | undefined): boolean =>
+  (toolIds ?? []).some(
+    (id) => id === DOCUMENT_GENERATOR_TOOL_ID || id === 'document_generator',
+  );
+
+/**
+ * 저장 전 화면 차단 (Design §6.2 와 같은 규칙).
+ * - 생성: 문서생성기가 있고 제목 있는 섹션이 0개면 오류.
+ * - 수정: 원래 문서생성기가 있던 에이전트는 막지 않는다 (Plan FR-08 / SC-5).
+ * originalToolIds 가 undefined 면 생성으로 본다.
+ */
+export const validateGeneratorDraftForSave = (
+  tools: readonly string[],
+  draft: DocumentGeneratorDraft | null | undefined,
+  originalToolIds?: readonly string[],
+): string | null => {
+  if (!hasGenerator(tools)) return null;
+  if (originalToolIds !== undefined && hasGenerator(originalToolIds)) return null;
+  return countFilledSections(draft) > 0 ? null : GENERATOR_TYPE_REQUIRED_MESSAGE;
+};

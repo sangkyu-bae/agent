@@ -364,6 +364,84 @@ describe('AgentBuilderPage 문서생성기 (doc-generator)', () => {
     expect(captured!.document_generation_type).toBeUndefined();
   });
 
+  // builder-doc-type-guard Design §8.3 F-8 — 문서 유형 없는 문서생성기 저장 차단
+  it('create: 문서생성기를 붙이고 섹션 0으로 저장하면 막고 오류를 보인다', async () => {
+    server.use(
+      http.get('*/api/v1/tool-catalog', () => HttpResponse.json(GENERATOR_CATALOG)),
+      http.get('*/api/v1/llm-models', () => HttpResponse.json(LLM_MODELS)),
+    );
+    let posted = false;
+    server.use(
+      http.post('*/api/v1/agents', () => {
+        posted = true;
+        return HttpResponse.json({}, { status: 500 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await enterCreateView(user);
+    await user.click(screen.getByRole('button', { name: '도구' }));
+    await user.click(await screen.findByRole('button', { name: /문서생성기/ }));
+    await screen.findByText('문서생성기 — 문서 유형');
+    await user.click(screen.getByRole('button', { name: '완료' }));
+
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    expect(
+      await screen.findByText(/문서생성기: 문서 유형 섹션을 1개 이상 등록하세요/),
+    ).toBeInTheDocument();
+    expect(posted).toBe(false);
+  });
+
+  it('edit: 원래 문서생성기가 있던 에이전트는 문서 유형이 없어도 저장된다 (SC-5)', async () => {
+    let captured: Record<string, unknown> | null = null;
+    server.use(
+      http.get('*/api/v1/tool-catalog', () => HttpResponse.json(GENERATOR_CATALOG)),
+      http.get('*/api/v1/llm-models', () => HttpResponse.json(LLM_MODELS)),
+      http.get('*/api/v1/agents', () =>
+        HttpResponse.json({ agents: [EDIT_SUMMARY], total: 1, page: 1, size: 20 }),
+      ),
+      http.get('*/api/v1/agents/a-9', () =>
+        HttpResponse.json({
+          ...EDIT_DETAIL,
+          tool_ids: ['document_generator'],
+          workers: [
+            {
+              tool_id: 'document_generator',
+              worker_id: 'document_generator_worker',
+              description: '문서생성기',
+              sort_order: 0,
+              tool_config: null,
+              worker_type: 'tool',
+              ref_agent_id: null,
+              ref_agent_name: null,
+            },
+          ],
+          document_generation_type: null,
+        }),
+      ),
+      http.patch('*/api/v1/agents/a-9', async ({ request }) => {
+        captured = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          agent_id: 'a-9',
+          name: '새 이름',
+          system_prompt: '기존 지침',
+          updated_at: '2026-08-02T00:00:00Z',
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: '수정용 봇 수정' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('에이전트 이름')).toHaveValue('수정용 봇'),
+    );
+    await user.clear(screen.getByLabelText('에이전트 이름'));
+    await user.type(screen.getByLabelText('에이전트 이름'), '새 이름');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(captured).not.toBeNull());
+    expect(captured!.name).toBe('새 이름');
+  });
+
   it('edit: detail 프리필 → 섹션 수정 저장 → 교체 payload 전송 (FR-12 왕복)', async () => {
     let captured: Record<string, unknown> | null = null;
     server.use(

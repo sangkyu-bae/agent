@@ -326,6 +326,8 @@ class ComposeAgentUseCase:
             )
             for w in output.workers
         ]
+        # builder-doc-type-guard §2.1: `internal:x` 를 후보 표기로 맞춘 뒤 판정한다.
+        ComposePolicy.normalize_internal_ids(workers, set(candidates_by_id))
         kept, dropped = ComposePolicy.drop_unknown_tools(
             workers, set(candidates_by_id)
         )

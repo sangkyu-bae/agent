@@ -138,3 +138,39 @@ describe('DocumentsStep — 양식 요청 카드 (wizard-template-request)', () 
     expect(screen.getByText('✓ 양식 등록: 여신심의서 · 슬롯 1개')).toBeInTheDocument();
   });
 });
+
+// builder-doc-type-guard Design §8.3 F-1·F-4 — 문서 유형 카드
+describe('DocumentsStep — 문서 유형 카드', () => {
+  const generatorProps = (confirmed: boolean) => ({
+    userRequest: '보고서',
+    agentName: '보고서 봇',
+    draft: {
+      name: '보고서', description: '', sections: [{ title: '개요', guidance: '' }],
+      outputFormat: 'docx' as const, mcpHtmlToDocToolId: '', themeId: null,
+    },
+    confirmed,
+    onDraftChange: vi.fn(),
+    onConfirmedChange: vi.fn(),
+  });
+
+  it('generator 가 없으면 카드가 없다 (F-1)', () => {
+    renderStep();
+    expect(screen.queryByRole('region', { name: '문서 유형' })).not.toBeInTheDocument();
+  });
+
+  it('generator 가 있으면 카드가 보인다', () => {
+    renderStep({ generator: generatorProps(false) });
+    expect(screen.getByRole('region', { name: '문서 유형' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '계속' })).toBeDisabled();
+  });
+
+  it('문서 유형 확정만으로 [계속]이 활성화된다 (F-4)', () => {
+    renderStep({ generator: generatorProps(true) });
+    expect(screen.getByRole('button', { name: '계속' })).not.toBeDisabled();
+  });
+
+  it('잠긴 상태에서 문서 유형만 확정돼도 "문서 연결 완료"로 표기한다', () => {
+    renderStep({ generator: generatorProps(true), locked: true });
+    expect(screen.getByText('✓ 문서 연결 완료')).toBeInTheDocument();
+  });
+});

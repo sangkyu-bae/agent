@@ -4,9 +4,14 @@
 HTML sanitize는 domain.document_extractor.policies.HtmlSanitizePolicy 재사용 (D7).
 """
 import re
+from collections.abc import Iterable
 
-from src.domain.document_generator.exceptions import InvalidGenerationTypeError
+from src.domain.document_generator.exceptions import (
+    GenerationTypeRequiredError,
+    InvalidGenerationTypeError,
+)
 from src.domain.document_generator.schemas import DocumentSection
+from src.domain.tool_access.tool_ids import to_catalog_tool_id
 
 DEFAULT_MAX_SECTIONS = 20
 
@@ -123,3 +128,51 @@ GENERATE_GUIDELINES = """당신은 등록된 문서 유형의 아웃라인에 �
    문단 대신 <table>로 작성한다. 첫 행은 <thead>의 <th>로 열 제목을 두고,
    값은 <tbody>의 <td>에 넣는다. 셀을 병합하지 않는다(colspan·rowspan 금지).
 """
+
+
+# ── 문서 유형 필수 판정 (builder-doc-type-guard Design §6.2) ───────────────
+
+GENERATION_TYPE_REQUIRED_CODE = "GENERATION_TYPE_REQUIRED"
+_GENERATOR_CATALOG_ID = "internal:document_generator"
+_REQUIRED_MESSAGE = (
+    f"{GENERATION_TYPE_REQUIRED_CODE}: 문서생성기를 쓰려면 "
+    "문서 유형 섹션을 1개 이상 등록해야 합니다."
+)
+
+
+class GenerationTypeRequirementPolicy:
+    """문서생성기 워커는 문서 유형과 함께 생겨야 한다.
+
+    생성·수정·파이프라인이 이 판정 하나를 공유한다. tool_id 는 저장 표기
+    (`document_generator`)와 카탈로그 표기(`internal:document_generator`)를
+    같은 것으로 본다.
+    """
+
+    @staticmethod
+    def has_generator(tool_ids: Iterable[str]) -> bool:
+        return any(
+            to_catalog_tool_id(t) == _GENERATOR_CATALOG_ID for t in tool_ids
+        )
+
+    @staticmethod
+    def validate_create(
+        tool_ids: Iterable[str], has_generation_type: bool
+    ) -> None:
+        if has_generation_type:
+            return
+        if GenerationTypeRequirementPolicy.has_generator(tool_ids):
+            raise GenerationTypeRequiredError(_REQUIRED_MESSAGE)
+
+    @staticmethod
+    def validate_update(
+        before_tool_ids: Iterable[str],
+        after_tool_ids: Iterable[str],
+        has_generation_type: bool,
+    ) -> None:
+        """새로 붙일 때만 막는다 — 기존 보유 에이전트는 문서 유형 유무와 무관하게
+        다른 수정을 허용한다 (Plan FR-08 / SC-5)."""
+        if GenerationTypeRequirementPolicy.has_generator(before_tool_ids):
+            return
+        GenerationTypeRequirementPolicy.validate_create(
+            after_tool_ids, has_generation_type
+        )

@@ -36,7 +36,10 @@ import { filterActiveImageModels, filterChatModels } from '@/utils/llmModelKind'
 import { buildToolIdsForSave } from '@/utils/agentToolPayload';
 import { attachKbToForm, detachKbFromForm } from '@/utils/kbQuickSetup';
 import { buildDocumentTemplateRequest } from '@/utils/documentTemplate';
-import { buildDocumentGenerationTypeRequest } from '@/utils/documentGenerator';
+import {
+  buildDocumentGenerationTypeRequest,
+  validateGeneratorDraftForSave,
+} from '@/utils/documentGenerator';
 import { composeDraftToForm } from '@/utils/composeDraftToForm';
 import { wizardResultToForm } from '@/utils/wizardResultToForm';
 import { agentPipelineService } from '@/services/agentPipelineService';
@@ -339,6 +342,18 @@ const AgentBuilderPage = () => {
         setSaveResult({ type: 'error', message: `이미지 생성 설정: ${imageError}` });
         return;
       }
+    }
+
+    // builder-doc-type-guard §6.2: 문서 유형 없는 문서생성기는 실행이 반드시 실패하므로
+    // 저장 전에 막는다. 수정 화면에서 원래 문서생성기가 있던 에이전트는 예외 (SC-5).
+    const generatorError = validateGeneratorDraftForSave(
+      form.tools,
+      form.documentGeneratorDraft,
+      view === 'edit' ? (editDetail?.tool_ids ?? []) : undefined,
+    );
+    if (generatorError) {
+      setSaveResult({ type: 'error', message: generatorError });
+      return;
     }
 
     if (view === 'edit' && editingId) {

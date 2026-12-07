@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 from src.application.agent_builder.schemas import (
     CreateAgentRequest,
     CreateAgentResponse,
+    DocumentGenerationTypeRequest,
+    DocumentSectionRequest,
     DocumentTemplateRequest,
     RagToolConfigRequest,
 )
@@ -32,12 +34,18 @@ from src.application.agent_create_pipeline.events import (
 from src.application.prompt_composer.compose_prompt_use_case import ComposeResult
 from src.domain.agent_create_pipeline.interfaces import ToolCandidateReaderPort
 from src.domain.agent_create_pipeline.policies import PipelinePolicy
-from src.domain.agent_create_pipeline.spec import build_agent_create_spec
+from src.domain.agent_create_pipeline.spec import (
+    PURPOSE_SLOT_KEY,
+    build_agent_create_spec,
+)
 from src.domain.agent_create_pipeline.stages import (
     PipelineStage,
     PipelineStop,
     StageRecord,
     StageStatus,
+)
+from src.domain.document_generator.policies import (
+    GenerationTypeRequirementPolicy,
 )
 from src.domain.intent.schemas import (
     IntentResult,
@@ -102,6 +110,7 @@ class AgentCreatePipelineUseCase:
         spec: IntentSpec | None = None,
         limits: SlotLimits | None = None,
         tool_access_resolver: "ToolAccessResolver | None" = None,
+        outline_draft_use_case=None,
     ) -> None:
         self._intent = intent_use_case
         self._candidates = candidate_reader
@@ -111,6 +120,9 @@ class AgentCreatePipelineUseCase:
         self._selector = tool_selector
         self._compose = compose_use_case
         self._create = create_agent_use_case
+        # builder-doc-type-guard Act-1(G-1): 논스톱 CREATE 에서 문서생성기가 골라지면
+        # 이 초안 UseCase 로 문서 유형을 채운다. 미주입 = 기존처럼 422.
+        self._outline = outline_draft_use_case
         self._logger = logger
         self._spec = spec or build_agent_create_spec()
         self._limits = limits or SlotLimits()
@@ -339,11 +351,19 @@ class AgentCreatePipelineUseCase:
         PipelinePolicy.validate_template_tools(
             tool_ids, has_template=ctx.document_template is not None
         )
+        agent_name = PipelinePolicy.resolve_agent_name(
+            ctx.name, ctx.intent, ctx.user_request
+        )
+        # Design Ref: builder-doc-type-guard §6.1 + Act-1(G-1) — 문서생성기가 있으면
+        # 초안 UseCase 로 문서 유형을 채운다. 초안 실패(degraded)·미주입이면
+        # 저장 전에 거부한다(422).
+        generation_type = await self._draft_generation_type(ctx, tool_ids, agent_name)
+        PipelinePolicy.validate_generator_tools(
+            tool_ids, has_generation_type=generation_type is not None
+        )
         request = CreateAgentRequest(
             user_request=ctx.user_request[:1000],
-            name=PipelinePolicy.resolve_agent_name(
-                ctx.name, ctx.intent, ctx.user_request
-            ),
+            name=agent_name,
             user_id=ctx.user_id,
             llm_model_id=ctx.llm_model_id,
             tool_ids=list(tool_ids),
@@ -357,9 +377,45 @@ class AgentCreatePipelineUseCase:
             # wizard-template-request FR-04: 그대로 전달. 검증·저장은 기존
             # document_template_binding 경로가 수행한다 (우회 없음).
             document_template=ctx.document_template,
+            document_generation_type=generation_type,
         )
         ctx.agent = await self._create.execute(request, ctx.request_id)
         return StageRecord(PipelineStage.CREATE, StageStatus.OK, clamp_reason)
+
+    async def _draft_generation_type(
+        self, ctx: _Run, tool_ids: Sequence[str], agent_name: str
+    ) -> DocumentGenerationTypeRequest | None:
+        """문서생성기가 있을 때만 초안 1회. 섹션 없는 결과는 None (호출자가 422)."""
+        if self._outline is None or not GenerationTypeRequirementPolicy.has_generator(
+            tool_ids
+        ):
+            return None
+        from src.application.document_generator.schemas import OutlineDraftRequest
+
+        purpose = ""
+        if ctx.intent is not None:
+            purpose = " ".join(
+                str(ctx.intent.filled_slots.get(PURPOSE_SLOT_KEY, "")).split()
+            )
+        draft = await self._outline.execute(
+            OutlineDraftRequest(
+                user_request=ctx.user_request[:1000],
+                purpose=purpose[:300],
+                agent_name=agent_name[:200],
+            ),
+            ctx.request_id,
+        )
+        if draft.degraded or not draft.sections:
+            return None
+        return DocumentGenerationTypeRequest(
+            name=(draft.name or agent_name)[:200],
+            description=draft.description,
+            sections=[
+                DocumentSectionRequest(title=s.title, guidance=s.guidance)
+                for s in draft.sections
+            ],
+            output_format=draft.output_format,
+        )
 
     async def _run_bind(self, ctx: _Run) -> StageRecord:
         assert ctx.compose is not None and ctx.agent is not None
