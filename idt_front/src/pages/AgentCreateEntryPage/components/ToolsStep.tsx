@@ -3,6 +3,7 @@ import LoadingButton from '@/components/common/LoadingButton';
 import ToolPickerModal from '@/components/agent-builder/ToolPickerModal';
 import { useToolCatalog } from '@/hooks/useToolCatalog';
 import type { CatalogTool } from '@/types/toolCatalog';
+import SameServerSuggestions from './SameServerSuggestions';
 
 interface ToolsStepProps {
   /** 서버가 추천한 도구 (셀렉터 결과). */
@@ -137,6 +138,15 @@ const ToolsStep = ({
             );
           })}
         </ul>
+      )}
+
+      {/* tool-recommendation-coverage §5.2: 추천된 MCP 서버의 나머지 도구 제안 */}
+      {!locked && (
+        <SameServerSuggestions
+          visibleIds={visibleIds}
+          catalogTools={catalogTools ?? []}
+          onToggle={onToggle}
+        />
       )}
 
       {!locked && (

@@ -18,7 +18,7 @@ class AgentPipelineConfig(BaseSettings):
     # 킬스위치. False 면 main.py 가 라우터를 등록하지 않는다.
     AGENT_PIPELINE_ENABLED: bool = False
     # 빌더 문맥 셀렉터 파라미터 (General Chat 설정과 별도)
-    AGENT_PIPELINE_SELECTOR_TOP_K: int = 8
+    AGENT_PIPELINE_SELECTOR_TOP_K: int = 12
     # 대화 필터(3s)보다 여유 있게 — 빌더는 후보가 카탈로그 전체라 프롬프트가
     # 길고, 사용자는 생성 1회를 기다리는 중이라 지연 민감도가 낮다.
     AGENT_PIPELINE_SELECTOR_TIMEOUT_SEC: float = 5.0

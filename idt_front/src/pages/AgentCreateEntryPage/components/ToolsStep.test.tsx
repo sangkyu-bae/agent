@@ -194,3 +194,61 @@ describe('ToolsStep', () => {
     );
   });
 });
+
+// tool-recommendation-coverage Design §5.2 / §8.4 F-4 — 같은 서버 도구 접힌 묶음
+describe('ToolsStep — 같은 서버 도구 제안', () => {
+  const mcpTool = (toolId: string, name: string) => ({
+    ...tool(toolId, name, `${name} 설명`),
+    source: 'mcp',
+    mcp_server_id: 'kis',
+    mcp_server_name: 'mcp-kis-server',
+  });
+
+  const stubMcpCatalog = () =>
+    server.use(
+      http.get(`*${API_ENDPOINTS.TOOL_CATALOG}`, () =>
+        HttpResponse.json({
+          tools: [
+            mcpTool('mcp:kis:get_price_history', '일봉 조회'),
+            mcpTool('mcp:kis:get_quote', '현재가 조회'),
+            tool('internal:a', '문서 검색', '사내 문서를 찾는다'),
+          ],
+        }),
+      ),
+    );
+
+  const renderMcp = (locked = false) => {
+    stubMcpCatalog();
+    const onToggle = vi.fn();
+    render(
+      <ToolsStep
+        recommendedIds={['mcp:kis:get_price_history', 'internal:a']}
+        selectedIds={['mcp:kis:get_price_history', 'internal:a']}
+        unknownIds={[]}
+        isPending={false}
+        locked={locked}
+        onToggle={onToggle}
+        onConfirm={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+      { wrapper: createWrapper() },
+    );
+    return { onToggle, user: userEvent.setup() };
+  };
+
+  it('F-4 추천 도구 아래에 같은 서버 묶음을 접어 보여주고 켤 수 있다', async () => {
+    const { onToggle, user } = renderMcp();
+    const button = await screen.findByRole('button', {
+      name: 'mcp-kis-server 도구 1개 더 보기',
+    });
+    await user.click(button);
+    await user.click(screen.getByRole('checkbox', { name: '현재가 조회' }));
+    expect(onToggle).toHaveBeenCalledWith('mcp:kis:get_quote');
+  });
+
+  it('도구를 확정한 뒤(locked)에는 묶음을 보이지 않는다', async () => {
+    renderMcp(true);
+    await screen.findByText('일봉 조회');
+    expect(screen.queryByRole('button', { name: /더 보기/ })).not.toBeInTheDocument();
+  });
+});

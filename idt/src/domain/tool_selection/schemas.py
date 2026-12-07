@@ -30,6 +30,9 @@ class ToolCandidate:
     description: str = ""
     source: ToolSource = ToolSource.INTERNAL
     server_name: str | None = None
+    server_description: str | None = None
+    """MCP 서버 설명(관리자 등록 텍스트). 셀렉터 묶음 머리말에 쓴다
+    (tool-recommendation-coverage §3.2). 없으면 None."""
 
 
 @dataclass(frozen=True)

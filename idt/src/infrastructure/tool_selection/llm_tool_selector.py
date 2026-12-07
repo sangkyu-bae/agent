@@ -19,6 +19,7 @@ from src.domain.llm.interfaces import LLMFactoryInterface
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.llm_model.entity import LlmModel
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.tool_selection.aliasing import AliasBook, build_alias_book
 from src.domain.tool_selection.interfaces.selection_cache_port import (
     SelectionCachePort,
 )
@@ -119,7 +120,9 @@ class LLMToolSelector(ToolSelectorPort):
         if cached is not None:
             return cached
 
-        ids, failure = await self._ask_llm(query, candidates, ctx)
+        # tool-recommendation-coverage §3.4: 번호·묶음은 이 호출 안에서만 쓴다.
+        book = build_alias_book(candidates)
+        ids, failure = await self._ask_llm(query, book, ctx)
         if failure is not None:
             return self._result(ctx, (), reason=failure, fallback=True)
 
@@ -183,12 +186,12 @@ class LLMToolSelector(ToolSelectorPort):
     # ── LLM 호출 (§6.1 #3, #4, #5) ──────────────────────────────────────────
 
     async def _ask_llm(
-        self, query: str, candidates: Sequence[ToolCandidate], ctx: _Ctx
+        self, query: str, book: AliasBook, ctx: _Ctx
     ) -> tuple[list[object] | None, str | None]:
-        """``(ids, failure_reason)`` — 실패 시 ids는 None."""
+        """``(ids, failure_reason)`` — 실패 시 ids는 None. ids 는 번호 해석 뒤 값."""
         try:
             raw = await asyncio.wait_for(
-                self._invoke(query, candidates), self._timeout_sec
+                self._invoke(query, book), self._timeout_sec
             )
         except TimeoutError:
             self._logger.warning(
@@ -204,7 +207,7 @@ class LLMToolSelector(ToolSelectorPort):
             return None, SelectionReason.LLM_ERROR
 
         try:
-            return parse_tool_ids(raw), None
+            return book.resolve(parse_tool_ids(raw)), None
         except ValueError as exc:
             self._logger.warning(
                 "Tool selection response parse failed",
@@ -213,13 +216,11 @@ class LLMToolSelector(ToolSelectorPort):
             )
             return None, SelectionReason.PARSE_ERROR
 
-    async def _invoke(
-        self, query: str, candidates: Sequence[ToolCandidate]
-    ) -> str:
+    async def _invoke(self, query: str, book: AliasBook) -> str:
         llm = self._llm_factory.create(self._llm_model, temperature=0)
         messages = [
             ("system", SELECTOR_SYSTEM_PROMPT.format(top_k=self._top_k)),
-            ("user", build_user_prompt(query, candidates)),
+            ("user", build_user_prompt(query, book)),
         ]
         response = await llm.ainvoke(messages)
         return coerce_message_text(getattr(response, "content", ""))

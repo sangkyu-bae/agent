@@ -5882,6 +5882,10 @@ def create_tool_catalog_factories():
         return ListToolCatalogUseCase(
             repository=repo, logger=app_logger,
             access_resolver=make_tool_access_resolver(session, app_logger),
+            # tool-recommendation-coverage: 응답 mcp_server_name (위저드 묶음 제목 등)
+            server_repository=MCPServerRepository(
+                session=session, logger=app_logger, cipher=_mcp_cipher()
+            ),
         )
 
     def sync_factory(session: AsyncSession = Depends(get_session)):
@@ -7164,6 +7168,12 @@ def create_app() -> FastAPI:
                         session=session, logger=logger
                     ),
                     logger=logger,
+                    # tool-recommendation-coverage §3.5: 서버 이름·설명을 읽는다.
+                    # cipher 를 넘겨야 한다 — 없으면 신원 헤더가 있는 서버마다
+                    # "identity_config unreadable" ERROR 가 위저드 호출마다 찍힌다.
+                    server_repository=MCPServerRepository(
+                        session=session, logger=logger, cipher=_mcp_cipher()
+                    ),
                 ),
                 tool_selector=_pipeline_selector,
                 compose_use_case=compose_uc,
