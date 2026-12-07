@@ -32,6 +32,7 @@
 | ma-finance-sector-split | completed | 95.95% (Check 93.2% → Act-1 Important 1·Minor 3·문서 정정, SC 6/7·SC-6 실회차 대기, 201개 재현 지주회사 77·스팩 69·금융 51·증권 2·보험 2, PR #256) | 2026-12-06 | [ma-finance-sector-split/](ma-finance-sector-split/) |
 | extractor-tokenize-style-skip | completed | 97.0% (Check 93.5% → Act-1 Important 1(주석·속성값 오탐)+정규식 이중 시간 교체, SC 7/7, 로컬 오염 양식 3건 채움 재현 `8.5in 99in`→`8.5in 11in`, PR #258) | 2026-12-07 | [extractor-tokenize-style-skip/](extractor-tokenize-style-skip/) |
 | builder-doc-type-guard | completed | 95.0% 런타임 포함 (Check 95.8% → Act-1 99.0% 정적 → Claude 실측 재검증, SC 6/7·SC-6 Fix 탭 실측 대기, 위저드 문서 유형 초안·저장 422·Fix 탭 내부 도구 유지·논스톱 초안 자동 채움, PR #259·#260) | 2026-12-07 | [builder-doc-type-guard/](builder-doc-type-guard/) |
+| wizard-role-subagents | completed | 96.3% (Check 95.1% → Act-1 Important 1·Minor 2, SC 6/6, 삼성전자 역할 분담 실런 하위 2·저장 1회·실패 주입 고아 0·보고서 재무/시세 수치, 하위 결과 전체 전달·intent_failed 추가, PR #265) | 2026-12-07 | [wizard-role-subagents/](wizard-role-subagents/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -171,3 +172,8 @@
 | builder-doc-type-guard | 위저드 프롬프트 4,785자 > 상한 4,000자 → 스튜디오 저장 422(화면은 글자 수만 표시, 저장 전 미차단) | 기존 결함 | 위저드 프롬프트 작업 시 |
 | builder-doc-type-guard | 같은 도구를 두 표기(`document_generator`+`internal:document_generator`)로 보낸 PATCH 가 200 후, 같은 서버에서 이후 수정이 `agent_tool` 중복 키 500(재시작 시 해소) — 수정 요청 tool_ids 표기 정규화 부재 | 기존 결함 후보 | 별도 사이클 |
 | builder-doc-type-guard | 논스톱 생성(파이프라인 CREATE)의 실 LLM 초안 저장 확인, 추출기·발표 생성기의 같은 저장 검증 | 실측·범위 밖 | 요청 시 |
+| wizard-role-subagents | 하위 결과를 이어 붙인 길이 상한 없음(A-1) — 모든 서브에이전트에 적용, 부모 입력 토큰 증가 가능(실측 $0.57→$0.75) | 비용 | 운영 로그로 증가 폭 확인 후 |
+| wizard-role-subagents | 하위 에이전트끼리 넘기는 참고자료 4,000자 절단으로 당기순이익 누락 | 품질 | 보고서 수치 누락 재발 시 |
+| wizard-role-subagents | 하위 생성 시 viewer_role 미전달(G-7) — 관리자 KB·그래프 권한이 하위에 적용 안 됨 | 권한 | 관리자 전용 KB 를 하위가 써야 할 때 |
+| wizard-role-subagents | `mcp_{server}` 표기 도구 출처 미인식(G-5), 편집 저장에 new_sub_agents 없음 테스트(F-6) | 경미 | 요청 시 |
+| wizard-role-subagents | 실측 발견: 도구 선택기가 서버 id·짧은 이름을 돌려 추천 전부 버려짐(empty_selection), 추천 도구가 실행마다 달라 재무·기업 조회·문서생성기 누락(E2E P1-4), 그 구성에서 변환 도구가 하위로 배정 | 범위 밖 기존 결함 | P1-4 사이클 |
