@@ -1,6 +1,7 @@
 """WikiReadTool: 에이전트 위키 단건 열람 LangChain 도구 (wiki-agentic-navigation).
 
-- RunContext(ContextVar)의 agent_id로 자기 위키만 열람 (수평 권한 상승 차단)
+- 현재 실행 중인 에이전트(current_wiki_agent_id — 하위 그래프 구간이면 하위
+  에이전트, 아니면 RunContext.agent_id)의 위키만 열람 (수평 권한 상승 차단)
 - 가드(소유·승인·만료)는 WikiArticleReadUseCase가 담당 — 실패는 단일 텍스트 수렴
 - 세션은 호출마다 session_factory로 열고 닫는다 (RunScopedWikiSearch 패턴,
   ToolFactory 싱글톤 안전)
@@ -13,7 +14,7 @@ from typing import Any
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.application.agent_run.context import get_current_run_context
+from src.application.agent_run.wiki_scope import current_wiki_agent_id
 from src.application.wiki.read_article_use_case import WikiArticleReadUseCase
 from src.domain.wiki.entity import WikiArticle
 
@@ -61,8 +62,8 @@ class WikiReadTool(BaseTool):
         raise NotImplementedError("WikiReadTool은 async 전용입니다 (_arun 사용)")
 
     async def _arun(self, article_id: str, **kwargs: Any) -> str:
-        ctx = get_current_run_context()
-        agent_id = getattr(ctx, "agent_id", None) if ctx is not None else None
+        # Design Ref: subagent-wiki-scope §2.2 — 하위 그래프 구간이면 하위 에이전트 id
+        agent_id = current_wiki_agent_id()
         if not agent_id:
             # graph 외부 호출 등 에이전트 컨텍스트 부재 — 열람 불가
             return FAIL_TEXT

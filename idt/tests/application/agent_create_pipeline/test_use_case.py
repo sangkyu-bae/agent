@@ -145,7 +145,7 @@ def _agent_response(system_prompt="조립된 프롬프트") -> CreateAgentRespon
 
 
 def _pipeline(intent=None, candidates=None, selection=None, compose=None,
-              create=None, logger=None):
+              create=None, logger=None, outline=None):
     fakes = {
         "intent": intent or FakeIntentUC(_intent_ok()),
         "candidates": FakeCandidateReader(
@@ -164,6 +164,7 @@ def _pipeline(intent=None, candidates=None, selection=None, compose=None,
         compose_use_case=fakes["compose"],
         create_agent_use_case=fakes["create"],
         logger=fakes["logger"],
+        outline_draft_use_case=outline,
     )
     return use_case, fakes
 

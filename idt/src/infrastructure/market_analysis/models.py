@@ -258,6 +258,20 @@ class MaSettingModel(Base):
         default=0,
         comment="경계 점수 여유(최소 점수+여유 이하이면 축소)",
     )
+    # ma-extra-confirmation §3.3 (V119)
+    extra_confirmation_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="약세 체제 추가 확인 모드 off|shadow|live",
+    )
+    extra_confirmation_by_regime: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+        comment=(
+            "체제별 필요 확인 요소 수 {체제: 0~2} (NULL이면 기본값 bear·strong_bear 1)"
+        ),
+    )
     # ma-regime-price-limits §3.2 (V116)
     min_rr_by_regime: Mapped[dict | None] = mapped_column(
         JSON,

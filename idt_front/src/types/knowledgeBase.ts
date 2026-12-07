@@ -70,6 +70,17 @@ export interface KbMessageResponse {
   message: string;
 }
 
+/** kb-delete-cleanup §4.1 — KB 삭제 정리 결과. kb_deleted=false 면 다시 시도하면 이어서 지운다 */
+export interface KbDeleteResponse extends KbMessageResponse {
+  documents_deleted: number;
+  qdrant_chunks: number;
+  es_chunks: number;
+  failed_documents: number;
+  failed?: { document_id: string; reason: string }[];
+  collection_deleted: boolean;
+  kb_deleted: boolean;
+}
+
 export interface KbDocumentInfo {
   document_id: string;
   filename: string;
@@ -396,3 +407,51 @@ export interface RevisionErrorDetail {
   reason?: string;
   document?: DocumentVersion;
 }
+
+// ── KB 공개 범위 변경 (kb-scope-publish-sync Design §4) ──────────
+// 백엔드 계약: knowledge_base_router.update_kb_scope (409 KB_SCOPE_NARROWING_BLOCKED),
+//             agent_builder_router.kb_scope_too_narrow_http_exception (409 KB_SCOPE_TOO_NARROW)
+
+export const KB_SCOPE_TOO_NARROW_CODE = 'KB_SCOPE_TOO_NARROW' as const;
+export const KB_SCOPE_NARROWING_BLOCKED_CODE = 'KB_SCOPE_NARROWING_BLOCKED' as const;
+
+/** PATCH /knowledge-bases/{kbId}/scope — DEPARTMENT 면 department_id 필수 */
+export interface UpdateKbScopeRequest {
+  scope: CollectionScope;
+  department_id?: string | null;
+}
+
+export interface KbScopeTooNarrowKb {
+  kb_id: string;
+  name: string;
+  scope: CollectionScope;
+  /** 요청자가 범위를 바꿀 수 있는지 (소유자·ADMIN) */
+  can_change: boolean;
+}
+
+/** 에이전트 공개가 KB 범위로 막힘 — 공개 모달 확인 단계 재료 */
+export interface KbScopeTooNarrowDetail {
+  code: typeof KB_SCOPE_TOO_NARROW_CODE;
+  message: string;
+  requested_visibility: 'private' | 'department' | 'public';
+  max_visibility: 'private' | 'department' | 'public';
+  required_scope: CollectionScope;
+  target_department_id: string | null;
+  kbs: KbScopeTooNarrowKb[];
+}
+
+export interface KbScopeBlockingAgent {
+  agent_id: string;
+  name: string;
+  visibility: 'private' | 'department' | 'public';
+  /** 요청자 소유 여부 — 남의 에이전트는 이름만 보인다 */
+  owned: boolean;
+}
+
+/** 좁히기 차단 — 더 넓게 공개된 에이전트가 이 KB 를 쓴다 */
+export interface KbScopeNarrowingBlockedDetail {
+  code: typeof KB_SCOPE_NARROWING_BLOCKED_CODE;
+  message: string;
+  agents: KbScopeBlockingAgent[];
+}
+

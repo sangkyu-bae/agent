@@ -215,3 +215,19 @@ def test_sizing_counts_reduced_entries_reasons_and_errors():
 def test_sizing_mode_comes_from_settings():
     s = dataclasses.replace(SETTING, position_sizing_mode="live")
     assert device(summarize_devices([], [], s), "position_sizing")["mode"] == "live"
+
+
+# ma-extra-confirmation §2.1 — 약세 추가 확인은 GATE 규칙 그대로
+
+
+def test_extra_confirmation_device_uses_gate_rules():
+    key = "extra_confirmation"
+    out = buy(
+        {"passed": True, key: {"mode": "shadow", "would_block": True}},
+        {"passed": False, key: {"mode": "shadow", "would_block": True}},
+        {"passed": True, key: {"mode": "shadow", "would_block": False}},
+        {"passed": True, key: {"mode": "shadow", "error": "판정 실패"}},
+    )
+    d = device(out, key)
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (4, 2, 1, 1)
+    assert d["kind"] == "gate" and d["mode"] == "shadow"

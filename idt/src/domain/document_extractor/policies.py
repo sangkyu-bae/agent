@@ -16,6 +16,10 @@ from src.domain.document_extractor.schemas import SLOT_KEY_PATTERN, TemplateSlot
 # html_skeleton 내 치환 토큰 탐지 — TemplateSlot.anchor와 단일 규칙 쌍
 TOKEN_RE = re.compile(r"\{\{([a-zA-Z0-9_]+)\}\}")
 
+# 본문으로 보이지 않는 텍스트 요소 — 프론트 SKIP_TEXT_PARENTS 와 같은 4종
+# (extractor-tokenize-style-skip §3.1)
+HIDDEN_TEXT_TAGS = ("style", "script", "noscript", "template")
+
 # 확장자 → source_format (v1: PDF/Word만 — Plan 결정 4 원본 포맷 따름)
 _ALLOWED_EXTENSIONS: dict[str, str] = {".pdf": "pdf", ".docx": "docx"}
 
@@ -100,6 +104,125 @@ class SlotPolicy:
             )
 
 
+class HiddenBlockPolicy:
+    """본문으로 보이지 않는 요소의 내용 구간 (순수 문자열 규칙).
+
+    Design Ref: extractor-tokenize-style-skip §3.1 — 프론트 documentTemplate.ts
+    SKIP_TEXT_PARENTS 와 같은 4종(HIDDEN_TEXT_TAGS). 저장 검증·채움·점검 스크립트가
+    이 정책 하나를 공유한다. 닫는 태그가 없으면 숨은 구간으로 보지 않는다(보수적).
+    """
+
+    # 자기닫힘(<script .../>)은 여는 태그가 아니다 — `(?<!/)>`.
+    # `[^<>]` 로 다음 '<' 에서 멈춰 '>' 없는 입력에서도 선형(속성값은 _mask 로 가림).
+    _OPEN_RE = re.compile(
+        r"<(" + "|".join(HIDDEN_TEXT_TAGS) + r")\b[^<>]*(?<!/)>", re.IGNORECASE
+    )
+    _CLOSE_RES = {
+        tag: re.compile(rf"</{tag}\s*>", re.IGNORECASE) for tag in HIDDEN_TEXT_TAGS
+    }
+    @staticmethod
+    def _mask(html: str) -> str:
+        """주석·태그 속성의 따옴표 값을 같은 길이 공백으로 가린 사본 (오프셋 유지).
+
+        Act-1 G-1: 주석·속성값 안의 `<style` 문자열을 여는 태그로 오인하지 않게
+        한다. 프론트(DOM)도 주석·속성값을 텍스트로 보지 않으므로 판정이 맞춰진다.
+        정규식 역추적을 피하려고 한 번 훑는 스캐너로 구현한다(입력 길이에 선형).
+        """
+        out = list(html)
+        n = len(html)
+        i = 0
+        while i < n:
+            if html.startswith("<!--", i):
+                end = html.find("-->", i + 4)
+                end = n if end < 0 else end + 3
+                out[i:end] = " " * (end - i)
+                i = end
+            elif html[i] == "<" and i + 1 < n and html[i + 1].isalpha():
+                # 태그 안: 따옴표 값만 가리고 '>' 에서 끝낸다
+                i += 1
+                while i < n and html[i] != ">":
+                    if html[i] in "\"'":
+                        end = html.find(html[i], i + 1)
+                        end = n if end < 0 else end + 1
+                        out[i:end] = " " * (end - i)
+                        i = end
+                    else:
+                        i += 1
+            else:
+                i += 1
+        return "".join(out)
+
+    @classmethod
+    def spans(cls, html: str) -> list[tuple[int, int]]:
+        """내용 구간(여는 태그 뒤 ~ 닫는 태그 앞) 목록. 겹치지 않는다.
+
+        구간은 가린 사본에서 찾고, 오프셋은 원본에 그대로 쓴다. 닫는 태그가 없는
+        태그 이름은 이후 검색에서 빼서 입력 길이에 선형으로 끝낸다.
+        """
+        masked = cls._mask(html)
+        spans: list[tuple[int, int]] = []
+        unclosed: set[str] = set()
+        pos = 0
+        while True:
+            m = cls._OPEN_RE.search(masked, pos)
+            if not m:
+                break
+            tag = m.group(1).lower()
+            if tag in unclosed:
+                pos = m.end()
+                continue
+            close = cls._CLOSE_RES[tag].search(masked, m.end())
+            if not close:
+                unclosed.add(tag)
+                pos = m.end()
+                continue
+            spans.append((m.end(), close.start()))
+            pos = close.end()
+        return spans
+
+    @classmethod
+    def hidden_tokens(cls, html: str) -> list[str]:
+        """숨은 구간 안의 {{key}} key 목록 (출현 순, 중복 제거)."""
+        keys: list[str] = []
+        for start, end in cls.spans(html):
+            for key in TOKEN_RE.findall(html, start, end):
+                if key not in keys:
+                    keys.append(key)
+        return keys
+
+    @classmethod
+    def restore_samples(
+        cls, html: str, slots: list[TemplateSlot]
+    ) -> tuple[str, list[str]]:
+        """숨은 구간 안의 {{key}} 를 sample_value 로 되돌린다 (구간 밖은 그대로).
+
+        sample_value 는 원래 그 자리에 있던 원문이므로 escape 하지 않는다.
+        슬롯에 없는 key 는 그대로 둔다. 반환: (html, 되돌린 key 목록).
+        """
+        spans = cls.spans(html)
+        if not spans:
+            return html, []
+        samples = {s.key: s.sample_value for s in slots}
+        restored: list[str] = []
+
+        def _replace(m: re.Match) -> str:
+            key = m.group(1)
+            if key not in samples:
+                return m.group(0)
+            if key not in restored:
+                restored.append(key)
+            return samples[key]
+
+        parts: list[str] = []
+        cursor = 0
+        for start, end in spans:
+            parts.append(html[cursor:start])
+            parts.append(TOKEN_RE.sub(_replace, html[start:end]))
+            cursor = end
+        parts.append(html[cursor:])
+        return "".join(parts), restored
+
+
 class TemplateTokenPolicy:
     """html_skeleton ↔ 슬롯 토큰 정합 검증 (D2 — 백엔드는 검증 전담)."""
 
@@ -110,6 +233,14 @@ class TemplateTokenPolicy:
         if len(html_skeleton.encode("utf-8")) > MAX_SKELETON_BYTES:
             raise TemplateTokenMismatchError(
                 f"html_skeleton이 최대 {MAX_SKELETON_BYTES // (1024 * 1024)}MB를 초과했습니다."
+            )
+        # Design Ref: extractor-tokenize-style-skip §4 — 누락 검사보다 먼저 본다.
+        # 토큰이 서식 영역에만 있으면 "누락"이 아닌 원인 메시지를 줘야 한다.
+        hidden = HiddenBlockPolicy.hidden_tokens(html_skeleton)
+        if hidden:
+            raise TemplateTokenMismatchError(
+                f"서식(style/script) 영역에 슬롯 토큰이 있습니다: {hidden} "
+                "— 양식을 다시 확정하세요."
             )
         tokens = set(TOKEN_RE.findall(html_skeleton))
         slot_keys = {s.key for s in slots}

@@ -1,6 +1,7 @@
 """WikiListTool: 에이전트 위키 폴더 진입 LangChain 도구 (wiki-folder-summaries D4).
 
-- RunContext(ContextVar)의 agent_id로 자기 위키만 조회 (수평 권한 상승 차단)
+- 현재 실행 중인 에이전트(current_wiki_agent_id — 하위 그래프 구간이면 하위
+  에이전트, 아니면 RunContext.agent_id)의 위키만 조회 (수평 권한 상승 차단)
 - 미존재/타 에이전트/빈 폴더는 단일 실패 문구로 수렴 (path 오라클 차단 — wiki_read 관례)
 - 문서 목록은 항상 실시간 쿼리 — 폴더 요약 stale과 무관하게 목록이 진실 (D2 계약)
 - 세션은 호출마다 session_factory로 열고 닫는다 (WikiReadTool 패턴)
@@ -12,7 +13,7 @@ from typing import Any
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.application.agent_run.context import get_current_run_context
+from src.application.agent_run.wiki_scope import current_wiki_agent_id
 from src.application.wiki.schemas import WikiTreeItem
 from src.domain.wiki.entity import WikiFolderSummary
 
@@ -88,8 +89,8 @@ class WikiListTool(BaseTool):
         raise NotImplementedError("WikiListTool은 async 전용입니다 (_arun 사용)")
 
     async def _arun(self, path: str = "", **kwargs: Any) -> str:
-        ctx = get_current_run_context()
-        agent_id = getattr(ctx, "agent_id", None) if ctx is not None else None
+        # Design Ref: subagent-wiki-scope §2.2 — 하위 그래프 구간이면 하위 에이전트 id
+        agent_id = current_wiki_agent_id()
         if not agent_id:
             return FAIL_TEXT
 

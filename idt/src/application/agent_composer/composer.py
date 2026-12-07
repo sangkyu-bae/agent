@@ -9,6 +9,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 from src.application.agent_composer.schemas import ComposeCurrentConfig
+from src.domain.agent_composer.policies import ComposePolicy
 from src.domain.agent_composer.schemas import BuildPlan, CandidateTool
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.infrastructure.langsmith.langsmith import make_composer_tracer
@@ -222,10 +223,15 @@ class AgentComposer:
         return config
 
     def _build_current_config_block(self, config: ComposeCurrentConfig) -> str:
-        """현재 폼 스냅샷을 증분 수정 컨텍스트 블록으로 변환."""
+        """현재 폼 스냅샷을 증분 수정 컨텍스트 블록으로 변환.
+
+        builder-doc-type-guard §2.1: 폼은 카탈로그 표기(`internal:x`)를 보낸다.
+        후보 목록과 같은 표기로 보여 줘야 LLM 이 그 표기를 돌려주지 않는다.
+        """
+        tools = [ComposePolicy.to_candidate_tool_id(t) for t in config.tool_ids]
         return self._CURRENT_CONFIG_BLOCK.format(
             name=config.name or "(미정)",
-            tools=", ".join(config.tool_ids) if config.tool_ids else "(없음)",
+            tools=", ".join(tools) if tools else "(없음)",
             system_prompt=config.system_prompt or "(없음)",
         )
 

@@ -426,3 +426,70 @@ class TestDocxDirectFill:
                            template=_docx_template(), tool_config=_docx_config())
         assert a.filled_slots == b.filled_slots == {"여신금액": "5억"}
         assert a.unfilled_labels == b.unfilled_labels == ["소견"]
+
+
+# extractor-tokenize-style-skip Design §8.2 B-7~B-9: 숨은 요소 안 토큰 채움 방어
+_PAGE_CSS = "<style>@page { size: 8.5in {{m}}in }</style>"
+
+
+def _hidden_template(html: str) -> DocumentTemplate:
+    now = datetime.now(timezone.utc)
+    return DocumentTemplate(
+        id="tpl-hidden", agent_id="agent-1",
+        worker_id="document_extractor_worker", name="여신심의서",
+        html_skeleton=html,
+        slots=[TemplateSlot(
+            key="m", label="월", slot_type="value", sample_value="11",
+        )],
+        source_file_ref="ref", source_format="pdf", status="active",
+        created_at=now, updated_at=now,
+    )
+
+
+class TestHiddenBlockTokenDefense:
+    @pytest.mark.asyncio
+    async def test_b7_style_token_restored_to_sample(self):
+        composer, adapter = _composer()
+        await _compose(
+            composer, FakeLLM([json.dumps({"m": "12"})]),
+            template=_hidden_template(f"{_PAGE_CSS}<p>{{{{m}}}}월</p>"),
+        )
+        assert "@page { size: 8.5in 11in }" in adapter.html_received
+        assert "<p>12월</p>" in adapter.html_received
+
+    @pytest.mark.asyncio
+    async def test_b7_restore_is_logged(self):
+        composer, _ = _composer()
+        await _compose(
+            composer, FakeLLM([json.dumps({"m": "12"})]),
+            template=_hidden_template(f"{_PAGE_CSS}<p>11월</p>"),
+        )
+        composer._logger.warning.assert_any_call(
+            "document_template.hidden_token_restored",
+            request_id="req", template_id="tpl-hidden", keys=["m"],
+        )
+
+    @pytest.mark.asyncio
+    async def test_b8_normal_template_unchanged_and_not_logged(self):
+        composer, adapter = _composer()
+        await _compose(
+            composer, FakeLLM([json.dumps({"m": "12"})]),
+            template=_hidden_template(
+                "<style>@page { size: 8.5in 11in }</style><p>{{m}}월</p>"
+            ),
+        )
+        assert adapter.html_received == (
+            "<style>@page { size: 8.5in 11in }</style><p>12월</p>"
+        )
+        composer._logger.warning.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_b9_unfilled_marker_never_enters_style(self):
+        composer, adapter = _composer()
+        await _compose(
+            composer, FakeLLM([json.dumps({"m": None})]),
+            template=_hidden_template(f"{_PAGE_CSS}<p>{{{{m}}}}월</p>"),
+        )
+        css = adapter.html_received.split("</style>")[0]
+        assert "<mark" not in css and "[미기재]" not in css
+        assert "8.5in 11in" in css

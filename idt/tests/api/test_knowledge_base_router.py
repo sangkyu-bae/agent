@@ -367,28 +367,7 @@ class TestGetKnowledgeBase:
         assert resp.status_code == 403
 
 
-class TestDeleteKnowledgeBase:
-    def test_returns_200_with_cleanup_notice(
-        self, client: TestClient, mock_use_case: AsyncMock
-    ):
-        resp = client.delete(f"/api/v1/knowledge-bases/{KB_ID}")
-        assert resp.status_code == 200
-        assert "vectors" in resp.json()["message"]
-
-    def test_not_found_returns_404(
-        self, client: TestClient, mock_use_case: AsyncMock
-    ):
-        mock_use_case.delete.side_effect = ValueError("not found")
-        resp = client.delete(f"/api/v1/knowledge-bases/{KB_ID}")
-        assert resp.status_code == 404
-
-    def test_no_access_returns_403(
-        self, client: TestClient, mock_use_case: AsyncMock
-    ):
-        mock_use_case.delete.side_effect = PermissionError("no access")
-        resp = client.delete(f"/api/v1/knowledge-bases/{KB_ID}")
-        assert resp.status_code == 403
-
+# kb-delete-cleanup — KB 삭제 테스트는 tests/api/test_kb_cleanup_router.py 로 옮김
 
 class TestUploadDocument:
     def _upload_result(self) -> UnifiedUploadResult:
@@ -616,3 +595,51 @@ class TestCreateKnowledgeBaseAutoCollection:
         detail = resp.json()["detail"]
         assert detail["code"] == "KB_DEFAULTS_NOT_CONFIGURED"
         assert "기본 임베딩 모델" in detail["message"]
+
+
+class TestUpdateScope:
+    """kb-scope-publish-sync §4.2 (T-10) — PATCH /{kb_id}/scope."""
+
+    def _url(self) -> str:
+        return f"/api/v1/knowledge-bases/{KB_ID}/scope"
+
+    def test_200_returns_updated_kb(self, client, mock_use_case):
+        mock_use_case.update_scope.return_value = _kb()
+        resp = client.patch(self._url(), json={"scope": "DEPARTMENT", "department_id": "d1"})
+        assert resp.status_code == 200 and resp.json()["kb_id"] == KB_ID
+        args = mock_use_case.update_scope.await_args.args
+        assert args[0] == KB_ID and args[2] == CollectionScope.DEPARTMENT and args[3] == "d1"
+
+    def test_403_permission(self, client, mock_use_case):
+        mock_use_case.update_scope.side_effect = PermissionError("No settings access")
+        assert client.patch(self._url(), json={"scope": "PUBLIC"}).status_code == 403
+
+    def test_404_missing(self, client, mock_use_case):
+        mock_use_case.update_scope.side_effect = ValueError(f"Knowledge base '{KB_ID}' not found")
+        assert client.patch(self._url(), json={"scope": "PUBLIC"}).status_code == 404
+
+    def test_422_department_rule(self, client, mock_use_case):
+        mock_use_case.update_scope.side_effect = ValueError("department_id is required for DEPARTMENT scope")
+        assert client.patch(self._url(), json={"scope": "DEPARTMENT"}).status_code == 422
+
+    def test_422_unknown_scope(self, client, mock_use_case):
+        assert client.patch(self._url(), json={"scope": "WORLD"}).status_code == 422
+        mock_use_case.update_scope.assert_not_awaited()
+
+    def test_409_narrowing_blocked_lists_agents(self, client, mock_use_case):
+        from src.domain.knowledge_base.errors import KbScopeNarrowingBlockedError
+        from src.domain.knowledge_base.interfaces import KbAgentRef
+
+        mock_use_case.update_scope.side_effect = KbScopeNarrowingBlockedError(
+            KB_ID,
+            [KbAgentRef("a1", "부서봇", "department", "1"),
+             KbAgentRef("a2", "남의봇", "public", "99")],
+        )
+        resp = client.patch(self._url(), json={"scope": "PERSONAL"})
+        assert resp.status_code == 409
+        detail = resp.json()["detail"]
+        assert detail["code"] == "KB_SCOPE_NARROWING_BLOCKED"
+        assert detail["agents"] == [
+            {"agent_id": "a1", "name": "부서봇", "visibility": "department", "owned": True},
+            {"agent_id": "a2", "name": "남의봇", "visibility": "public", "owned": False},
+        ]

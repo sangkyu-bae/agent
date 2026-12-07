@@ -11,13 +11,14 @@ import type {
   KbDocumentChunksResponse,
   KbDocumentListResponse,
   KbDocumentSummaryResponse,
-  KbMessageResponse,
+  KbDeleteResponse,
   KbSearchHistoryResponse,
   KbSearchRequest,
   KbSearchResponse,
   KbSectionSummaryListResponse,
   KbStoreSource,
   KbUploadResponse,
+  UpdateKbScopeRequest,
   RevisionCheckResponse,
   RevisionLinkResponse,
   RevisionMetaRequest,
@@ -72,8 +73,20 @@ const knowledgeBaseService = {
     return data;
   },
 
-  deleteKnowledgeBase: async (kbId: string): Promise<KbMessageResponse> => {
-    const { data } = await authApiClient.delete<KbMessageResponse>(
+  // kb-scope-publish-sync §4.2: 공개 범위 변경 (소유자·ADMIN, 좁히기 차단 시 409)
+  updateKbScope: async (
+    kbId: string,
+    body: UpdateKbScopeRequest,
+  ): Promise<KnowledgeBaseInfo> => {
+    const { data } = await authApiClient.patch<KnowledgeBaseInfo>(
+      API_ENDPOINTS.KNOWLEDGE_BASE_SCOPE(kbId),
+      body,
+    );
+    return data;
+  },
+
+  deleteKnowledgeBase: async (kbId: string): Promise<KbDeleteResponse> => {
+    const { data } = await authApiClient.delete<KbDeleteResponse>(
       API_ENDPOINTS.KNOWLEDGE_BASE_DETAIL(kbId),
     );
     return data;

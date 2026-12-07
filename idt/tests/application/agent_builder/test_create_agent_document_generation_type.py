@@ -10,7 +10,10 @@ from src.application.agent_builder.schemas import (
     DocumentGenerationTypeRequest,
     DocumentSectionRequest,
 )
-from src.domain.document_generator.exceptions import InvalidGenerationTypeError
+from src.domain.document_generator.exceptions import (
+    GenerationTypeRequiredError,
+    InvalidGenerationTypeError,
+)
 from src.domain.llm_model.entity import LlmModel
 
 
@@ -122,12 +125,13 @@ class TestCreateWithDocumentGenerationType:
             )
 
     @pytest.mark.asyncio
-    async def test_without_type_request_no_side_effect(self):
-        """유형 미동봉 생성은 기존 경로 그대로 (무회귀)."""
-        use_case, _, type_repo = _make_use_case()
-        response = await use_case.execute(_request(), "req")
+    async def test_without_type_request_rejected(self):
+        """builder-doc-type-guard §6.2: 유형 미동봉 문서생성기 생성은 거부된다.
+
+        이전에는 tool_config 없는 워커로 저장돼 실행 시 반드시 실패했다.
+        """
+        use_case, repository, type_repo = _make_use_case()
+        with pytest.raises(GenerationTypeRequiredError):
+            await use_case.execute(_request(), "req")
+        repository.save.assert_not_awaited()
         type_repo.save.assert_not_awaited()
-        worker = next(
-            w for w in response.workers if w.tool_id == "document_generator"
-        )
-        assert not worker.tool_config

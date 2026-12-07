@@ -123,6 +123,17 @@ class TestCreateWithDocumentTemplate:
         template_repo.save.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_token_in_style_rejected(self):
+        """extractor-tokenize-style-skip B-10: 서식 영역 토큰은 저장 거부(422)."""
+        use_case, _, template_repo, _ = _make_use_case()
+        bad = _template_request(
+            html_skeleton="<style>a{width:{{loan_amount}}px}</style><p>5억</p>"
+        )
+        with pytest.raises(TemplateTokenMismatchError, match="서식"):
+            await use_case.execute(_request(document_template=bad), "req")
+        template_repo.save.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_creation_without_template_still_allowed(self):
         use_case, _, template_repo, archiver = _make_use_case()
         response = await use_case.execute(_request(), "req")

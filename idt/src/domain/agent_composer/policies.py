@@ -5,6 +5,9 @@ LLM 출력을 신뢰하지 않고 서버가 최종 결정한다(nl-agent-compose
 """
 
 
+_INTERNAL_PREFIX = "internal:"
+
+
 class ComposePolicy:
     # fix-agent-composer: Fix 채팅 history 절단 상한
     MAX_HISTORY_TURNS = 6
@@ -25,6 +28,34 @@ class ComposePolicy:
             }
             for t in recent
         ]
+
+    # ── 내부 도구 표기 정규화 (builder-doc-type-guard Design §2.1) ──────────
+    # 폼·현재 설정은 카탈로그 표기(`internal:x`)이고 후보는 접두사 없는 `x`다.
+    # LLM 이 현재 설정 표기를 그대로 돌려주면 drop_unknown_tools 가 지웠다(H1).
+
+    @staticmethod
+    def to_candidate_tool_id(tool_id: str) -> str:
+        """카탈로그 표기 내부 도구를 후보 표기로. MCP·접두사 없는 id 는 그대로."""
+        if tool_id.startswith(_INTERNAL_PREFIX):
+            return tool_id[len(_INTERNAL_PREFIX):]
+        return tool_id
+
+    @staticmethod
+    def normalize_internal_ids(workers: list, candidate_ids: set[str]) -> bool:
+        """`internal:x` 워커 중 x 가 후보에 있는 것만 x 로 바꾼다 (제자리 수정).
+
+        후보에 없는 내부 도구는 그대로 두어 drop_unknown_tools 가 제외한다.
+        반환: 바꾼 워커가 있는지.
+        """
+        changed = False
+        for w in workers:
+            if w.tool_id in candidate_ids:
+                continue
+            mapped = ComposePolicy.to_candidate_tool_id(w.tool_id)
+            if mapped != w.tool_id and mapped in candidate_ids:
+                w.tool_id = mapped
+                changed = True
+        return changed
 
     @staticmethod
     def drop_unknown_tools(

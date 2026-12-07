@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { ComposeAgentDraftResponse } from '@/types/agentComposer';
 import type { NewSubAgentDraft } from '@/types/agentBuilder';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
+import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
 
 // Design Ref: agent-create-entry §2.4 — 진입 화면(/agent-builder/new)과 스튜디오는
 // 서로 다른 라우트에 있어 폼 상태를 직접 넘길 수 없다. 이 스토어가 그 경계를 잇되,
@@ -35,6 +36,11 @@ export interface WizardResult {
    * 스튜디오 저장 시 new_sub_agents 로 함께 만들어진다. 없으면 undefined/null.
    */
   roleDrafts?: NewSubAgentDraft[] | null;
+  /**
+   * builder-doc-type-guard §2.2: 문서 유형 카드가 확정한 문서생성기 드래프트.
+   * 스튜디오 드래프트와 같은 형태라 폼에 그대로 꽂힌다. 없으면 undefined/null.
+   */
+  documentGeneratorDraft?: DocumentGeneratorDraft | null;
 }
 
 /** 진입 화면이 스튜디오에 넘기는 1회성 의도. */

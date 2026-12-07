@@ -20,3 +20,12 @@ class InvalidGenerationTypeError(DocumentGeneratorError, ValueError):
 
 class GenerateError(DocumentGeneratorError):
     """런타임 생성 실패(LLM 계약 위반 재시도 후 / 변환 실패) — 파일 미생성."""
+
+
+class GenerationTypeRequiredError(DocumentGeneratorError, ValueError):
+    """문서생성기 워커가 있는데 문서 유형 없이 저장하려 함 — 422.
+
+    builder-doc-type-guard Design §6.1. 문서 유형이 없으면 실행 시 반드시
+    "등록된 문서 유형이 없습니다"로 끝나므로 저장 단계에서 막는다.
+    ValueError 겸용: 라우터 기존 save_error_http_exception 매핑에 편승한다.
+    """

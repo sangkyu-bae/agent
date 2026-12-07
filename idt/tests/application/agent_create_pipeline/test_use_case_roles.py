@@ -68,7 +68,7 @@ def _drafts():
     )
 
 
-def _pipeline(planner=None, compose=None):
+def _pipeline(planner=None, compose=None, tools=TOOLS):
     fakes = {
         "planner": planner or FakeRolePlanner(RolePlannerResult(drafts=_drafts())),
         "compose": compose or AppendixComposeUC(_compose_result()),
@@ -77,9 +77,9 @@ def _pipeline(planner=None, compose=None):
     use_case = AgentCreatePipelineUseCase(
         intent_use_case=FakeIntentUC(_intent_ok()),
         candidate_reader=FakeCandidateReader(
-            tuple(ToolCandidate(tool_id=t, name=t.rsplit(":", 1)[-1]) for t in TOOLS)
+            tuple(ToolCandidate(tool_id=t, name=t.rsplit(":", 1)[-1]) for t in tools)
         ),
-        tool_selector=FakeSelector(_selection(final=TOOLS, selected=TOOLS)),
+        tool_selector=FakeSelector(_selection(final=tools, selected=tools)),
         compose_use_case=fakes["compose"],
         create_agent_use_case=fakes["create"],
         logger=FakeLogger(),
@@ -203,7 +203,9 @@ async def test_stop_after_tools_never_reaches_roles() -> None:
 
 
 async def test_nonstop_run_skips_roles() -> None:
-    use_case, fakes = _pipeline()
+    # 문서생성기는 빼고 돌린다 — 논스톱 문서 유형 가드(builder-doc-type-guard)와 무관하게
+    # "논스톱은 ROLES 를 건너뛴다"만 본다. 수집 도구 4개(출처 2)라 위저드였다면 분할 대상.
+    use_case, fakes = _pipeline(tools=TOOLS[:-1])
     outcome = _outcome(await _drain(use_case, user_request=EXPLICIT_REQUEST))
     assert outcome.status == "created"
     assert fakes["planner"].calls == []

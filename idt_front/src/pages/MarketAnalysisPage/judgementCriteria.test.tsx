@@ -188,6 +188,31 @@ describe('리포트 상세 — 판단 사실 (§6.1)', () => {
     expect(within(card).getByText('추세 게이트 통과')).toBeInTheDocument();
     expect(within(card).getByText('업종지수 SOURCE_UNAVAILABLE')).toBeInTheDocument();
   });
+
+  it("ma-finance-sector-split: '금융' 대분류를 DART 로 재분류한 섹터는 출처를 한국어로 보인다", async () => {
+    const detail = {
+      ...MA_REPORT_DETAIL_V2,
+      header_facts: {
+        ...MA_REPORT_DETAIL_V2.header_facts,
+        sector: {
+          name: '지주회사',
+          code: null,
+          source: 'kis+dart',
+          level: 'ksic',
+          board: 'kospi',
+          refined_from: '금융',
+          rule: 'holding',
+        },
+      },
+    };
+    use(
+      MA_ACCESS_MANAGER,
+      http.get('*/api/v1/market-analysis/reports/:id', () => HttpResponse.json(detail)),
+    );
+    renderPage('/market-analysis?tab=reports&report=11');
+    const card = (await screen.findByText('판단 사실 (서버 계산)')).closest('section') as HTMLElement;
+    expect(within(card).getByText('지주회사 (KIS 금융 → DART 재분류)')).toBeInTheDocument();
+  });
 });
 
 

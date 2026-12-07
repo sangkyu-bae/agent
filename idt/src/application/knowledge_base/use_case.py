@@ -14,11 +14,17 @@ from src.domain.collection.permission_schemas import CollectionScope
 from src.domain.department.interfaces import DepartmentRepositoryInterface
 from src.domain.knowledge_base.custom_chunking import CustomChunkingPolicy
 from src.domain.knowledge_base.entities import KnowledgeBase
+from src.domain.collection.permission_interfaces import (
+    CollectionPermissionRepositoryInterface,
+)
+from src.domain.knowledge_base.errors import KbScopeNarrowingBlockedError
 from src.domain.knowledge_base.interfaces import (
     CollectionAssignerInterface,
+    KbAgentUsageReaderInterface,
     KnowledgeBaseRepositoryInterface,
 )
 from src.domain.knowledge_base.policy import KnowledgeBasePolicy
+from src.domain.knowledge_base.quick_setup_policy import KbQuickSetupPolicy
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
 
@@ -31,6 +37,8 @@ class KnowledgeBaseUseCase:
         dept_repo: DepartmentRepositoryInterface,
         logger: LoggerInterface,
         profile_repo: ChunkingProfileRepositoryInterface | None = None,
+        usage_reader: KbAgentUsageReaderInterface | None = None,
+        perm_repo: CollectionPermissionRepositoryInterface | None = None,
     ) -> None:
         self._kb_repo = kb_repo
         self._policy = policy
@@ -38,6 +46,9 @@ class KnowledgeBaseUseCase:
         self._dept_repo = dept_repo
         self._logger = logger
         self._profile_repo = profile_repo
+        # kb-scope-publish-sync §2.1 — 같은 요청 세션의 조회 포트·컬렉션 권한 저장소
+        self._usage_reader = usage_reader
+        self._perm_repo = perm_repo
 
     async def create(
         self,
@@ -137,19 +148,6 @@ class KnowledgeBaseUseCase:
             )
         return kb
 
-    async def delete(self, kb_id: str, user: User, request_id: str) -> None:
-        kb = await self._find_or_raise(kb_id, request_id)
-        if not self._policy.can_delete(user, kb):
-            raise PermissionError(
-                f"No delete access to knowledge base '{kb_id}'"
-            )
-        await self._kb_repo.soft_delete(kb_id, request_id)
-        self._logger.info(
-            "KnowledgeBase soft-deleted (vectors remain until cleanup)",
-            request_id=request_id,
-            kb_id=kb_id,
-        )
-
     async def update_chunking(
         self,
         kb_id: str,
@@ -213,6 +211,75 @@ class KnowledgeBaseUseCase:
             )
         await self._kb_repo.update_revision_mode(kb_id, mode.value, request_id)
         return await self._find_or_raise(kb_id, request_id)
+
+    async def update_scope(
+        self,
+        kb_id: str,
+        user: User,
+        scope: CollectionScope,
+        department_id: str | None,
+        request_id: str,
+    ) -> KnowledgeBase:
+        """kb-scope-publish-sync §2.2 — KB 범위 변경 (소유자·ADMIN).
+
+        좁히기는 더 넓게 공개된 사용 에이전트가 있으면 막는다(409).
+        `kb-` 자동 생성 컬렉션이면 권한 행도 같은 범위로 — 같은 세션이라 함께 롤백된다.
+        """
+        kb = await self._find_or_raise(kb_id, request_id)
+        if not self._policy.can_manage_settings(user, kb):
+            raise PermissionError(f"No settings access to knowledge base '{kb_id}'")
+        # Analysis G-6 — 같은 값이면 부서 검증 전에 그대로 (소속이 빠져도 422 아님)
+        requested_dept = department_id if scope == CollectionScope.DEPARTMENT else None
+        if (kb.scope, kb.department_id) == (scope, requested_dept):
+            return kb
+        dept_ids = await self._get_dept_ids(user, request_id)
+        if user.role == UserRole.ADMIN and department_id:
+            dept_ids = [*dept_ids, department_id]
+        dept = self._policy.validate_scope_change(scope, department_id, dept_ids)
+        await self._ensure_narrowing_allowed(kb, scope, request_id)
+        await self._kb_repo.update_scope(kb_id, scope, dept, request_id)
+        synced = await self._sync_collection_permission(kb, scope, dept, request_id)
+        self._logger.info(
+            "KnowledgeBase scope changed", request_id=request_id, kb_id=kb_id,
+            before=kb.scope.value, after=scope.value, department_id=dept,
+            collection_synced=synced,
+        )
+        return await self._find_or_raise(kb_id, request_id)
+
+    async def _ensure_narrowing_allowed(
+        self, kb: KnowledgeBase, scope: CollectionScope, request_id: str
+    ) -> None:
+        if not self._policy.is_narrowing(kb.scope, scope):
+            return
+        if self._usage_reader is None:
+            raise RuntimeError("KB usage reader is not configured")  # fail-closed
+        agents = await self._usage_reader.find_agents_using_kb(kb.id or "", request_id)
+        blockers = self._policy.narrowing_blockers(scope, agents)
+        if blockers:
+            raise KbScopeNarrowingBlockedError(kb.id or "", blockers)
+
+    async def _sync_collection_permission(
+        self,
+        kb: KnowledgeBase,
+        scope: CollectionScope,
+        department_id: str | None,
+        request_id: str,
+    ) -> bool:
+        """자동 생성 컬렉션만 동반 변경.
+
+        공유 컬렉션은 다른 KB 노출이 바뀌므로 건드리지 않는다.
+        """
+        name = kb.collection_name
+        if self._perm_repo is None or not KbQuickSetupPolicy.is_auto_collection(name):
+            return False
+        if await self._perm_repo.find_by_collection_name(name, request_id) is None:
+            self._logger.warning(
+                "Auto collection has no permission row — KB scope only",
+                request_id=request_id, kb_id=kb.id, collection_name=name,
+            )
+            return False
+        await self._perm_repo.update_scope(name, scope, department_id, request_id)
+        return True
 
     async def _validate_chunking(
         self,

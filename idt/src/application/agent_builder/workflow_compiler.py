@@ -32,6 +32,7 @@ from src.application.hallucination.grounded_generation import (
     GroundedResult,
 )
 from src.application.agent_run.context import get_current_run_context
+from src.application.agent_run.wiki_scope import wiki_agent_scope
 from src.application.image_generation.answer_links import render_image_summary
 from src.domain.image_generation.exceptions import ImageGenerationError
 from src.domain.image_generation.policies import ImageGenerationPolicy
@@ -1544,8 +1545,9 @@ class WorkflowCompiler:
         - Plan FR-02: 메모리 블록은 사용자 블록과 게이팅을 공유한다.
         - runtime-datetime-context §D6/§D7: 날짜는 include_user_context와 무관
           (시스템 봇도 날짜는 받는다). 요청당 1회 렌더 → 자정 경계 불일치 방지.
-        - wiki-agentic-navigation D1/D2: wiki_read 워커 + provider + agent_id(최상위만)
-          일 때만 목차 조회. 목차는 supervisor prepend + wiki_read 워커 prompt 이중 주입.
+        - wiki-agentic-navigation D1/D2: wiki_read 워커 + provider + agent_id
+          일 때만 목차 조회. 목차는 supervisor prepend + wiki_read 워커 prompt
+          이중 주입. subagent-wiki-scope: 하위 에이전트도 자기 id로 받는다.
         """
         user_context_block = (
             render_user_context_block(auth_ctx) if include_user_context else ""
@@ -1629,6 +1631,8 @@ class WorkflowCompiler:
             tool_access=tool_access,
             excluded_sink=excluded_sink,
             supplemental_grant=supplemental_grant,
+            # Plan SC: SC-1 — 하위 에이전트 자기 위키 목차 (wiki_read 보유 시)
+            agent_id=ref_id,
         )
 
         # subagent-context-scope FR-09: 연결별 전략 선택 지점 (현재는 항상 기본값).
@@ -1640,6 +1644,8 @@ class WorkflowCompiler:
             provider=str(getattr(sub_llm_model, "provider", "")),
             # agent-token-limit D7: 서브 정의의 토큰 예산 (독립 구조)
             token_limit=sub_agent.token_limit,
+            # Design Ref: subagent-wiki-scope §2.1 — 하위 그래프 구간은 자기 위키
+            wiki_agent_id=ref_id,
         )
 
     @staticmethod
@@ -3448,6 +3454,7 @@ class WorkflowCompiler:
         supports_vision: bool = False,
         provider: str = "",
         token_limit: int = TokenLimitPolicy.DEFAULT,
+        wiki_agent_id: str | None = None,
     ):
         # D-07: 인자로 받는다 — __init__을 거치지 않은 인스턴스(테스트)도 동작.
         strategy = strategy or TaskWithOriginStrategy()
@@ -3484,14 +3491,17 @@ class WorkflowCompiler:
 
             # 서브 그래프도 config 미전달 시 기본 recursion_limit(25 스텝)에
             # 걸리는 동일 결함이 있어 파생값을 함께 전달한다 (D8).
-            result = await sub_graph.ainvoke(
-                sub_initial,
-                config={
-                    "recursion_limit": IterationLimitPolicy.derive_recursion_limit(
-                        sub_limit
-                    ),
-                },
-            )
+            # subagent-wiki-scope §2.2 (Plan SC-2·SC-3): 하위 그래프 구간만 위키 조회
+            # 기준을 하위 에이전트로 — 종료·예외·취소 시 복원. RunContext 는 그대로.
+            with wiki_agent_scope(wiki_agent_id):
+                result = await sub_graph.ainvoke(
+                    sub_initial,
+                    config={
+                        "recursion_limit": IterationLimitPolicy.derive_recursion_limit(
+                            sub_limit
+                        ),
+                    },
+                )
             # wizard-role-subagents SC-3: 마지막 메시지가 아니라 워커 산출 전부.
             answer_content = collect_sub_agent_answer(result.get("messages", []))
 

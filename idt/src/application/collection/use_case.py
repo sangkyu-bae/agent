@@ -155,6 +155,20 @@ class CollectionManagementUseCase:
             user_id=user_id,
         )
 
+    async def purge_collection(
+        self, name: str, request_id: str, user_id: str | None = None
+    ) -> bool:
+        """kb-delete-cleanup Analysis G-1 — 정리용 삭제. 이미 없으면 권한 행만 지운다.
+
+        권한은 호출자(KB 정리)가 확인했다. 실제로 지웠으면 True.
+        """
+        if await self._repo.collection_exists(name):
+            await self.delete_collection(name, request_id, user_id=user_id)
+            return True
+        if self._permission_service:
+            await self._permission_service.on_collection_deleted(name, request_id)
+        return False
+
     async def get_permissions_map(
         self,
         collection_names: list[str],

@@ -10,6 +10,7 @@ import { SCOPE_LABELS } from '@/types/collection';
 import type { KbDocumentInfo } from '@/types/knowledgeBase';
 import DeleteKbDocumentDialog from '@/components/knowledge-base/DeleteKbDocumentDialog';
 import KbChunkingSettingsCard from '@/components/knowledge-base/KbChunkingSettingsCard';
+import KbScopeCard from '@/components/knowledge-base/KbScopeCard';
 import KbDocumentContentPanel from '@/components/knowledge-base/KbDocumentContentPanel';
 import KbDocumentTable from '@/components/knowledge-base/KbDocumentTable';
 import KbSearchSection from '@/components/knowledge-base/KbSearchSection';
@@ -140,6 +141,8 @@ const KnowledgeBaseDetailPage = () => {
               {kb.use_custom_chunking && ' · 커스텀 청킹'}
             </p>
 
+            {/* kb-scope-publish-sync §5.1 */}
+            <KbScopeCard kb={kb} />
             <KbChunkingSettingsCard kb={kb} />
 
             <KbStatusCards

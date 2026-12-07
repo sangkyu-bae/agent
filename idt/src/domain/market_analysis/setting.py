@@ -33,6 +33,11 @@ def _default_min_momentum() -> dict[str, int]:
     return {"strong_bull": 1, "bull": 1, "neutral": 1, "bear": 2, "strong_bear": 2}
 
 
+def _default_extra_confirmation() -> dict[str, int]:
+    """ma-extra-confirmation §3.2 — 약세·강한 약세만 확인 요소 1개를 요구한다."""
+    return {"strong_bull": 0, "bull": 0, "neutral": 0, "bear": 1, "strong_bear": 1}
+
+
 @dataclass(frozen=True)
 class PriceLimits:
     """ma-regime-price-limits §3.1 — 한 체제의 진입 가격 조건."""
@@ -108,6 +113,11 @@ class MarketAnalysisSetting:
     correlation_mode: str = "shadow"
     # ma-distribution-days §3.3 — 시장 분산일 게이트 off|shadow|live
     distribution_mode: str = "shadow"
+    # ma-extra-confirmation §3.2 (V119) — 약세 체제 추가 확인 off|shadow|live
+    extra_confirmation_mode: str = "shadow"
+    extra_confirmation_by_regime: dict[str, int] = field(
+        default_factory=_default_extra_confirmation
+    )
     # ma-server-f1-f3 §3.3 (V117) — 재무 확인 F1·F3 서버 판정 off|shadow|live
     fundamental_server_mode: str = "shadow"
     # ma-position-sizing §3.2 (V118) — 진입 비중 축소 off|shadow|live

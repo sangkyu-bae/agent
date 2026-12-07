@@ -24,6 +24,8 @@ import type {
 } from '@/types/agentPipeline';
 import type { NewSubAgentDraft } from '@/types/agentBuilder';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
+import { DOCUMENT_GENERATOR_TOOL_ID } from '@/types/documentGenerator';
+import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
 import { buildDocumentTemplateRequest } from '@/utils/documentTemplate';
 import EntryHero from './components/EntryHero';
 import DescriptionComposer from './components/DescriptionComposer';
@@ -94,6 +96,9 @@ interface WizardState {
   rolePlan: PipelineRolePlan | null;
   /** 직전 응답이 intent_failed(의도 판정 실패) — 실패 카드 표시. */
   intentFailed: boolean;
+  // builder-doc-type-guard §2.2 — 문서 유형 카드 상태 (문서생성기 선택 시)
+  generatorDraft: DocumentGeneratorDraft | null;
+  generatorConfirmed: boolean;
 }
 
 const EMPTY: WizardState = {
@@ -122,6 +127,8 @@ const EMPTY: WizardState = {
   confirmedRoles: [],
   rolePlan: null,
   intentFailed: false,
+  generatorDraft: null,
+  generatorConfirmed: false,
 };
 
 /** 확정 계획 → 스튜디오 하위 에이전트 초안 (Design §5.2). */
@@ -374,12 +381,18 @@ const AgentCreateEntryPage = () => {
   const handleSkipQuestions = () => handleAnswers([]);
 
   const handleToggleTool = (toolId: string) => {
-    setState((prev) => ({
-      ...prev,
-      selectedIds: prev.selectedIds.includes(toolId)
-        ? prev.selectedIds.filter((id) => id !== toolId)
-        : [...prev.selectedIds, toolId],
-    }));
+    setState((prev) => {
+      const removing = prev.selectedIds.includes(toolId);
+      // builder-doc-type-guard Act-1 G-4: 문서생성기를 빼면 초안·확정도 버린다 (Design F-5).
+      const dropGenerator = removing && toolId === DOCUMENT_GENERATOR_TOOL_ID;
+      return {
+        ...prev,
+        selectedIds: removing
+          ? prev.selectedIds.filter((id) => id !== toolId)
+          : [...prev.selectedIds, toolId],
+        ...(dropGenerator ? { generatorDraft: null, generatorConfirmed: false } : {}),
+      };
+    });
   };
 
   // agent-kb-quick-setup FR-11: 도구 확정은 서버 호출 없이 문서 단계로 넘어간다.
@@ -457,6 +470,13 @@ const AgentCreateEntryPage = () => {
   const handleTemplateBusyChange = (busy: boolean) =>
     setState((prev) => ({ ...prev, templateBusy: busy }));
 
+  // builder-doc-type-guard §2.2 — 도구 단계에서 빼면 카드도 사라진다 (확정 목록의 함수)
+  const hasGenerator = state.selectedIds.includes(DOCUMENT_GENERATOR_TOOL_ID);
+  const handleGeneratorDraftChange = (draft: DocumentGeneratorDraft) =>
+    setState((prev) => ({ ...prev, generatorDraft: draft }));
+  const handleGeneratorConfirmedChange = (confirmed: boolean) =>
+    setState((prev) => ({ ...prev, generatorConfirmed: confirmed }));
+
   /** 업로드/기존 KB 선택 — 문서 검색 도구를 확정 목록에 더한다 (FR-07 과 대칭). */
   const handleKbAttached = (kbId: string) => {
     setState((prev) => ({
@@ -496,6 +516,9 @@ const AgentCreateEntryPage = () => {
         documentExtractorDraft: state.templateDraft?.confirmed
           ? state.templateDraft
           : null,
+        // builder-doc-type-guard §2.2: 확정한 문서 유형만 넘긴다 (미확정 = 스튜디오에서 미등록)
+        documentGeneratorDraft:
+          state.generatorConfirmed && hasGenerator ? state.generatorDraft : null,
       },
     });
   };
@@ -661,6 +684,20 @@ const AgentCreateEntryPage = () => {
           templateBusy={state.templateBusy}
           onTemplateDraftChange={handleTemplateDraftChange}
           onTemplateBusyChange={handleTemplateBusyChange}
+          // builder-doc-type-guard §5.1 — 확정 도구에 문서생성기가 있을 때만 카드
+          generator={
+            hasGenerator
+              ? {
+                  userRequest: state.userRequest,
+                  purpose: state.intentEcho?.filled_slots?.purpose ?? '',
+                  agentName: state.suggestedName,
+                  draft: state.generatorDraft,
+                  confirmed: state.generatorConfirmed,
+                  onDraftChange: handleGeneratorDraftChange,
+                  onConfirmedChange: handleGeneratorConfirmedChange,
+                }
+              : undefined
+          }
         />
       )}
 

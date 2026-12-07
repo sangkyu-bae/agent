@@ -140,6 +140,9 @@ export const API_ENDPOINTS = {
   // kb-custom-chunking D7: 청킹 설정 전체 교체
   KNOWLEDGE_BASE_CHUNKING: (kbId: string) =>
     `/api/v1/knowledge-bases/${kbId}/chunking`,
+  // kb-scope-publish-sync §4.2: KB 공개 범위 변경
+  KNOWLEDGE_BASE_SCOPE: (kbId: string) =>
+    `/api/v1/knowledge-bases/${kbId}/scope`,
   // KB 저장 내용 조회 (kb-content-browser)
   KNOWLEDGE_BASE_DOCUMENT_SUMMARY: (kbId: string, docId: string) =>
     `/api/v1/knowledge-bases/${kbId}/documents/${docId}/summary`,
@@ -320,6 +323,9 @@ export const API_ENDPOINTS = {
     `/api/v1/prompt-composer/sessions/${sessionId}/versions`,
   PROMPT_SESSION_BIND: (sessionId: string) =>
     `/api/v1/prompt-composer/sessions/${sessionId}`,
+
+  // Document Generator (builder-doc-type-guard §4.1): 문서 유형 초안 (무저장)
+  DOCUMENT_GENERATOR_OUTLINE_DRAFT: '/api/v1/document-generator/outline-draft',
 
   // Document Extractor (document-template-extractor)
   DOCUMENT_EXTRACTOR_EXTRACT: '/api/v1/document-extractor/extract',

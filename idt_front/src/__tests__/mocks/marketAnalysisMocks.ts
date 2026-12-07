@@ -333,6 +333,8 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   journal_recall_mode: 'shadow',
   correlation_mode: 'shadow',
   distribution_mode: 'shadow',
+  extra_confirmation_mode: 'shadow',
+  extra_confirmation_by_regime: { strong_bull: 0, bull: 0, neutral: 0, bear: 1, strong_bear: 1 },
   fundamental_server_mode: 'shadow',
   position_sizing_mode: 'shadow',
   reduced_slot_weight: 0.5,

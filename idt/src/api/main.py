@@ -219,6 +219,10 @@ from src.api.routes.intent_router import (
     router as intent_router,
     get_analyze_intent_use_case,
 )
+from src.api.routes.document_generator_router import (
+    router as document_generator_router,
+    get_draft_generation_outline_use_case,
+)
 from src.api.routes.document_extractor_router import (
     router as document_extractor_router,
     get_extract_document_use_case,
@@ -406,6 +410,7 @@ from src.api.routes.knowledge_base_router import (
     get_kb_upload_use_case,
     get_kb_quick_create_use_case,
     get_delete_kb_document_use_case,
+    get_kb_cleanup_use_case,
     get_kb_document_chunks_use_case,
     get_kb_document_summary_use_case,
     get_kb_section_summaries_use_case,
@@ -1288,6 +1293,22 @@ def _document_template_archive_dir() -> str:
     return settings.document_template_dir or os.path.join(
         "uploads", "document_templates"
     )
+
+
+def create_draft_generation_outline_factory():
+    """builder-doc-type-guard Design §2.3 — 초안 UseCase 는 상태가 없어 1회 생성 공유.
+
+    보조 LLM 공급자 경유(관리자 설정 모델 + PII 마스킹) — ChatOpenAI 직접 생성 금지.
+    """
+    from src.application.document_generator.outline_draft_use_case import (
+        DraftGenerationOutlineUseCase,
+    )
+
+    use_case = DraftGenerationOutlineUseCase(
+        llm_provider=get_utility_llm_provider(),
+        logger=get_app_logger(),
+    )
+    return lambda: use_case
 
 
 def create_document_extractor_factories():
@@ -2874,11 +2895,23 @@ def get_feedback_wiki_service() -> FeedbackWikiService:
             logger=app_logger,
             llm_provider=get_utility_llm_provider(),
         )
+
+        def _feedback_repo_builder(session: AsyncSession):
+            # feedback-wiki-draft-repo-fix §2.1 (Plan SC-1): 다른 위키 서비스와 같은
+            # 저장소(임베딩·벡터 스토어·컬렉션). 무거운 클라이언트는 첫 초안 생성 때
+            # 앱 전역 싱글턴으로 초기화한다 — 기동 지연 없음.
+            embedding, vector_store, wiki_collection = get_wiki_vector_stack()
+            return WikiArticleRepository(
+                session=session, logger=app_logger, embedding=embedding,
+                vector_store=vector_store, collection_name=wiki_collection,
+            )
+
         _feedback_wiki_singleton = FeedbackWikiService(
             session_factory=get_session_factory(),
             distiller=distiller,
             logger=app_logger,
             enabled=settings.wiki_feedback_draft_enabled,
+            repo_builder=_feedback_repo_builder,
             reinforce_enabled=settings.wiki_feedback_reinforce_enabled,
         )
     return _feedback_wiki_singleton
@@ -5157,6 +5190,11 @@ def create_knowledge_base_factories(
         kb_repo = KnowledgeBaseRepository(session, app_logger)
         dept_repo = DepartmentRepository(session, app_logger)
         profile_repo = ChunkingProfileRepository(session, app_logger)
+        # kb-scope-publish-sync §9: 범위 변경은 같은 요청 세션으로 조회·권한 동반 변경
+        from src.infrastructure.knowledge_base.agent_usage_reader import (
+            KbAgentUsageReader,
+        )
+
         return KnowledgeBaseUseCase(
             kb_repo=kb_repo,
             policy=KnowledgeBasePolicy(),
@@ -5164,6 +5202,8 @@ def create_knowledge_base_factories(
             dept_repo=dept_repo,
             logger=app_logger,
             profile_repo=profile_repo,
+            usage_reader=KbAgentUsageReader(session, app_logger),
+            perm_repo=CollectionPermissionRepository(session, app_logger),
         )
 
     def kb_upload_factory(session: AsyncSession = Depends(get_session)):
@@ -5307,7 +5347,9 @@ def create_kb_browse_factories(kb_use_case_factory):
     return summary_factory, sections_factory, chunks_factory
 
 
-def create_kb_document_delete_factory(kb_use_case_factory):
+def create_kb_document_delete_factory(
+    kb_use_case_factory, collection_use_case_factory
+):
     """KB 문서 삭제 DI (kb-document-management Design §11.2).
 
     Qdrant/ES 클라이언트는 싱글턴. 가드·메타·잡 행·활동 로그는 같은 요청 세션을
@@ -5442,7 +5484,24 @@ def create_kb_document_delete_factory(kb_use_case_factory):
             logger=app_logger,
         )
 
+    def cleanup_factory(session: AsyncSession = Depends(get_session)):
+        # kb-delete-cleanup §2 — KB 삭제·관리자 일괄 정리 (같은 요청 세션)
+        from src.application.knowledge_base.cleanup_use_case import KbCleanupUseCase
+        from src.infrastructure.knowledge_base.repository import (
+            KnowledgeBaseRepository,
+        )
+
+        return KbCleanupUseCase(
+            kb_repo=KnowledgeBaseRepository(session, app_logger),
+            document_repo=DocumentMetadataRepository(session, app_logger),
+            document_deleter=_build(session),
+            collections=collection_use_case_factory(session),
+            policy=KnowledgeBasePolicy(),
+            logger=StructuredLogger("kb_cleanup"),
+        )
+
     delete_factory.management_factory = management_factory
+    delete_factory.cleanup_factory = cleanup_factory
     return delete_factory
 
 
@@ -6873,6 +6932,11 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_cleanup_jobs_use_case] = _bj_cleanup_f
     app.dependency_overrides[get_list_my_schedules_use_case] = _bj_my_sch_f
 
+    # builder-doc-type-guard Design §4.1: 문서 유형 초안 (무저장, LLM 1회)
+    app.dependency_overrides[get_draft_generation_outline_use_case] = (
+        create_draft_generation_outline_factory()
+    )
+
     # document-template-extractor Design §6: extract/refine/files DI
     _de_extract_f, _de_refine_f = create_document_extractor_factories()
     app.dependency_overrides[get_extract_document_use_case] = _de_extract_f
@@ -7046,6 +7110,7 @@ def create_app() -> FastAPI:
         # 되묻기 상한의 단일 출처는 INTENT_* config 다 (Analysis G-02/G-03) —
         # 어댑터 프롬프트의 "남은 라운드"와 파이프라인 재clamp 가 같은 값을 본다.
         _pipeline_limits = IntentConfig().slot_limits()
+        _pipeline_outline = create_draft_generation_outline_factory()
 
         def _pipeline_factory(
             session: AsyncSession = Depends(get_session),
@@ -7069,6 +7134,8 @@ def create_app() -> FastAPI:
                 # tool-access-control module-3: 셀렉터 후보를 허용 도구로 한정
                 tool_access_resolver=make_tool_access_resolver(session, logger),
                 role_planner=_pipeline_role_planner,
+                # builder-doc-type-guard Act-1(G-1): 문서생성기 선택 시 문서 유형 초안
+                outline_draft_use_case=_pipeline_outline(),
             )
 
         app.dependency_overrides[get_agent_pipeline_use_case] = _pipeline_factory
@@ -7331,8 +7398,14 @@ def create_app() -> FastAPI:
         ),
     )
     # KB 문서 삭제 DI (kb-document-management)
-    _kb_delete_factory = create_kb_document_delete_factory(_kb_uc_factory)
+    _kb_delete_factory = create_kb_document_delete_factory(
+        _kb_uc_factory, collection_use_case_factory=_collection_uc_factory
+    )
     app.dependency_overrides[get_delete_kb_document_use_case] = _kb_delete_factory
+    # kb-delete-cleanup §4 — KB 삭제 정리·관리자 일괄 정리
+    app.dependency_overrides[get_kb_cleanup_use_case] = (
+        _kb_delete_factory.cleanup_factory
+    )
     # document-revision §4.2 #4~#8: 이력·되돌리기·연결·메타·재반영
     app.dependency_overrides[get_revision_management_use_case] = (
         _kb_delete_factory.management_factory
@@ -7502,6 +7575,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_attachment_router)
     app.include_router(intent_router)
     app.include_router(document_extractor_router)
+    app.include_router(document_generator_router)
     app.include_router(retrieval_router)
     app.include_router(routed_retrieval_router)
     app.include_router(hybrid_search_router)

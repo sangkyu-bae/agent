@@ -232,6 +232,39 @@ describe('wizardResultToForm — 양식 드래프트 (wizard-template-request)',
   });
 });
 
+// builder-doc-type-guard Design §8.3 F-6 — 문서 유형 드래프트
+describe('wizardResultToForm — 문서 유형 드래프트 (builder-doc-type-guard)', () => {
+  const GENERATOR = 'internal:document_generator';
+  const catalog = [...CATALOG, tool(GENERATOR)];
+  const genDraft = () => ({
+    name: '투자 검토 보고서',
+    description: '',
+    sections: [{ title: '개요', guidance: '' }],
+    outputFormat: 'docx' as const,
+    mcpHtmlToDocToolId: '',
+    themeId: null,
+  });
+
+  it('문서생성기 도구 + 드래프트면 폼에 꽂힌다', () => {
+    const draft = genDraft();
+    const form = wizardResultToForm(
+      result({ toolIds: ['internal:a', GENERATOR], documentGeneratorDraft: draft }),
+      FORM,
+      { catalogTools: catalog },
+    );
+    expect(form.documentGeneratorDraft).toBe(draft);
+  });
+
+  it('문서생성기 도구가 빠졌으면 꽂지 않는다', () => {
+    const form = wizardResultToForm(
+      result({ toolIds: ['internal:a'], documentGeneratorDraft: genDraft() }),
+      FORM,
+      { catalogTools: catalog },
+    );
+    expect(form.documentGeneratorDraft ?? null).toBeNull();
+  });
+});
+
 describe('wizardResultToForm — 역할 분담 초안 (wizard-role-subagents §5.2)', () => {
   const base: WizardResult = {
     systemPrompt: '부모 지침',

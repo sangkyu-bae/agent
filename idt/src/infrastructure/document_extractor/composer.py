@@ -13,6 +13,7 @@ from src.domain.agent_attachment.value_objects import AttachmentType
 from src.domain.document_extractor.exceptions import ComposeError
 from src.domain.document_extractor.policies import (
     COMPOSE_GUIDELINES,
+    HiddenBlockPolicy,
     SlotGroupPolicy,
     SlotValuePolicy,
     UnfilledSlotPolicy,
@@ -78,7 +79,22 @@ class DocumentComposer:
             llm, template, evidence_block, conversation_block, request_id,
             worker_context_block,
         )
-        html, filled, unfilled = self._replace_tokens(template, values)
+        # Design Ref: extractor-tokenize-style-skip §6 — 과거에 서식 영역(style 등)에
+        # 토큰이 들어간 저장 양식은 그 토큰을 예시값(원문)으로 되돌린 뒤 채운다.
+        # Plan SC-4: 값·공란 표시가 CSS 에 들어가 페이지 크기가 깨지는 것을 막는다.
+        skeleton, restored = HiddenBlockPolicy.restore_samples(
+            template.html_skeleton, template.slots
+        )
+        if restored:
+            self._logger.warning(
+                "document_template.hidden_token_restored",
+                request_id=request_id,
+                template_id=template.id,
+                keys=restored,
+            )
+        html, filled, unfilled = self._replace_tokens(
+            template, values, skeleton
+        )
 
         # Plan SC-1: 원본이 Word 면 원본에 직접 채워 서식 보존, 안 되면 HTML 경로
         file_bytes = self._fill_docx(template, tool_config, values, request_id)
@@ -244,10 +260,13 @@ class DocumentComposer:
 
     @staticmethod
     def _replace_tokens(
-        template: DocumentTemplate, values: dict
+        template: DocumentTemplate, values: dict, skeleton: str | None = None
     ) -> tuple[str, dict, list]:
-        """순수 문자열 치환 (재현성 100%). GB6: 공란 → 하이라이트."""
-        html = template.html_skeleton
+        """순수 문자열 치환 (재현성 100%). GB6: 공란 → 하이라이트.
+
+        skeleton 을 주면 그 문자열을 치환한다(숨은 영역 복원본).
+        """
+        html = template.html_skeleton if skeleton is None else skeleton
         filled: dict = {}
         unfilled: list = []
         for slot in template.slots:

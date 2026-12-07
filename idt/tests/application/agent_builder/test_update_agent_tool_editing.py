@@ -441,7 +441,11 @@ def _many_tool_ids(count: int) -> list[str]:
     """
     from src.domain.agent_builder.tool_registry import TOOL_REGISTRY
 
-    ids = [f"internal:{t}" for t in TOOL_REGISTRY][:count]
+    # builder-doc-type-guard: 문서생성기는 문서 유형 없이 새로 붙일 수 없어
+    # 상한보다 먼저 거부되므로 상한 검증 목록에서 뺀다.
+    ids = [
+        f"internal:{t}" for t in TOOL_REGISTRY if t != "document_generator"
+    ][:count]
     ids += [f"mcp:{MCP_SERVER_ID}:extra_{i}" for i in range(count - len(ids))]
     return ids
 

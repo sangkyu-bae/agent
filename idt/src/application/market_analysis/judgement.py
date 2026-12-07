@@ -37,6 +37,13 @@ from src.application.market_analysis.distribution_check import (
 from src.application.market_analysis.distribution_check import (
     failed_check as dist_failed_check,
 )
+from src.application.market_analysis.extra_confirmation_check import (
+    ExtraConfirmationCheck,
+    check_extra_confirmation,
+)
+from src.application.market_analysis.extra_confirmation_check import (
+    failed_check as xc_failed_check,
+)
 from src.application.market_analysis.facts import judgement_params
 from src.application.market_analysis.fundamental_gate_check import (
     check_fundamental_gate,
@@ -337,6 +344,10 @@ def sector_check(
         "overlap": overlap,
         "reasons": list(reasons) if known.name else ["SECTOR_UNKNOWN"],
     }
+    # ma-finance-sector-split §3.4 — 재분류했을 때만 근거를 남긴다(이전 기록 모양 유지)
+    if known.refined_from is not None:
+        record["refined_from"] = known.refined_from
+        record["rule"] = known.rule
     return reasons, record
 
 
@@ -472,6 +483,7 @@ class BuyJudgement:
             check_reentry(exits, setting, base.created_at),
             recall,
             getattr(result, "daily_closes", ()),
+            _smart_net_5d(result),
         )
         return cost
 
@@ -487,6 +499,7 @@ class BuyJudgement:
         reentry: ReentryCheck = ReentryCheck(),
         recall: JournalRecallCheck = JournalRecallCheck(),
         target_closes: Closes = (),
+        smart_net_5d: int | None = None,
     ) -> None:
         verdict = checked.verdict
         sector = target.sector
@@ -495,6 +508,8 @@ class BuyJudgement:
         legacy = _macro_adjustment(target, checked, setting, legacy=True)
         fund = check_fundamental_gate(verdict.fundamental_check, regime, setting)
         dist = self._distribution(target, setting, request_id)
+        # ma-extra-confirmation §2.1 — 브리프 보정 코드와 5일 누적 순매수로 판정
+        xc = self._extra_confirmation(regime, smart_net_5d, macro, setting, request_id)
         draft = _replace(
             base,
             score=verdict.score,
@@ -535,6 +550,7 @@ class BuyJudgement:
                         **recall.gate(),
                         **corr.gate(),
                         **dist.gate(),
+                        **xc.gate(),
                         **_macro_gate(
                             macro, setting, verdict.score, regime, legacy=legacy
                         ),
@@ -563,6 +579,7 @@ class BuyJudgement:
                     *fund.reasons,
                     *corr.reasons,
                     *dist.reasons,
+                    *xc.reasons,
                 ),
             )
             # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
@@ -586,6 +603,7 @@ class BuyJudgement:
                     **recall.gate(),
                     **corr.gate(),
                     **dist.gate(),
+                    **xc.gate(),
                     **_macro_gate(
                         macro,
                         setting,
@@ -761,6 +779,26 @@ class BuyJudgement:
             )
             return dist_failed_check(target, setting)
 
+    def _extra_confirmation(
+        self,
+        regime: Regime,
+        smart_net_5d: int | None,
+        macro: MacroAdjustment | None,
+        setting: MarketAnalysisSetting,
+        request_id: str,
+    ) -> ExtraConfirmationCheck:
+        """ma-extra-confirmation §6 — 판정 예외여도 기록은 남긴다(막지 않음)."""
+        codes = None if macro is None else [str(c) for c in macro.codes]
+        try:
+            return check_extra_confirmation(regime.value, smart_net_5d, codes, setting)
+        except Exception as e:  # noqa: BLE001
+            self._logger.warning(
+                "market_analysis extra confirmation check failed",
+                exception=e,
+                request_id=request_id,
+            )
+            return xc_failed_check(regime.value, setting)
+
     async def _correlation(
         self,
         target: AnalysisTarget,
@@ -868,6 +906,11 @@ class BuyJudgement:
         await self._decisions.add(
             _replace(draft, decision="skip", skip_reason=skip_reason[:1000]), request_id
         )
+
+
+def _smart_net_5d(result: Any) -> int | None:
+    facts = getattr(result, "facts", None)
+    return None if facts is None else facts.smart_net_5d
 
 
 def _macro_adjustment(
