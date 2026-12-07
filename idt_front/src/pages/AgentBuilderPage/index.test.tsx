@@ -1534,3 +1534,83 @@ describe('AgentBuilderPage 추론 강도 저장 (agent-reasoning-effort)', () =>
     expect(captured!.reasoning_effort).toBe('medium');
   });
 });
+
+// ── 역할 분담 하위 에이전트 저장 (wizard-role-subagents F-6) ─────────────────
+
+describe('AgentBuilderPage 하위 에이전트 초안 저장', () => {
+  afterEach(() => useAgentDraftStore.getState().clearPendingIntent());
+
+  it('생성 저장 본문에 new_sub_agents 를 싣는다', async () => {
+    useBuilderHandlers();
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post('*/api/v1/agents', async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({
+          agent_id: 'a-r1', name: '투자 보고서', system_prompt: '부모 지침',
+          tool_ids: [], workers: [], flow_hint: '', llm_model_id: 'model-1',
+          visibility: 'private', visibility_clamped: false, max_visibility: 'public',
+          department_id: null, temperature: 0.7, max_iterations: 25,
+          created_at: '2026-12-05T00:00:00Z', has_sub_agents: true,
+        });
+      }),
+      http.patch('*/api/v1/prompt-composer/sessions/:id', () =>
+        HttpResponse.json({ session_id: 'ps1', agent_id: 'a-r1' }),
+      ),
+    );
+    useAgentDraftStore.getState().setPendingIntent({
+      kind: 'wizard',
+      result: {
+        systemPrompt: '부모 지침',
+        promptEdited: false,
+        toolIds: ['internal:tavily_search'],
+        suggestedName: '투자 보고서',
+        sessionId: 'ps1',
+        versionId: 'pv1',
+        roleDrafts: [
+          { name: '공시 담당', description: '공시 조사', systemPrompt: '공시 지침', toolIds: ['internal:a'] },
+          { name: '시세 담당', description: '주가', systemPrompt: '시세 지침', toolIds: ['internal:b'] },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('새 에이전트')).toHaveValue('투자 보고서'),
+    );
+    expect(screen.getAllByText('저장 시 생성')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].new_sub_agents).toEqual([
+      { name: '공시 담당', description: '공시 조사', system_prompt: '공시 지침', tool_ids: ['internal:a'] },
+      { name: '시세 담당', description: '주가', system_prompt: '시세 지침', tool_ids: ['internal:b'] },
+    ]);
+  });
+
+  it('초안이 없으면 new_sub_agents 를 보내지 않는다', async () => {
+    useBuilderHandlers();
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post('*/api/v1/agents', async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({}, { status: 500 });
+      }),
+    );
+    useAgentDraftStore.getState().setPendingIntent({
+      kind: 'wizard',
+      result: {
+        systemPrompt: '지침', promptEdited: false, toolIds: [],
+        suggestedName: '단일 봇', sessionId: null, versionId: null,
+      },
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('새 에이전트')).toHaveValue('단일 봇'),
+    );
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty('new_sub_agents');
+  });
+});

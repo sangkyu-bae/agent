@@ -14,6 +14,7 @@ import DocumentGeneratorConfigModal from './DocumentGeneratorConfigModal';
 import PresentationGeneratorConfigModal from './PresentationGeneratorConfigModal';
 import ImageGenerationConfigModal from './ImageGenerationConfigModal';
 import SubAgentManagerModal from './SubAgentManagerModal';
+import NewSubAgentDraftList from './NewSubAgentDraftList';
 import KnowledgeDocsBlock from './KnowledgeDocsBlock';
 import { useSkills } from '@/hooks/useSkills';
 import { useMiddlewareCatalog } from '@/hooks/useMiddlewareCatalog';
@@ -217,6 +218,17 @@ const LeftConfigPanel = ({
     });
   };
 
+  // wizard-role-subagents §5.2: 저장 시 생성할 초안은 빼기만 한다(FR-07)
+  const newSubAgents = form.newSubAgents ?? [];
+  const handleRemoveNewSubAgent = (index: number) => {
+    onChange({
+      ...form,
+      newSubAgents: newSubAgents.filter((_, i) => i !== index),
+    });
+  };
+  const toolDisplayName = (toolId: string) =>
+    catalogTools?.find((t) => t.tool_id === toolId)?.name ?? toolId;
+
   const ragConfig = form.toolConfigs[RAG_TOOL_ID];
   const selectedTools = (catalogTools ?? []).filter((t) => form.tools.includes(t.tool_id));
   // tool-access-control FR-13 (Design §0 F6): 카탈로그에 없는 붙은 도구 — 저장 payload 엔 그대로
@@ -321,7 +333,7 @@ const LeftConfigPanel = ({
 
         {/* 서브에이전트 */}
         <CollapsibleSection
-          title={`서브에이전트 (${subAgents.length})`}
+          title={`서브에이전트 (${subAgents.length + newSubAgents.length})`}
           action={
             <button
               type="button"
@@ -353,10 +365,20 @@ const LeftConfigPanel = ({
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : newSubAgents.length === 0 ? (
             <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 py-4 text-center text-[12.5px] text-zinc-400">
               서브에이전트가 없습니다
             </p>
+          ) : null}
+          {/* wizard-role-subagents §5.2 — 저장 시 함께 만들 하위 에이전트 초안 */}
+          {newSubAgents.length > 0 && (
+            <div className={subAgents.length > 0 ? 'mt-2' : ''}>
+              <NewSubAgentDraftList
+                drafts={newSubAgents}
+                toolName={toolDisplayName}
+                onRemove={handleRemoveNewSubAgent}
+              />
+            </div>
           )}
         </CollapsibleSection>
 
@@ -711,6 +733,7 @@ const LeftConfigPanel = ({
         isOpen={isSubAgentModalOpen}
         currentAgentId={agentId ?? null}
         selected={subAgents}
+        reservedCount={form.newSubAgents?.length ?? 0}
         models={models}
         onAdd={handleAddSubAgent}
         onRemove={handleRemoveSubAgent}

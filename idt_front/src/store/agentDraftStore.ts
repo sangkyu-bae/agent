@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ComposeAgentDraftResponse } from '@/types/agentComposer';
+import type { NewSubAgentDraft } from '@/types/agentBuilder';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
 
 // Design Ref: agent-create-entry §2.4 — 진입 화면(/agent-builder/new)과 스튜디오는
@@ -29,6 +30,11 @@ export interface WizardResult {
    * 스튜디오 드래프트와 같은 형태라 폼에 그대로 꽂힌다. 없으면 undefined/null.
    */
   documentExtractorDraft?: DocumentExtractorDraft | null;
+  /**
+   * wizard-role-subagents §5.2: 역할 분담에서 확정한 하위 에이전트 초안.
+   * 스튜디오 저장 시 new_sub_agents 로 함께 만들어진다. 없으면 undefined/null.
+   */
+  roleDrafts?: NewSubAgentDraft[] | null;
 }
 
 /** 진입 화면이 스튜디오에 넘기는 1회성 의도. */

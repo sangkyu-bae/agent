@@ -1043,3 +1043,176 @@ describe('⑦ 양식 드래프트 핸드오프 (wizard-template-request)', () =>
     });
   });
 });
+
+// ── 역할 분담 (wizard-role-subagents Design §5.1~5.2, F-4·F-7) ────────────────
+
+describe('역할 분담', () => {
+  const ROLE_A = {
+    name: '공시 담당',
+    description: '공시 조사',
+    tool_ids: ['internal:a'],
+    instruction: '공시 지침',
+  };
+  const ROLE_B = {
+    name: '시세 담당',
+    description: '주가 분석',
+    tool_ids: ['internal:b'],
+    instruction: '시세 지침',
+  };
+  const PLAN = {
+    mode: 'explicit' as const,
+    roles: [ROLE_A, ROLE_B],
+    parent_tool_ids: ['internal:c'],
+    note: '',
+  };
+  const ROLES_PROPOSED = baseResult({
+    status: 'roles_proposed',
+    round: 1,
+    steps: [
+      ...steps({ intent: 'ok', tools: 'ok' }),
+      { stage: 'roles', status: 'ok', reason: '담당 2개 제안', elapsed_ms: 0 },
+    ],
+    recommended_tool_ids: ['internal:a', 'internal:b', 'internal:c'],
+    final_tool_ids: ['internal:a', 'internal:b', 'internal:c'],
+    suggested_name: '투자 보고서',
+    role_plan: PLAN,
+  });
+  const PROMPT_WITH_ROLES = baseResult({
+    ...PROMPT_READY,
+    final_tool_ids: ['internal:c'],
+    role_plan: PLAN,
+  });
+
+  const goToRoles = async (third = PROMPT_WITH_ROLES) => {
+    stubToolCatalog();
+    const stub = stubStream([
+      sseBody(TOOLS_PROPOSED, ['intent', 'tools']),
+      sseBody(ROLES_PROPOSED, ['intent', 'tools', 'roles']),
+      sseBody(third, ['intent', 'tools', 'roles', 'prompt']),
+    ]);
+    renderPage();
+    const user = await submitDescription();
+    await screen.findByText('이 도구들을 사용할까요?');
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await user.click(await screen.findByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('요청하신 담당으로 나눴어요');
+    return { user, stub };
+  };
+
+  it('roles_proposed 면 역할 카드를 띄우고 진행바에 역할 분담을 보인다', async () => {
+    await goToRoles();
+    expect(screen.getByText('공시 담당')).toBeInTheDocument();
+    expect(screen.getByText('시세 담당')).toBeInTheDocument();
+    expect(screen.getAllByText('역할 분담').length).toBeGreaterThan(0);
+  });
+
+  it('[이대로 진행]은 확정 담당을 에코백하고 프롬프트로 간다', async () => {
+    const { user, stub } = await goToRoles();
+    await user.click(screen.getByRole('button', { name: '이대로 진행' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    expect(stub.requests).toHaveLength(3);
+    expect(stub.requests[2].roles_decided).toBe(true);
+    expect(stub.requests[2].roles).toEqual([ROLE_A, ROLE_B]);
+    expect(stub.requests[2].stop_after).toBe('prompt');
+    // 역할 카드는 잠긴 이력으로 남는다
+    expect(screen.getByText('✓ 확정')).toBeInTheDocument();
+  });
+
+  it('[나누지 않기]는 빈 roles 로 진행한다', async () => {
+    const { user, stub } = await goToRoles(PROMPT_READY);
+    await user.click(screen.getByRole('button', { name: '나누지 않기' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    expect(stub.requests[2].roles_decided).toBe(true);
+    expect(stub.requests[2].roles).toEqual([]);
+  });
+
+  it('스튜디오로 부모 도구와 하위 초안을 넘긴다 (F-4)', async () => {
+    const { user } = await goToRoles();
+    await user.click(screen.getByRole('button', { name: '이대로 진행' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    await user.click(screen.getByRole('button', { name: '스튜디오로 보내기' }));
+    const intent = useAgentDraftStore.getState().pendingIntent;
+    expect(intent).toMatchObject({
+      kind: 'wizard',
+      result: {
+        toolIds: ['internal:c'],
+        roleDrafts: [
+          { name: '공시 담당', description: '공시 조사', systemPrompt: '공시 지침', toolIds: ['internal:a'] },
+          { name: '시세 담당', description: '주가 분석', systemPrompt: '시세 지침', toolIds: ['internal:b'] },
+        ],
+      },
+    });
+  });
+
+  it('[다시 생성]은 확정 담당을 유지해 역할 카드가 다시 뜨지 않는다', async () => {
+    const { user, stub } = await goToRoles();
+    await user.click(screen.getByRole('button', { name: '이대로 진행' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    await user.click(screen.getByRole('button', { name: '다시 생성' }));
+    await waitFor(() => expect(stub.requests).toHaveLength(4));
+    expect(stub.requests[3].roles_decided).toBe(true);
+    expect(stub.requests[3].roles).toEqual([ROLE_A, ROLE_B]);
+  });
+
+  it('역할 분담이 없으면 roleDrafts 없이 넘긴다 (F-7)', async () => {
+    stubToolCatalog();
+    stubStream([
+      sseBody(TOOLS_PROPOSED, ['intent', 'tools']),
+      sseBody(PROMPT_READY, ['intent', 'tools', 'prompt']),
+    ]);
+    renderPage();
+    const user = await submitDescription();
+    await screen.findByText('이 도구들을 사용할까요?');
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await user.click(await screen.findByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    expect(screen.queryByText('역할 분담')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '스튜디오로 보내기' }));
+    const intent = useAgentDraftStore.getState().pendingIntent;
+    expect(intent?.kind === 'wizard' && (intent.result.roleDrafts ?? [])).toEqual([]);
+  });
+});
+
+// ── 의도 판단 실패 (wizard-role-subagents 후속, A안) ──────────────────────────
+
+describe('의도 판단 실패', () => {
+  const INTENT_FAILED = baseResult({
+    status: 'intent_failed',
+    round: 0,
+    steps: steps(
+      { intent: 'degraded' },
+      { intent: 'LLM 호출 실패', tools: 'intent_failed' },
+    ),
+  });
+
+  it('intent_failed 면 의도 실패 카드와 다시 시도를 띄우고 도구 카드로 가지 않는다', async () => {
+    stubStream([sseBody(INTENT_FAILED)]);
+    renderPage();
+    await submitDescription();
+    expect(await screen.findByText('의도를 파악하지 못했어요')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    expect(screen.queryByText('이 도구들을 사용할까요?')).not.toBeInTheDocument();
+  });
+
+  it('[다시 시도]는 같은 요청을 다시 보내고 성공하면 카드가 사라진다', async () => {
+    stubToolCatalog();
+    const stub = stubStream([sseBody(INTENT_FAILED), sseBody(TOOLS_PROPOSED, ['intent', 'tools'])]);
+    renderPage();
+    const user = await submitDescription('보고서 에이전트');
+    await screen.findByText('의도를 파악하지 못했어요');
+    await user.click(screen.getByRole('button', { name: '다시 시도' }));
+    await screen.findByText('이 도구들을 사용할까요?');
+    expect(stub.requests).toHaveLength(2);
+    expect(stub.requests[1]).toEqual(stub.requests[0]);
+    expect(screen.queryByText('의도를 파악하지 못했어요')).not.toBeInTheDocument();
+  });
+
+  it('[직접 만들기]는 빈 스튜디오로 간다', async () => {
+    stubStream([sseBody(INTENT_FAILED)]);
+    renderPage();
+    const user = await submitDescription();
+    await screen.findByText('의도를 파악하지 못했어요');
+    await user.click(screen.getByRole('button', { name: '직접 만들기' }));
+    expect(useAgentDraftStore.getState().pendingIntent).toEqual({ kind: 'blank' });
+  });
+});

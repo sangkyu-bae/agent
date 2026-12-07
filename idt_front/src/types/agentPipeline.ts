@@ -11,10 +11,14 @@
 
 import type { DocumentTemplateRequest } from './documentExtractor';
 
-/** 고정 5단계. 화면은 항상 이 순서로 진행바를 렌더한다 (백엔드 STAGE_ORDER). */
+/**
+ * 고정 6단계. 화면은 항상 이 순서로 진행바를 렌더한다 (백엔드 STAGE_ORDER).
+ * wizard-role-subagents: ROLES 는 생략(skipped)·미도달이면 진행바에서 감춘다.
+ */
 export const PIPELINE_STAGE = {
   INTENT: 'intent',
   TOOLS: 'tools',
+  ROLES: 'roles',
   PROMPT: 'prompt',
   CREATE: 'create',
   BIND: 'bind',
@@ -27,6 +31,7 @@ export type PipelineStage =
 export const PIPELINE_STAGE_ORDER: readonly PipelineStage[] = [
   PIPELINE_STAGE.INTENT,
   PIPELINE_STAGE.TOOLS,
+  PIPELINE_STAGE.ROLES,
   PIPELINE_STAGE.PROMPT,
   PIPELINE_STAGE.CREATE,
   PIPELINE_STAGE.BIND,
@@ -36,6 +41,7 @@ export const PIPELINE_STAGE_ORDER: readonly PipelineStage[] = [
 export const PIPELINE_STAGE_LABEL: Record<PipelineStage, string> = {
   [PIPELINE_STAGE.INTENT]: '의도 파악',
   [PIPELINE_STAGE.TOOLS]: '도구 추천',
+  [PIPELINE_STAGE.ROLES]: '역할 분담',
   [PIPELINE_STAGE.PROMPT]: '프롬프트 생성',
   [PIPELINE_STAGE.CREATE]: '에이전트 생성',
   [PIPELINE_STAGE.BIND]: '프롬프트 연결',
@@ -60,8 +66,11 @@ export type PipelineStageStatus =
 export type PipelineStatus =
   | 'need_input'
   | 'tools_proposed'
+  | 'roles_proposed'
   | 'prompt_ready'
   | 'created'
+  /** wizard-role-subagents 후속(A안): 위저드 의도 판정 실패 정지. */
+  | 'intent_failed'
   | 'failed';
 
 /** 위저드가 사용하는 정지 지점. create/bind 는 정지할 수 없다(서버 422). */
@@ -148,6 +157,26 @@ export const FORM_TEMPLATE_EMPTY_NOTICE =
 export const FORM_TEMPLATE_REPLACE_NOTICE =
   '양식이 등록되어 있습니다. 새 파일을 올리면 기존 양식이 교체됩니다.';
 
+/** 담당 1개 — 요청 에코·응답 role_plan 공용 (wizard-role-subagents §3.3). */
+export interface PipelineRole {
+  name: string;
+  description: string;
+  tool_ids: string[];
+  instruction: string;
+}
+
+export type RoleSplitMode = 'explicit' | 'suggested';
+
+/** 역할 계획 — roles_proposed 에선 제안, prompt_ready 에선 확정 에코. */
+export interface PipelineRolePlan {
+  mode: RoleSplitMode;
+  roles: PipelineRole[];
+  /** 하위에 배정되지 않은 도구 — 이 에이전트(부모)가 직접 쓴다. */
+  parent_tool_ids: string[];
+  /** 담당을 합쳤을 때의 안내(없으면 빈 문자열). */
+  note: string;
+}
+
 export interface AgentPipelineRequest {
   user_request: string;
   history?: PipelineHistoryTurn[];
@@ -171,6 +200,9 @@ export interface AgentPipelineRequest {
    * 문서추출기가 없으면 서버 422.
    */
   document_template?: DocumentTemplateRequest | null;
+  /** wizard-role-subagents: true 면 roles 가 사용자 확정 값(빈 배열 = 나누지 않기). */
+  roles_decided?: boolean;
+  roles?: PipelineRole[];
 }
 
 export interface AgentPipelineResponse {
@@ -201,6 +233,8 @@ export interface AgentPipelineResponse {
   document_requests?: PipelineDocumentRequest[];
   /** wizard-template-request D7: 요청에 document_template 이 실려 있었는지 에코백. */
   document_template_attached?: boolean;
+  /** wizard-role-subagents: roles_proposed 는 제안, prompt_ready 는 확정 계획 (additive). */
+  role_plan?: PipelineRolePlan | null;
   /** status='failed'(SSE 합성) 일 때만 존재한다. */
   error?: { message: string };
 }
