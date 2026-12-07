@@ -2,7 +2,6 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
 from src.application.agent_composer.composer import (
     AgentComposer,
     _CapabilityOutput,
@@ -10,6 +9,7 @@ from src.application.agent_composer.composer import (
     _WorkerOutput,
 )
 from src.application.agent_composer.schemas import ComposeCurrentConfig
+from src.application.llm_model.utility_llm_resolver import UtilityLLMResolver
 from src.domain.agent_composer.schemas import (
     BuildPlan,
     CandidateTool,
@@ -65,7 +65,9 @@ def _make_composer(max_candidates: int = 100):
     mock_llm.ainvoke = AsyncMock(return_value=_make_output())
     logger = MagicMock()
     composer = AgentComposer(
-        llm=mock_llm, logger=logger, max_candidates=max_candidates
+        llm_resolver=UtilityLLMResolver.fixed(mock_llm, logger, "composer"),
+        logger=logger,
+        max_candidates=max_candidates,
     )
     return composer, mock_llm, logger
 
@@ -295,3 +297,27 @@ class TestAgentComposerTracing:
         assert "callbacks" not in config
 
 
+
+
+class TestComposerUsesUtilityProvider:
+    """llm-routing-hardcoded-openai C-1: 관리자 설정 모델(공급자)로 호출."""
+
+    @pytest.mark.asyncio
+    async def test_c1_compose_uses_provider_model_not_fallback(self):
+        provider_llm = MagicMock()
+        provider_llm.with_structured_output = MagicMock(return_value=provider_llm)
+        provider_llm.ainvoke = AsyncMock(return_value=_make_output())
+        provider = MagicMock()
+        provider.get = AsyncMock(return_value=provider_llm)
+        fallback = MagicMock()
+        logger = MagicMock()
+        composer = AgentComposer(
+            llm_resolver=UtilityLLMResolver(provider, fallback, logger, "composer"),
+            logger=logger,
+        )
+
+        await composer.compose("요청", _candidates(), "req-1")
+
+        provider_llm.with_structured_output.assert_called_once_with(_ComposeOutput)
+        provider_llm.ainvoke.assert_awaited_once()
+        fallback.assert_not_called()
