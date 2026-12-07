@@ -75,3 +75,28 @@ def test_W3_non_conversation_callers_do_not_opt_in():
     ):
         src = (_SRC / rel).read_text(encoding="utf-8")
         assert "inject_memory" not in src, f"{rel} 가 메모리 주입을 opt-in 했다"
+
+
+def test_W4_run_agent_uc_receives_memory_extraction_singleton():
+    """agent-run-memory-extraction §4.4 — 일반 채팅과 같은 추출 서비스 싱글턴을 쓴다."""
+    kws = _run_agent_uc_keywords()
+    assert "memory_extractor" in kws, "memory_extractor kwarg 가 배선되지 않았다"
+    value = kws["memory_extractor"]
+    assert isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+    assert value.func.id == "get_memory_extraction_service"
+
+
+def test_W5_only_conversation_routes_opt_in_anywhere_in_src():
+    """agent-run-memory-extraction Act-1 G-4: inject_memory=True 는 메모리 주입과 추출을
+    함께 켠다 — src 전체에서 대화 라우트(WS·REST·SSE) 두 파일만 넘긴다.
+    시장 분석·RAGAS·웹훅·스케줄 등 새 호출자가 생기면 여기서 막힌다."""
+    allowed = {"api/routes/ws_router.py", "api/routes/agent_builder_router.py"}
+    offenders = []
+    for path in _SRC.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and _passes_inject_memory_true(node):
+                rel = path.relative_to(_SRC).as_posix()
+                if rel not in allowed:
+                    offenders.append(rel)
+    assert offenders == [], f"대화 라우트 밖에서 inject_memory=True: {offenders}"
