@@ -148,3 +148,52 @@ class TestMatchCandidates:
         }))
         draft = await distiller.distill_feedback("질문", "답변", "이유", "req-1")
         assert draft.match_id is None
+
+
+class TestMatchIdContract:
+    """feedback-wiki-reinforce-match T-1~T-3 (Plan SC-1·SC-2).
+
+    기존 테스트는 가짜 LLM이 프롬프트와 상관없이 match_id 를 돌려줘서, 시스템
+    프롬프트 출력 형식에 match_id 가 빠진 결함을 잡지 못했다. 실제 모델은 시스템
+    형식대로 match_id 를 내지 않아(진단 0/6) 강화가 한 번도 일어나지 않았다.
+    """
+
+    async def test_시스템_프롬프트_출력_형식에_match_id가_있다(self):
+        distiller, llm, _ = _make(json.dumps({"worthy": False}))
+
+        await distiller.distill_feedback(
+            "질문", "답변", "이유", "req-1", candidates=[("w1", "제목")],
+        )
+
+        system_text = llm.ainvoke.call_args.args[0][0].content
+        assert '"match_id"' in system_text
+
+    async def test_후보_밖_match_id는_warning과_함께_버린다(self):
+        distiller, _, logger = _make(json.dumps({
+            "worthy": True, "title": "제목", "content": "본문",
+            "confidence": 70, "match_id": "환각-id",
+        }))
+
+        draft = await distiller.distill_feedback(
+            "질문", "답변", "이유", "req-1", candidates=[("w1", "제목")],
+        )
+
+        assert draft.match_id is None
+        logger.warning.assert_called_once()
+        kwargs = logger.warning.call_args.kwargs
+        assert kwargs["match_id"] == "환각-id"
+        assert kwargs["candidates"] == 1
+
+    async def test_null_계열_match_id는_로그_없이_None(self):
+        for raw in ("null", "None", "", None):
+            distiller, _, logger = _make(json.dumps({
+                "worthy": True, "title": "제목", "content": "본문",
+                "confidence": 70, "match_id": raw,
+            }))
+
+            draft = await distiller.distill_feedback(
+                "질문", "답변", "이유", "req-1", candidates=[("w1", "제목")],
+            )
+
+            assert draft.match_id is None, raw
+            logger.warning.assert_not_called()

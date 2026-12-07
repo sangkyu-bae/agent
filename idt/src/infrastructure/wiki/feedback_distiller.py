@@ -26,8 +26,12 @@ _SYSTEM_PROMPT = (
     "- 승격 가치가 없으면 {\"worthy\": false} 만 출력\n"
     "- 있으면 다음 JSON만 출력 (설명 금지):\n"
     '{"worthy": true, "title": "간결한 제목", "content": "위키 본문(사실 중심)", '
-    '"confidence": 0~100}'
+    '"confidence": 0~100, "match_id": "같은 주제인 기존 초안 후보 id 또는 null"}\n'
+    # Design Ref: feedback-wiki-reinforce-match §2.1 — 출력 형식에 match_id 가 없어
+    # 모델이 사용자 메시지의 병합 지시를 무시했다(진단 0/6 → 형식 추가 6/6).
+    "- 기존 초안 후보가 주어지지 않았거나 같은 주제가 확실하지 않으면 match_id는 null"
 )
+_NO_MATCH = {"", "null", "none"}  # 모델이 문자열로 낸 '매칭 없음' — 로그 대상 아님
 _TITLE_MAX = 200
 _DEFAULT_CONFIDENCE = 0.5
 
@@ -150,18 +154,33 @@ class FeedbackWikiDistiller(FeedbackWikiDistillerInterface):
         return FeedbackWikiDraft(
             title=title, content=content,
             confidence=self._parse_confidence(parsed.get("confidence")),
-            match_id=self._parse_match_id(parsed.get("match_id"), candidates),
+            match_id=self._parse_match_id(
+                parsed.get("match_id"), candidates, request_id
+            ),
         )
 
-    @staticmethod
     def _parse_match_id(
-        raw, candidates: list[tuple[str, str]] | None,
+        self, raw, candidates: list[tuple[str, str]] | None, request_id: str,
     ) -> str | None:
-        """후보 id 집합에 실재하는 match_id만 인정 — 환각 id 1차 차단."""
-        if not raw or not candidates:
+        """후보 id 집합에 실재하는 match_id만 인정 — 환각 id 1차 차단.
+
+        Plan SC-2: 후보 밖 id 는 버리되 warning 으로 남긴다(무로그 폐기로 원인
+        구분이 안 됐다). null 계열 문자열은 정상적인 '매칭 없음'이라 로그 없음.
+        """
+        if not candidates or raw is None:
             return None
-        candidate_ids = {cid for cid, _ in candidates}
-        return raw if raw in candidate_ids else None
+        value = str(raw).strip()
+        if value.lower() in _NO_MATCH:
+            return None
+        if value in {cid for cid, _ in candidates}:
+            return value
+        self._logger.warning(
+            "feedback wiki distill match_id not in candidates — dropped",
+            request_id=request_id,
+            match_id=value[:80],
+            candidates=len(candidates),
+        )
+        return None
 
     @staticmethod
     def _parse_confidence(raw) -> float:
