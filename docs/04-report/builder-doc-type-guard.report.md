@@ -4,7 +4,7 @@
 > **Date**: 2026-12-06
 > **Plan**: [builder-doc-type-guard.plan.md](../01-plan/features/builder-doc-type-guard.plan.md) (v0.3)
 > **Design**: [builder-doc-type-guard.design.md](../02-design/features/builder-doc-type-guard.design.md) (v0.2, C안)
-> **Analysis**: [builder-doc-type-guard.analysis.md](../03-analysis/builder-doc-type-guard.analysis.md) (Check 95.8% → Act-1 99.0%)
+> **Analysis**: [builder-doc-type-guard.analysis.md](../03-analysis/builder-doc-type-guard.analysis.md) (Check 95.8% → Act-1 99.0% → 실측 재검증 95.0%)
 > **Branch**: `feature/builder-doc-type-guard` (worktree `../wt/builder-doc-type-guard`, base 161edd81)
 
 ---
@@ -23,8 +23,8 @@
 
 | 항목 | 결과 |
 |---|---|
-| 일치율 | Check 95.8% → Act-1 99.0% (정적) |
-| Success Criteria | 4/7 충족, 3건 부분(실제 LLM 확인 남음) |
+| 일치율 | Check 95.8% → Act-1 99.0%(정적) → 실측 재검증 95.0%(런타임 포함, SC-6 미실행) |
+| Success Criteria | 6/7 충족(SC-1·2 실측 통과), SC-6 부분(Fix 탭 composer 가 OpenAI 고정) |
 | 결함 | Important 1 · Minor 3 중 수정 3, 변경 불필요 1 |
 | 회귀 | 백엔드 전체 16,026 passed · 65 failed(기준 63 + 시간 의존 2, 단독 통과), 프론트 관련 793 passed |
 
@@ -41,15 +41,15 @@
 
 | SC | 상태 | 근거 |
 |---|---|---|
-| SC-1 E2E ③ 요청으로 섹션 ≥3·DOCX | ⚠️ 부분 | 초안 UseCase·카드 테스트 통과(T-2·3, F-2). 실제 LLM 확인은 OpenAI 크레딧 소진(429)으로 보류 |
-| SC-2 확정 저장 후 첫 실행 docx | ⚠️ 부분 | 핸드오프·저장 경로 테스트 통과. 채팅 실행 docx 미확인 |
+| SC-1 E2E ③ 요청으로 섹션 ≥3·DOCX | ✅ | 실측(Claude): API 8.8초 섹션 6·DOCX, 위저드 카드에 섹션 6 채워짐 → 확정 요약 "섹션 6 · DOCX" |
+| SC-2 확정 저장 후 첫 실행 docx | ✅ | 실측: 스튜디오 저장 시 문서 유형·`type_id` 연결, 첫 실행 222초에 `투자 검토 보고서.docx`(제목 1~6장), "등록된 문서 유형이 없습니다" 없음 |
 | SC-3 초안 실패 시 빈 카드·진행 | ✅ | 화면 확인(degraded 안내), T-4·F-3, StrictMode 회귀 테스트 |
 | SC-4 섹션 0개 저장 차단·API 422 | ✅ | 화면 차단 테스트 + API 생성 422 실측 |
 | SC-5 기존 미등록 에이전트 이름 수정 통과 | ✅ | T-8·F-7 + 로컬 실측 |
-| SC-6 Fix 탭 후 문서생성기 유지 | ⚠️ 부분 | 도구 id 정규화 T-11·12 통과, 실제 LLM Fix 탭 미확인 |
+| SC-6 Fix 탭 후 문서생성기 유지 | ⚠️ 부분 | 도구 id 정규화 T-11·12 통과 + Design 단계 실LLM 재현(3/3). Fix 탭 화면 실측은 composer 가 `ChatOpenAI` 고정이라 Claude 로 못 함 |
 | SC-7 문서생성기 없는 흐름 회귀 0 | ✅ | 위저드·스튜디오 기존 테스트 전부 통과 |
 
-**충족률: 4/7** (부분 3건은 모두 실제 LLM 호출이 필요한 확인)
+**충족률: 6/7** (SC-6 은 OpenAI 크레딧 충전 또는 composer 의 공급자 경유 전환 후 확인)
 
 ## 1.5 Decision Record Summary
 
@@ -109,9 +109,9 @@
 
 | 항목 | 이유 | 조건 |
 |---|---|---|
-| SC-1·2·6 실제 LLM 확인(위저드 → 저장 → 채팅 docx, Fix 탭) | OpenAI 크레딧 소진 | 크레딧 충전 + 서버 기동 시 |
-| 논스톱 생성 실 LLM 초안으로 저장 확인 | Act-1 추가 경로 | 위와 같음 |
-| L1: outline-draft 401·200, 저장 422·200 재확인 | 서버 미기동 | 서버 기동 시 |
+| SC-6 Fix 탭 화면 실측 | composer·planner 가 `ChatOpenAI` 고정 + OpenAI 크레딧 소진 | 크레딧 충전, 또는 composer 를 보조 LLM 공급자 경유로 옮기는 후속 사이클 |
+| 논스톱 생성 실 LLM 초안으로 저장 확인 | Act-1 추가 경로, 화면은 PROMPT 정지 후 스튜디오 저장이라 미실행 | 논스톱 호출 시 |
+| 위저드 프롬프트 4,785자 > 상한 4,000자로 스튜디오 저장 422 | 기존 결함(이번 범위 밖), 실측 중 발견 | 별도 사이클 |
 | 같은 도구의 두 표기(`document_generator` + `internal:document_generator`)를 함께 PATCH 하면 이후 agent_tool 중복키 500 | 기존 결함 후보(중복 표기 정규화 없음) | 별도 사이클 |
 
 ### 4.2 Cancelled/On Hold Items
@@ -128,6 +128,8 @@
 | Functional | 95% | 99% |
 | Contract | 96% | 99% |
 | **정적 종합** | **95.8%** | **99.0%** |
+
+실측 재검증(Analysis §7.3): Runtime 87.5%(계획 8건 중 7건 통과, SC-6 미실행) → 종합 95.0% = 0.15×99 + 0.25×99 + 0.25×99 + 0.35×87.5
 
 ### 5.2 Resolved Issues
 
@@ -149,7 +151,7 @@
 
 ### 6.2 What Needs Improvement (Problem)
 
-- 실제 LLM 확인이 크레딧 소진으로 막혀 SC 3건이 부분으로 남았다
+- 실제 LLM 확인이 크레딧 소진으로 막혀, 보조 모델을 Claude 로 바꿔 SC-1·2 를 확인했다. 초안을 공급자 경유로 만든 덕에 설정만으로 전환됐지만, Fix 탭 composer 는 OpenAI 고정이라 SC-6 은 남았다
 - 다른 세션이 남긴 미커밋 변경 위에서 Do 를 이어가 상태 확인에 시간이 들었다
 
 ### 6.3 What to Try Next (Try)
@@ -177,7 +179,8 @@
 ### 8.2 Next PDCA Cycle
 
 - wizard-role-subagents (같은 위저드를 고치는 다음 사이클)
-- SC-1·2·6 실제 LLM 확인
+- SC-6 Fix 탭 화면 실측
+- composer·planner 등 `ChatOpenAI` 고정 → 보조 LLM 공급자 경유 전환(후보)
 
 ## 9. Changelog
 
