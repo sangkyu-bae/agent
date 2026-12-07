@@ -33,6 +33,7 @@
 | extractor-tokenize-style-skip | completed | 97.0% (Check 93.5% → Act-1 Important 1(주석·속성값 오탐)+정규식 이중 시간 교체, SC 7/7, 로컬 오염 양식 3건 채움 재현 `8.5in 99in`→`8.5in 11in`, PR #258) | 2026-12-07 | [extractor-tokenize-style-skip/](extractor-tokenize-style-skip/) |
 | builder-doc-type-guard | completed | 95.0% 런타임 포함 (Check 95.8% → Act-1 99.0% 정적 → Claude 실측 재검증, SC 6/7·SC-6 Fix 탭 실측 대기, 위저드 문서 유형 초안·저장 422·Fix 탭 내부 도구 유지·논스톱 초안 자동 채움, PR #259·#260) | 2026-12-07 | [builder-doc-type-guard/](builder-doc-type-guard/) |
 | wizard-role-subagents | completed | 96.3% (Check 95.1% → Act-1 Important 1·Minor 2, SC 6/6, 삼성전자 역할 분담 실런 하위 2·저장 1회·실패 주입 고아 0·보고서 재무/시세 수치, 하위 결과 전체 전달·intent_failed 추가, PR #265) | 2026-12-07 | [wizard-role-subagents/](wizard-role-subagents/) |
+| agent-run-memory-extraction | completed | 99.2% (Check 95.6% → Act-1 Important 1·Minor 4, SC 4/5·SC-4 플래그 on 실대화 대기, 에이전트 대화 라우트 정상 답변 뒤 메모리 후보 추출·include_user_context 따름·경로별 정밀도 집계 스크립트, 일반 채팅 source_run_id 형식 결함 수정, PR #268) | 2026-12-07 | [agent-run-memory-extraction/](agent-run-memory-extraction/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -177,3 +178,7 @@
 | wizard-role-subagents | 하위 생성 시 viewer_role 미전달(G-7) — 관리자 KB·그래프 권한이 하위에 적용 안 됨 | 권한 | 관리자 전용 KB 를 하위가 써야 할 때 |
 | wizard-role-subagents | `mcp_{server}` 표기 도구 출처 미인식(G-5), 편집 저장에 new_sub_agents 없음 테스트(F-6) | 경미 | 요청 시 |
 | wizard-role-subagents | 실측 발견: 도구 선택기가 서버 id·짧은 이름을 돌려 추천 전부 버려짐(empty_selection), 추천 도구가 실행마다 달라 재무·기업 조회·문서생성기 누락(E2E P1-4), 그 구성에서 변환 도구가 하위로 배정 | 범위 밖 기존 결함 | P1-4 사이클 |
+| **agent-run-memory-extraction** | **SC-4 실측**: `MEMORY_EXTRACTION_ENABLED=true` 재기동 → 에이전트 WS 대화 1회(선호가 드러나는 문장) → `agent_memory.source_run_id = ai_run.id` pending 행, `python -m scripts.memory_extraction_precision --days 1` agent 행 1 이상, 웹훅·스케줄 1회 → 후보 0 | 실측 | 서버 기동 시 |
+| agent-run-memory-extraction | 배포: 백엔드만(마이그레이션 없음). 기본 플래그 off 라 동작 변화 없음. 운영에서 켤지는 표본이 쌓인 뒤 집계 스크립트의 경로별 승인률로 판단 | 배포 의존 | 다음 배포 |
+| agent-run-memory-extraction | G-7 답변 끝 다운로드·이미지 링크가 메모리 후보에 섞이는지 | 품질 | SC-4 실측 때 |
+| agent-run-memory-extraction | `workflow_compiler.py:816` 로그 필드도 `str(run_id)` → 표시만 `RunId(value=…)`(저장·조인 영향 없음) | 경미 | 로그 정리 작업 때 |
