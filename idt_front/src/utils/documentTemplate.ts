@@ -53,13 +53,38 @@ const isFullDocument = (html: string): boolean => /<html[\s>]/i.test(html);
 const parseDoc = (html: string): Document =>
   new DOMParser().parseFromString(html, 'text/html');
 
-const serializeDoc = (doc: Document, fullDoc: boolean): string =>
-  fullDoc
-    ? `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`
-    : doc.body.innerHTML;
+// Design Ref: extractor-tokenize-style-skip §11.2 — 조각 입력이면 파서가 앞쪽
+// <style>·<link>를 head 로 옮긴다. body.innerHTML 만 쓰면 스타일이 사라지므로
+// head 로 옮겨진 스타일 요소를 앞에 붙여 보존한다(조각에는 원래 head 가 없음).
+const serializeDoc = (doc: Document, fullDoc: boolean): string => {
+  if (fullDoc) return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
+  const headStyles = Array.from(
+    doc.head.querySelectorAll('style, link[rel="stylesheet"]'),
+  )
+    .map((el) => el.outerHTML)
+    .join('');
+  return headStyles + doc.body.innerHTML;
+};
+
+// Design Ref: extractor-tokenize-style-skip §3.1 — 본문으로 보이지 않는 요소.
+// 백엔드 HiddenBlockPolicy(HIDDEN_TEXT_TAGS)와 같은 4종을 유지한다.
+const SKIP_TEXT_PARENTS = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE']);
+
+const isHiddenText = (node: Node, root: Element): boolean => {
+  for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
+    if (SKIP_TEXT_PARENTS.has(el.tagName.toUpperCase())) return true;
+  }
+  return false;
+};
 
 const buildTextIndex = (doc: Document): TextIndex => {
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  // Plan SC-1: 숨은 요소 텍스트는 토큰화·미리보기·수동 칸 검사 모두에서 제외
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) =>
+      isHiddenText(n, doc.body)
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
   let normText = '';
   const chars: CharRef[] = [];
   let lastWasSpace = true;
