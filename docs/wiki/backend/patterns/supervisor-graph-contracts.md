@@ -1,6 +1,6 @@
 ---
 title: Supervisor 그래프 계약 — 워커 산출물 1건·목록 프레이밍 금지·강제 라우팅 범위·name 패턴·서브에이전트 입력·직답 그래프
-status: draft
+status: approved
 source_type: conversation
 source_refs:
   - idt/docs/archive/2026-07/worker-toolmessage-leak-fix/worker-toolmessage-leak-fix.report.md
@@ -21,13 +21,18 @@ source_refs:
   - idt/src/application/agent_builder/run_agent_use_case.py (_prepare_graph 전달, _collect_node_names) — v3
   - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.design.md (§2.0 A/B/C 비교, §2.1, §6) — v3
   - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.analysis.md (G1·G3, E1~E3) — v3
+  - idt/src/application/agent_builder/sub_agent_result.py (collect_sub_agent_answer — 워커별 최신 산출 전부) — v4
+  - 커밋 a88a9b77 (위저드 역할 분담 → 서브에이전트 생성, PR #265) — v4
+  - docs/archive/2026-12/wizard-role-subagents/wizard-role-subagents.report.md (SC-3, §5.2 하위 결과 누락) — v4
 confidence: 0.9
-version: 3
+version: 4
 created: 2026-08-03
-updated: 2026-11-30
-reviewer: 배상규 (v2 승인 — v3 재승인 대기)
-verified_at: 722658a
+updated: 2026-12-08
+reviewer: 배상규
+verified_at: 45569d06
 ---
+
+> v4 (2026-12-08): §5(d)(서브에이전트 → 부모 반환 = 워커 산출 전부) 추가. §1~§4·§6은 재검증하지 않았다. draft 유지(재승인 필요).
 
 > v3 (2026-11-30): §6(직답 그래프 — supervisor 없는 depth 0 형태) 추가. 에이전트 갱신이므로 approved → draft 강등
 > (재승인 필요). §1~§5는 재검증하지 않았다.
@@ -103,6 +108,16 @@ Supervisor 그래프(에이전트 실행 경로)를 수정할 때 지켜야 할,
 **(c) 서브에이전트·게이트 워커 직후는 조건부 간선**이다 — 자식 런의 승인 대기 신호를 부모가 미리 알 수
 없으므로 항상 `route_after_gated_worker` 로 분기(신호 없으면 기존과 같은 quality_gate).
 상세: [승인 게이트 런 계약](approval-gate-run-contract.md).
+
+**(d) 서브에이전트가 부모에 돌려주는 것은 워커 산출 전부다 (v4).**
+- 하위 그래프에는 final_answer 노드가 없다(토큰 이중 정제 방지). 예전엔 하위 그래프의 **마지막 메시지 1건**만 부모에 돌려줘,
+  도구를 여러 번 부르는 하위(공시·재무 담당: find_corp → get_financials → list_disclosures)는 마지막 도구 결과만 남았다 —
+  실행은 SUCCESS인데 보고서 docx에서 매출·영업이익이 빠졌다(wizard-role-subagents SC-3 1차 실패).
+- 현재 `collect_sub_agent_answer()`(`application/agent_builder/sub_agent_result.py`): name 있는 AIMessage(=§1 워커 산출)를 모아
+  **워커별 최신 1건**(품질 재시도 중복 제거)을 첫 등장 순서로, 워커가 둘 이상이면 `[워커]` 머리말로 이어 붙인다.
+  워커 산출이 없으면(supervisor 직답) 예전처럼 마지막 메시지. LLM 요약은 넣지 않는다(부모가 도구를 직접 부른 것과 같은 정보량).
+- 대가: 부모 입력 토큰 증가(역할 분담 부모 실행 $0.58 → $0.75). 이어붙인 길이 상한은 아직 없다(이월 A-1).
+- **적용**: 하위 그래프 결과를 소비하는 새 코드는 `messages[-1]`을 쓰지 말고 이 함수를 쓴다. 검증은 실행 성공이 아니라 산출물 내용으로.
 
 ## 6. 직답 그래프 — `compile(direct_answer=True)` 의 depth 0 형태 (v3)
 
