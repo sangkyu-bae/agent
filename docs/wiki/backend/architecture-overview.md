@@ -1,6 +1,6 @@
 ---
 title: 백엔드 아키텍처 조감도 — 요청→응답 전체 경로
-status: draft
+status: approved
 source_type: conversation
 source_refs:
   - idt/src/api/main.py (컴포지션 루트, 라우터 52 등록, lifespan)
@@ -28,13 +28,20 @@ source_refs:
   - docs/archive/2026-11/firewall-admin-console · firewall-agent · stock-analysis-agents 보고서 (v7)
   - idt/src/application/agent_builder/workflow_compiler.py (compile 조기 분기 _compile_direct) · schemas.py (_INTERNAL_ONLY_FIELDS) — v8, 커밋 43bfb9d (PR #167)
   - idt/docs/archive/2026-11/reference-direct-answer/reference-direct-answer.design.md (§2.1) — v8
+  - idt/src/application/agent_builder/workflow_compiler.py (prefix = 날짜+사용자 맥락+메모리+위키 목차, include_user_context) · run_agent_use_case.py (_maybe_extract_memory) — v9
+  - idt/src/domain/memory/run_extraction_policy.py — v9, 커밋 0d1cc755 (PR #268)
+  - idt/src/application/llm_model/utility_llm_resolver.py — v9, 커밋 b720029e (PR #270)
+  - docs/archive/2026-12/agent-run-memory-extraction/agent-run-memory-extraction.report.md — v9
 confidence: 0.9
-version: 8
+version: 9
 created: 2026-07-23
-updated: 2026-11-30
-reviewer: 배상규 (v7 승인 — v8 재승인 대기)
-verified_at: 722658a
+updated: 2026-12-08
+reviewer: 배상규
+verified_at: 45569d06
 ---
+
+> v9 (2026-12-08): §2(a)의 "메모리 주입·차트는 General Chat 경로에만" 문장이 낡아 정정(에이전트 경로도 prefix에 메모리, chart_router 노드 있음).
+> §2(b)·§3에 **턴 단위 메모리 후보 추출이 두 채팅 경로 모두**에 붙었음을 반영, 보조 LLM 모델 해석 링크 추가. 다른 절은 재검증하지 않았다. draft 유지.
 
 > v8 (2026-11-30): §2(b)에 **직답 그래프 예외**(내부 opt-in `direct_answer` → supervisor 없는 노드 1개 그래프),
 > §2(g) market_analysis가 연 내부 전용 입력을 2개로 정정. 에이전트 갱신이므로 approved → draft 강등. 다른 절은 재검증하지 않았다.
@@ -91,7 +98,9 @@ ws_router.ws_chat → JWT 검증 → GeneralChatUseCase.stream()
 ```
 - `stream()`은 **transport-독립** AsyncIterator[ChatEvent]. HTTP용 `execute()`는
   stream()을 내부 소비하는 래퍼다 — 스트리밍/논스트리밍이 한 구현을 공유한다.
-- 차트 렌더링·메모리 상주 주입은 이 경로에만 배선되어 있다 (Supervisor 경로 아님).
+- (v9 정정) 예전 문서는 "차트 렌더링·메모리 상주 주입은 이 경로에만"이라 했으나 **낡은 서술**이다 — 에이전트 경로도 컴파일 시
+  prefix(날짜+사용자 맥락+메모리+위키 목차, 에이전트 `include_user_context`가 꺼지면 메모리 제외)를 붙이고 `chart_router → chart_builder` 노드가 있다.
+- 정상 턴 뒤 메모리 후보 추출(kickoff, `MEMORY_EXTRACTION_ENABLED` 기본 off)이 붙어 있다 — (b)도 같음, §3 참조.
 - **도구 선별 이음매**(v2): `ChatToolBuilder.build()` 직후, 에이전트 생성 직전에
   optional `tool_filter`가 질의 기준으로 도구를 좁힌다. `tool_filter=None`(기본,
   `tool_selector_enabled=False`)이면 이 단계가 없던 것과 동일 — [[detachable-module-seam]].
@@ -121,6 +130,10 @@ agent_builder_router → RunAgentUseCase
 - (v4) **서브에이전트 워커**는 자식 정의를 런타임에 읽으므로 컴파일러(앱 싱글톤)에
   `SessionScopedAgentDefinitionRepository`·`SessionScopedLlmModelRepository` 가 main.py에서 주입돼야
   동작한다(2026-10 이전엔 미주입이라 한 번도 동작한 적 없음). 입력 계약은 [[supervisor-graph-contracts]] §5.
+- (v9) **메모리 후보 추출**: 대화 라우트(WS·REST·SSE, `inject_memory=True`)의 정상 답변 뒤, `ANSWER_COMPLETED` **이전**에
+  `_maybe_extract_memory`가 일반 채팅과 같은 추출 서비스를 1회 kickoff(`create_task`, 답변 지연·예외 전파 없음). 웹훅·스케줄·백그라운드·시장 분석은
+  `inject_memory=False`라 제외(계약 테스트 W5), 승인 대기·반복 한도·빈 답변·`include_user_context` off도 제외(`AgentRunMemoryExtractionPolicy`). 테이블 각주는 [[erd-agent]].
+- (v9) **서브에이전트 결과**는 하위 그래프의 마지막 메시지가 아니라 워커 산출 전부가 부모로 간다([[supervisor-graph-contracts]] §5(d)).
 - RunTracker(관측)가 노드/도구/LLM 호출 단위로 ai_run_* 5테이블에 기록한다 (V021+V046).
   (v5) `ai_run_step`은 `parent_step_id`·`depth`(V079)로 서브에이전트 자식 그래프 step을 계층화하며,
   latency는 DB 시각 차가 아니라 `track_step`의 monotonic 측정값이다([[run-step-hierarchy-and-latency]]).
@@ -212,6 +225,8 @@ POST eval → SubmitFeedbackUseCase (application/eval/use_cases.py)
        ├─ memory_on → extraction.kickoff_feedback (부정 맥락 메모리 추출)
        └─ wiki_on   → wiki_feedback.kickoff_draft (위키 draft 생성/반복 시 빈도 강화)
 ```
+- (v9) 위 그림은 **피드백 경유** 환류다. 메모리 후보는 이와 별도로 **채팅 턴마다**(일반 채팅·에이전트 대화 라우트) 같은 추출 서비스로도 생긴다(§2(a)(b)).
+- 환류·추출·초안 LLM은 전부 보조 LLM 공급자를 거친다 — 어떤 모델이 쓰이는지는 [[utility-llm-model-resolution]].
 - **전부 opt-in 기본 off**: `MEMORY_EXTRACTION_ENABLED`, `EVAL_FEEDBACK_EXTRACTION_ENABLED`,
   `WIKI_FEEDBACK_DRAFT_ENABLED`, `WIKI_FEEDBACK_REINFORCE_ENABLED` 전부 false가 기본.
   로컬에서 "환류가 안 돈다"는 대부분 버그가 아니라 플래그다.
