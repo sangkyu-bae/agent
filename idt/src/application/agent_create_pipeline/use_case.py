@@ -64,6 +64,7 @@ from src.domain.intent.schemas import (
     Turn,
 )
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.tool_catalog.policies import ToolCategoryPolicy
 from src.domain.tool_selection.schemas import SelectionResult
 from src.infrastructure.langsmith.langsmith import pipeline_tracing
 
@@ -338,33 +339,46 @@ class AgentCreatePipelineUseCase:
         # 논스톱 실행은 PipelinePolicy.stages_to_run 이 이 단계를 빼므로 오지 않는다.
         assert ctx.selection is not None
         tools = PipelinePolicy.resolve_tool_ids(ctx.selection)
+        # Design Ref: wizard-tool-dependencies §3.1 (Plan FR-08, SC-6) — 카탈로그
+        # 분류가 action 인 도구(결과물·변환)는 담당에 주지 않고 부모에 둔다.
+        candidates = await self._candidates.list_active()
+        parent_only = frozenset(
+            c.tool_id for c in candidates if c.category == ToolCategoryPolicy.ACTION
+        )
         if ctx.roles_decided:
-            return self._apply_confirmed_roles(ctx, tools)
-        mode = RoleSplitPolicy.decide(ctx.user_request, tools)
+            return self._apply_confirmed_roles(ctx, tools, parent_only)
+        mode = RoleSplitPolicy.decide(ctx.user_request, tools, parent_only)
         if mode is RoleSplitMode.SKIP:
             return _roles_record(StageStatus.SKIPPED, "역할 분담 요청 없음")
-        return await self._plan_roles(ctx, mode, tools)
+        return await self._plan_roles(ctx, mode, tools, candidates, parent_only)
 
-    def _apply_confirmed_roles(self, ctx: _Run, tools) -> StageRecord:
+    def _apply_confirmed_roles(
+        self, ctx: _Run, tools, parent_only: frozenset[str]
+    ) -> StageRecord:
         """R3 에코 — LLM 없이 재검증만 한다(D10). 빈 목록 = 나누지 않기."""
-        mode = RoleSplitPolicy.decide(ctx.user_request, tools)
+        mode = RoleSplitPolicy.decide(ctx.user_request, tools, parent_only)
         if mode is RoleSplitMode.SKIP:
             mode = RoleSplitMode.EXPLICIT
-        plan = RoleSplitPolicy.validate(mode, ctx.roles_echo, tools)
+        plan = RoleSplitPolicy.validate(mode, ctx.roles_echo, tools, parent_only)
         if plan is None:
             return _roles_record(StageStatus.SKIPPED, "나누지 않기")
         ctx.role_plan = plan
         return _roles_record(StageStatus.OK, f"확정 담당 {len(plan.roles)}개")
 
-    async def _plan_roles(self, ctx: _Run, mode: RoleSplitMode, tools) -> StageRecord:
+    async def _plan_roles(
+        self,
+        ctx: _Run,
+        mode: RoleSplitMode,
+        tools,
+        all_candidates,
+        parent_only: frozenset[str],
+    ) -> StageRecord:
         if self._role_planner is None:
             return _roles_record(
                 StageStatus.DEGRADED, "역할 계획기 미구성 — 나누지 않고 진행"
             )
-        assignable = set(RoleSplitPolicy.assignable_tools(tools))
-        candidates = tuple(
-            c for c in await self._candidates.list_active() if c.tool_id in assignable
-        )
+        assignable = set(RoleSplitPolicy.assignable_tools(tools, parent_only))
+        candidates = tuple(c for c in all_candidates if c.tool_id in assignable)
         result = await self._role_planner.plan(
             user_request=ctx.user_request, mode=mode,
             candidates=candidates, request_id=ctx.request_id,
@@ -372,7 +386,7 @@ class AgentCreatePipelineUseCase:
         if result.degraded:
             reason = result.reason or "역할 계획 실패"
             return _roles_record(StageStatus.DEGRADED, f"{reason} — 나누지 않고 진행")
-        plan = RoleSplitPolicy.validate(mode, result.drafts, tools)
+        plan = RoleSplitPolicy.validate(mode, result.drafts, tools, parent_only)
         if plan is None:
             return _roles_record(StageStatus.SKIPPED, "나눌 담당이 2개 미만")
         ctx.role_plan = plan

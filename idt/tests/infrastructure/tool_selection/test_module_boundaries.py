@@ -112,6 +112,14 @@ _DECLARED_CONSUMERS = {
     # wizard-role-subagents §2.3 — 역할 계획 LLM 이 후보 도구 VO(ToolCandidate)를
     # 받아 이름·설명을 프롬프트에 싣는다. domain VO 만 물고 LLM 구현은 물지 않는다.
     "infrastructure/agent_create_pipeline/role_planner.py",
+    # wizard-tool-dependencies §2.2 — composer·planner 가 후보를 번호(t1…)로
+    # 보여 주고 되돌리려고 순수 domain `aliasing`(+ToolCandidate VO)만 문다.
+    # LLM 구현(infrastructure)은 물지 않는다.
+    "application/agent_composer/composer.py",
+    "application/agent_composer/planner.py",
+    # 같은 이유 — 프롬프트 생성기가 카탈로그 메타를 번호 묶음으로 보여 준다.
+    "infrastructure/prompt_composer/adapter.py",
+    "infrastructure/prompt_composer/prompts.py",
 }
 """tool_selection을 import 해도 되는 **선언된** 결선 지점.
 
@@ -149,14 +157,17 @@ def test_application_layer_never_imports_the_module():
 
     예외: `agent_create_pipeline` — 도구 추천이 부가 기능이 아니라 파이프라인
     단계 자체이므로 ToolSelectorPort를 정식 의존으로 선언했다
-    (`_DECLARED_CONSUMERS` 참조). duck typing 규칙은 "떼어도 동작해야 하는"
+    (`_DECLARED_CONSUMERS` 참조). composer·planner 도 domain 별칭 모듈만 무는
+    선언된 소비자다(wizard-tool-dependencies). duck typing 규칙은 "떼어도 동작해야 하는"
     소비자(General Chat)에만 적용된다.
     """
     app_dir = _SRC / "application"
     offenders = [
-        str(p.relative_to(_SRC)).replace("\\", "/")
+        rel
         for p in _py_files(app_dir)
         if "agent_create_pipeline" not in p.parts
+        and (rel := str(p.relative_to(_SRC)).replace("\\", "/"))
+        not in _DECLARED_CONSUMERS
         and any("tool_selection" in m for m in _module_names(p))
     ]
     assert offenders == [], f"application이 모듈을 직접 참조: {offenders}"

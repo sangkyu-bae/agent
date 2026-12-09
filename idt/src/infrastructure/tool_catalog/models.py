@@ -74,5 +74,12 @@ class ToolCatalogModel(Base):
             "기본 0 이라 기존 도구는 무영향"
         ),
     )
+    # wizard-tool-dependencies V120: DDL COMMENT와 동일 문구 유지.
+    args_summary: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        default=None,
+        comment="도구 입력 인자 요약(MCP inputSchema, sync 갱신). NULL=없음",
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

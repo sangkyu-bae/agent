@@ -10,6 +10,7 @@ import asyncio
 import json
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 
 from src.domain.agent_create_pipeline.interfaces import RolePlannerPort
 from src.domain.agent_create_pipeline.roles import (
@@ -21,6 +22,12 @@ from src.domain.llm.interfaces import LLMFactoryInterface
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.llm_model.entity import LlmModel
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.tool_selection.aliasing import (
+    AliasBook,
+    build_alias_book,
+    rename_aliases_in_text,
+    render_alias_lines,
+)
 from src.domain.tool_selection.schemas import ToolCandidate
 
 DEFAULT_TIMEOUT_SEC = 30.0
@@ -33,7 +40,8 @@ ROLE_PLANNER_SYSTEM_PROMPT = "\n".join(
         "사용자 요청과 확정된 도구 목록을 보고, 일을 담당 2~3개로 나눈다.",
         "",
         "규칙:",
-        "- 각 담당은 서로 다른 일을 맡고, 도구는 아래 목록의 tool_id 만 쓴다.",
+        "- 각 담당은 서로 다른 일을 맡고, 도구는 아래 목록의 번호(t1, t2 …)로만",
+        "  가리킨다. 번호를 새로 만들지 않는다.",
         "  한 도구는 한 담당에만 준다.",
         "- 보고서·엑셀·발표자료·이미지 같은 결과물을 만드는 일은 담당으로 만들지",
         "  않는다(상위 에이전트가 맡는다).",
@@ -48,7 +56,7 @@ ROLE_PLANNER_SYSTEM_PROMPT = "\n".join(
         "",
         "JSON 하나만 출력한다:",
         '{"roles": [{"name": "...", "description": "...",',
-        ' "tool_ids": ["..."], "instruction": "..."}]}',
+        ' "tool_ids": ["t1"], "instruction": "..."}]}',
     )
 )
 
@@ -74,9 +82,11 @@ class LLMRolePlanner(RolePlannerPort):
         candidates: Sequence[ToolCandidate],
         request_id: str,
     ) -> RolePlannerResult:
+        # Design Ref: wizard-tool-dependencies §2.1 — 번호로 보여 주고 되돌린다.
+        book = build_alias_book(candidates)
         try:
             raw = await asyncio.wait_for(
-                self._invoke(user_request, mode, candidates), self._timeout_sec
+                self._invoke(user_request, mode, book), self._timeout_sec
             )
         except TimeoutError:
             self._logger.warning(
@@ -92,23 +102,25 @@ class LLMRolePlanner(RolePlannerPort):
                 exception=exc,
             )
             return RolePlannerResult(degraded=True, reason="역할 계획 호출 실패")
-        return self._parse(raw, request_id)
+        return self._parse(raw, book, request_id)
 
     async def _invoke(
         self,
         user_request: str,
         mode: RoleSplitMode,
-        candidates: Sequence[ToolCandidate],
+        book: AliasBook,
     ) -> str:
         llm = self._llm_factory.create(self._llm_model, temperature=0)
         messages = [
             ("system", ROLE_PLANNER_SYSTEM_PROMPT),
-            ("user", build_user_prompt(user_request, mode, candidates)),
+            ("user", build_user_prompt(user_request, mode, book)),
         ]
         response = await llm.ainvoke(messages)
         return coerce_message_text(getattr(response, "content", ""))
 
-    def _parse(self, raw: str, request_id: str) -> RolePlannerResult:
+    def _parse(
+        self, raw: str, book: AliasBook, request_id: str
+    ) -> RolePlannerResult:
         try:
             data = json.loads(_FENCE.sub("", raw.strip()))
             items = data["roles"]
@@ -122,8 +134,32 @@ class LLMRolePlanner(RolePlannerPort):
                 raw_preview=raw[:200],
             )
             return RolePlannerResult(degraded=True, reason="역할 계획 응답 해석 실패")
-        drafts = tuple(d for d in (_to_draft(item) for item in items) if d)
+        # 번호는 프롬프트 안에서만 의미가 있다 — 문장 속 번호는 도구 이름으로
+        # (wizard-tool-dependencies module-5 실측: 지침에 "t6 도구" 가 남았다)
+        drafts = tuple(
+            replace(
+                d,
+                tool_ids=self._resolve(book, d.tool_ids, request_id),
+                name=rename_aliases_in_text(book, d.name),
+                description=rename_aliases_in_text(book, d.description),
+                instruction=rename_aliases_in_text(book, d.instruction),
+            )
+            for d in (_to_draft(item) for item in items)
+            if d
+        )
         return RolePlannerResult(drafts=drafts)
+
+    def _resolve(
+        self, book: AliasBook, raw_ids: tuple[str, ...], request_id: str
+    ) -> tuple[str, ...]:
+        outcome = book.resolve_with_name_fallback(raw_ids)
+        if outcome.name_fixed:
+            self._logger.warning(
+                "Tool id name-fixed",
+                request_id=request_id,
+                fixed=[f"{raw} -> {target}" for raw, target in outcome.name_fixed],
+            )
+        return tuple(str(i) for i in outcome.ids)
 
 
 class NullRolePlanner(RolePlannerPort):
@@ -136,11 +172,9 @@ class NullRolePlanner(RolePlannerPort):
 def build_user_prompt(
     user_request: str,
     mode: RoleSplitMode,
-    candidates: Sequence[ToolCandidate],
+    book: AliasBook,
 ) -> str:
-    tools = "\n".join(
-        f"- {c.tool_id}: {c.name} — {_preview(c.description)}" for c in candidates
-    )
+    tools = render_alias_lines(book, describe=lambda c: _preview(c.description))
     hint = (
         "사용자가 담당 분담을 직접 요청했다."
         if mode is RoleSplitMode.EXPLICIT

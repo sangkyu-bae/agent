@@ -175,6 +175,8 @@ export interface PipelineRolePlan {
   parent_tool_ids: string[];
   /** 담당을 합쳤을 때의 안내(없으면 빈 문자열). */
   note: string;
+  /** parent_tool_ids 중 담당에 배정되지 않은 수집 도구 — "직접 사용" 표시. */
+  direct_tool_ids?: string[];
 }
 
 export interface AgentPipelineRequest {

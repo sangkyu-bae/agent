@@ -39,6 +39,7 @@ class ToolCatalogRepository(ToolCatalogRepositoryInterface):
                 # approval-gate D§3.3: INSERT 분기만 시드를 영속한다
                 # (is_builtin D1 동형). UPDATE 분기는 보존 계약상 제외.
                 requires_approval=entry.requires_approval,
+                args_summary=entry.args_summary,
                 created_at=entry.created_at or now,
                 updated_at=entry.updated_at or now,
             )
@@ -69,6 +70,8 @@ class ToolCatalogRepository(ToolCatalogRepositoryInterface):
                         name=entry.name,
                         description=entry.description,
                         is_active=entry.is_active,
+                        # wizard-tool-dependencies §3.3: sync 소유값이라 SET 한다.
+                        args_summary=entry.args_summary,
                         updated_at=now,
                     )
                 )
@@ -247,6 +250,7 @@ class ToolCatalogRepository(ToolCatalogRepositoryInterface):
             category=model.category,
             max_tool_calls=model.max_tool_calls,
             requires_approval=model.requires_approval,
+            args_summary=model.args_summary,
             created_at=model.created_at,
             updated_at=model.updated_at,
         )

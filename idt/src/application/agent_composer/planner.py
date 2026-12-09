@@ -7,7 +7,12 @@ PlannerInterface(application/agent_composer/interfaces.py) 구현체 — DI 교�
 """
 from pydantic import BaseModel, Field
 
-from src.application.agent_composer.composer import build_candidates_block
+from src.application.agent_composer.composer import (
+    build_candidate_book,
+    label_tool_ids,
+    render_candidate_book,
+    resolve_tool_ids,
+)
 from src.application.agent_composer.interfaces import PlanResult
 from src.application.agent_composer.schemas import ComposeCurrentConfig
 from src.application.llm_model.utility_llm_resolver import UtilityLLMResolver
@@ -20,6 +25,7 @@ from src.domain.agent_composer.schemas import (
     ToolDirectionHint,
 )
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.tool_selection.aliasing import AliasBook, rename_aliases_in
 from src.infrastructure.langsmith.langsmith import make_composer_tracer
 
 _RUN_NAME_PREVIEW_LEN = 30
@@ -29,7 +35,7 @@ class _ToolHintOutput(BaseModel):
     capability: str = Field(description="요청에서 분해한 단위 역량")
     suggested_tool_ids: list[str] = Field(
         default_factory=list,
-        description="이 역량에 어울리는 후보 tool_id (방향 힌트, 확정 아님)",
+        description="이 역량에 어울리는 후보 도구 번호(t1 등) (방향 힌트, 확정 아님)",
     )
     note: str = Field("", description="힌트 부연 (선택)")
 
@@ -63,8 +69,8 @@ class AgentPlanner:
 {candidates_block}
 
 [계획 규칙]
-- 요청을 단위 역량으로 분해하고, 각 역량에 어울리는 후보 tool_id를 방향 힌트로
-  제시하세요. 힌트는 확정이 아니며 후보 목록에 없는 도구를 지어내지 마세요.
+- 요청을 단위 역량으로 분해하고, 각 역량에 어울리는 후보 도구 번호(t1, t2 …)를
+  방향 힌트로 제시하세요. 힌트는 확정이 아니며 번호를 새로 만들지 마세요.
 - plan_summary는 사용자에게 그대로 노출됩니다 — 한국어 1~3문장으로 쓰세요.
 - confidence는 이 계획만으로 좋은 초안을 만들 수 있는 확신도입니다.
 
@@ -122,9 +128,12 @@ class AgentPlanner:
             round=round_,
         )
         try:
+            # Design Ref: wizard-tool-dependencies §2.2 — 번호 표기 왕복
+            book = build_candidate_book(
+                candidates, self._max_candidates, self._logger, request_id
+            )
             messages = self._build_messages(
-                user_request, candidates, request_id, current_config,
-                history, answers,
+                user_request, book, current_config, history, answers,
             )
             config = self._build_trace_config(
                 user_request, request_id, current_config, round_
@@ -132,6 +141,12 @@ class AgentPlanner:
             # Plan SC-1: 관리자 설정 모델로 호출
             chain = await self._llm_resolver.structured(_PlanOutput, request_id)
             output: _PlanOutput = await chain.ainvoke(messages, config=config)
+            for hint in output.tool_hints:
+                hint.suggested_tool_ids = resolve_tool_ids(
+                    book, hint.suggested_tool_ids, self._logger, request_id
+                )
+            # Check M-5: plan_summary 등 사용자에게 보이는 문장 속 번호 → 도구 이름
+            rename_aliases_in(book, output)
             result = self._to_result(output)
             self._logger.info(
                 "AgentPlanner done",
@@ -149,26 +164,20 @@ class AgentPlanner:
     def _build_messages(
         self,
         user_request: str,
-        candidates: list[CandidateTool],
-        request_id: str,
+        book: AliasBook,
         current_config: ComposeCurrentConfig | None,
         history: list[dict] | None,
         answers: list[ClarificationAnswer] | None,
     ) -> list[dict]:
-        block = build_candidates_block(
-            candidates, self._max_candidates, self._logger, request_id
-        )
         system = self._SYSTEM_PROMPT.format(
-            candidates_block=block,
+            candidates_block=render_candidate_book(book),
             max_questions=PlannerPolicy.MAX_QUESTIONS_PER_ROUND,
             threshold=PlannerPolicy.CONFIDENCE_THRESHOLD,
         )
         if current_config is not None:
             system += self._CURRENT_CONFIG_BLOCK.format(
                 name=current_config.name or "(미정)",
-                tools=", ".join(current_config.tool_ids)
-                if current_config.tool_ids
-                else "(없음)",
+                tools=label_tool_ids(book, current_config.tool_ids) or "(없음)",
                 system_prompt=current_config.system_prompt or "(없음)",
             )
         user_content = user_request

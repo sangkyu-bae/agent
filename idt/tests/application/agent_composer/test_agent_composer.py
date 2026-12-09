@@ -86,8 +86,9 @@ class TestAgentComposer:
         await composer.compose("검색 에이전트", _candidates(), "req-1")
         messages = mock_llm.ainvoke.call_args[0][0]
         system_msg = next(m for m in messages if m["role"] == "system")
-        assert "tavily_search" in system_msg["content"]
-        assert "mcp:srv-1:fetch_page" in system_msg["content"]
+        assert "[t1] Tavily 웹 검색" in system_msg["content"]
+        assert "[t2] fetch_page" in system_msg["content"]
+        assert "mcp:srv-1" not in system_msg["content"]
 
     @pytest.mark.asyncio
     async def test_compose_truncates_candidates_over_limit_with_warning(self):
@@ -95,8 +96,8 @@ class TestAgentComposer:
         await composer.compose("검색 에이전트", _candidates(), "req-1")
         messages = mock_llm.ainvoke.call_args[0][0]
         system_msg = next(m for m in messages if m["role"] == "system")
-        assert "tavily_search" in system_msg["content"]
-        assert "mcp:srv-1:fetch_page" not in system_msg["content"]
+        assert "[t1] Tavily 웹 검색" in system_msg["content"]
+        assert "fetch_page" not in system_msg["content"]
         logger.warning.assert_called_once()
 
     @pytest.mark.asyncio
@@ -222,7 +223,7 @@ class TestAgentComposerPlanInjection:
         assert "[계획 준수 규칙]" in system_msg["content"]
         assert "여신 규정 질의응답 요구" in system_msg["content"]
         assert "검색 도구 하나로 구성한다." in system_msg["content"]
-        assert "내부 문서 검색: tavily_search (규정 범위)" in system_msg["content"]
+        assert "내부 문서 검색: [t1] Tavily 웹 검색 (규정 범위)" in system_msg["content"]
 
     @pytest.mark.asyncio
     async def test_without_plan_no_block(self):

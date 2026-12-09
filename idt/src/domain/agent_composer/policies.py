@@ -3,9 +3,11 @@
 LLM 출력을 신뢰하지 않고 서버가 최종 결정한다(nl-agent-composer D7).
 상한값(max_tools 등)은 호출부가 AgentBuilderPolicy 상수를 넘겨 단일 출처를 유지한다.
 """
-
+import re
 
 _INTERNAL_PREFIX = "internal:"
+# wizard-tool-dependencies §3.1 (Plan FR-06) — Fix 탭 요청의 도구 제거 의도.
+_REMOVAL_INTENT = re.compile(r"빼|제거|삭제|없애|지워|remove|delete", re.IGNORECASE)
 
 
 class ComposePolicy:
@@ -56,6 +58,30 @@ class ComposePolicy:
                 w.tool_id = mapped
                 changed = True
         return changed
+
+    # ── Fix 탭 도구 유실 보정 (wizard-tool-dependencies Design §2.2) ────────
+    # 실측: "프롬프트만 간결하게" 요청에도 LLM 이 기존 도구를 workers 에서 빠뜨려
+    # 말없이 해제됐다. 제거를 요청하지 않았으면 되살리고 알린다.
+
+    @staticmethod
+    def has_removal_intent(text: str) -> bool:
+        return bool(_REMOVAL_INTENT.search(text or ""))
+
+    @staticmethod
+    def find_lost_tools(
+        current_ids: list[str], worker_ids: list[str]
+    ) -> list[str]:
+        """현재 설정에 있었는데 초안 워커에 없는 도구.
+
+        후보 표기로 바꾸고, 순서는 유지하며 중복은 뺀다.
+        """
+        present = {ComposePolicy.to_candidate_tool_id(t) for t in worker_ids}
+        lost: list[str] = []
+        for raw in current_ids:
+            tool_id = ComposePolicy.to_candidate_tool_id(raw)
+            if tool_id not in present and tool_id not in lost:
+                lost.append(tool_id)
+        return lost
 
     @staticmethod
     def drop_unknown_tools(

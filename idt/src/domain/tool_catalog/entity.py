@@ -26,5 +26,8 @@ class ToolCatalogEntry:
     # is_builtin/category 와 동일하게 관리자 지정값이며 sync 가 덮어쓰지 않는다.
     # 기본 False 라 기존 도구 10종은 게이트 대상이 아니다 (무회귀).
     requires_approval: bool = False
+    # wizard-tool-dependencies §3.1 (Plan FR-07): MCP inputSchema 요약.
+    # 관리자 값이 아니라 sync 소유값이다 — UPDATE 에서도 최신으로 갱신한다.
+    args_summary: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

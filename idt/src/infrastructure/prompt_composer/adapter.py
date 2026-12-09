@@ -33,6 +33,12 @@ from src.domain.prompt_composer.schemas import (
     ToolMeta,
     WorkflowSection,
 )
+from src.domain.tool_selection.aliasing import (
+    AliasBook,
+    build_alias_book,
+    rename_aliases_in,
+)
+from src.domain.tool_selection.schemas import ToolCandidate, ToolSource
 from src.infrastructure.config.prompt_composer_config import PromptComposerConfig
 from src.infrastructure.prompt_composer import prompts
 
@@ -53,7 +59,7 @@ class _RoleDraft(BaseModel):
 class _GuideDraft(BaseModel):
     """도구 지침. **name 필드가 없다** — 표기 이름은 카탈로그가 정한다."""
 
-    tool_id: str = Field(description="위 도구 목록에 있는 tool_id 그대로")
+    tool_id: str = Field(description="위 도구 목록의 번호(t1, t2 …) 그대로")
     when: str = Field(default="", description="언제 이 도구를 사용하는지")
     how: str = Field(default="", description="어떤 입력으로 호출하는지")
     caution: str = Field(default="", description="주의사항")
@@ -203,7 +209,8 @@ class LLMPromptGeneratorAdapter:
     ) -> tuple[PromptSections, bool, str | None, int]:
         """→ (sections, degraded, reason, elapsed_ms). 예외를 던지지 않는다 (P5)."""
         selected = self._select_metas(metas, request_id)
-        payload = self._build_payload(user_request, selected, intent, history)
+        book = _alias_book(selected)
+        payload = self._build_payload(user_request, selected, book, intent, history)
         started = time.perf_counter()
         try:
             # 해석은 timeout 밖 — 타임아웃은 LLM 호출에 대한 예산이다.
@@ -225,6 +232,7 @@ class LLMPromptGeneratorAdapter:
             return self._degrade(_REASON_EMPTY, None, metas, user_request,
                                  request_id, started, warn=True)
 
+        self._resolve_guides(draft, book, request_id)
         sections = _to_sections(draft, selected)
         elapsed = _elapsed_ms(started)
         self._log_success(sections, request_id, elapsed)
@@ -251,15 +259,35 @@ class LLMPromptGeneratorAdapter:
         self,
         user_request: str,
         metas: tuple[ToolMeta, ...],
+        book: AliasBook,
         intent: dict | None,
         history: list[dict],
     ) -> dict:
+        args_by_id = {m.tool_id: m.args_summary for m in metas if m.args_summary}
         return {
-            "tools_block": prompts.tools_block(metas),
+            "tools_block": prompts.tools_block(book, args_by_id),
             "intent_block": prompts.intent_block(intent),
             "history_block": prompts.history_block(history),
             "user_request": user_request,
         }
+
+    def _resolve_guides(
+        self, draft: "_PromptDraft", book: AliasBook, request_id: str
+    ) -> None:
+        """번호 출력을 원래 id 로 (제자리). 후보 밖은 그대로 — 폐기는 Policy 가."""
+        outcome = book.resolve_with_name_fallback(
+            [g.tool_id for g in draft.tool_guides]
+        )
+        if outcome.name_fixed:
+            self._logger.warning(
+                "Tool id name-fixed",
+                request_id=request_id,
+                fixed=[f"{raw} -> {target}" for raw, target in outcome.name_fixed],
+            )
+        for guide, tool_id in zip(draft.tool_guides, outcome.ids):
+            guide.tool_id = str(tool_id)
+        # 섹션 문장 속 번호 → 도구 이름 (module-5 실측 결함)
+        rename_aliases_in(book, draft)
 
     def _log_success(
         self, sections: PromptSections, request_id: str, elapsed: int
@@ -362,6 +390,22 @@ def _to_context(draft: _ContextDraft | None) -> ContextSection | None:
     return ContextSection(
         constraints=tuple(c for c in draft.constraints if c.strip()),
         background=tuple(b for b in draft.background if b.strip()),
+    )
+
+
+def _alias_book(metas: tuple[ToolMeta, ...]) -> AliasBook:
+    """Design Ref: wizard-tool-dependencies §2.1 — 카탈로그 메타 → 번호 묶음."""
+    return build_alias_book(
+        [
+            ToolCandidate(
+                tool_id=m.tool_id,
+                name=m.name,
+                description=m.description,
+                source=ToolSource.MCP if m.source == "mcp" else ToolSource.INTERNAL,
+                server_name=m.server_name,
+            )
+            for m in metas
+        ]
     )
 
 

@@ -46,6 +46,9 @@ class RolePlan:
     roles: tuple[RoleDraft, ...]
     parent_tool_ids: tuple[str, ...]
     note: str = ""
+    # wizard-tool-dependencies §3.1 (Plan FR-09): parent_tool_ids 중 결과물·
+    # 부모 고정 도구가 아닌 것 — 담당에 배정되지 않아 이 에이전트가 직접 쓴다.
+    direct_tool_ids: tuple[str, ...] = ()
 
 
 # D1 — 분담 대상어와 나누기 동사가 함께 있어야 명시로 본다(오탐 방지).
@@ -82,11 +85,16 @@ class RoleSplitPolicy:
 
     # ── D1~D3 분할 판단 ────────────────────────────────────────────
     @classmethod
-    def decide(cls, user_request: str, tool_ids: Sequence[str]) -> RoleSplitMode:
+    def decide(
+        cls,
+        user_request: str,
+        tool_ids: Sequence[str],
+        parent_only: frozenset[str] = frozenset(),
+    ) -> RoleSplitMode:
         text = user_request or ""
         if _ROLE_WORDS.search(text) and _SPLIT_WORDS.search(text):
             return RoleSplitMode.EXPLICIT
-        assignable = cls.assignable_tools(tool_ids)
+        assignable = cls.assignable_tools(tool_ids, parent_only)
         sources = {cls.source_of(t) for t in assignable}
         if (
             len(assignable) >= cls.SUGGEST_MIN_TOOLS
@@ -96,12 +104,25 @@ class RoleSplitPolicy:
         return RoleSplitMode.SKIP
 
     @staticmethod
-    def is_parent_only(tool_id: str) -> bool:
-        return tool_id in _OUTPUT_TOOL_IDS or tool_id.startswith(_BUILTIN_PREFIX)
+    def is_parent_only(
+        tool_id: str, parent_only: frozenset[str] = frozenset()
+    ) -> bool:
+        """D4 + wizard-tool-dependencies §3.1 (Plan FR-08).
+
+        parent_only 는 호출부가 데이터(카탈로그 category=="action")로 고른
+        결과물·변환 도구다 — 도구명을 여기에 더 하드코딩하지 않는다.
+        """
+        return (
+            tool_id in _OUTPUT_TOOL_IDS
+            or tool_id.startswith(_BUILTIN_PREFIX)
+            or tool_id in parent_only
+        )
 
     @classmethod
-    def assignable_tools(cls, tool_ids: Sequence[str]) -> tuple[str, ...]:
-        return tuple(t for t in tool_ids if not cls.is_parent_only(t))
+    def assignable_tools(
+        cls, tool_ids: Sequence[str], parent_only: frozenset[str] = frozenset()
+    ) -> tuple[str, ...]:
+        return tuple(t for t in tool_ids if not cls.is_parent_only(t, parent_only))
 
     @staticmethod
     def source_of(tool_id: str) -> str:
@@ -119,9 +140,11 @@ class RoleSplitPolicy:
         mode: RoleSplitMode,
         drafts: Sequence[RoleDraft],
         confirmed: Sequence[str],
+        parent_only: frozenset[str] = frozenset(),
     ) -> RolePlan | None:
         """확정 도구 기준으로 계획을 정리한다. 담당이 2개 미만이면 None(D6)."""
-        roles = cls._clean_roles(drafts, cls.assignable_tools(confirmed))
+        assignable = cls.assignable_tools(confirmed, parent_only)
+        roles = cls._clean_roles(drafts, assignable)
         note = ""
         if len(roles) > cls.MAX_ROLES:
             note = (
@@ -134,8 +157,13 @@ class RoleSplitPolicy:
             return None
         assigned = {t for r in roles for t in r.tool_ids}
         parent = tuple(t for t in confirmed if t not in assigned)
+        direct = tuple(t for t in assignable if t not in assigned)
         return RolePlan(
-            mode=mode, roles=tuple(roles), parent_tool_ids=parent, note=note
+            mode=mode,
+            roles=tuple(roles),
+            parent_tool_ids=parent,
+            note=note,
+            direct_tool_ids=direct,
         )
 
     @classmethod

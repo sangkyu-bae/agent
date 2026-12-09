@@ -80,6 +80,7 @@ class ToolCatalogMetaReader:
                 name=tool.name,
                 description=tool.description or "",
                 source=tool.source,
+                args_summary=tool.args_summary,
                 server_name=server_name,
             )
             for tool, server_name in rows

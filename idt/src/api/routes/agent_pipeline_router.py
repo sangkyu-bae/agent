@@ -248,6 +248,7 @@ def _role_plan_out(plan: RolePlan | None) -> RolePlanOut | None:
         ],
         parent_tool_ids=list(plan.parent_tool_ids),
         note=plan.note,
+        direct_tool_ids=list(plan.direct_tool_ids),
     )
 
 

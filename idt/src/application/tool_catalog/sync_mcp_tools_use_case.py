@@ -2,6 +2,7 @@
 import uuid
 
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.tool_catalog.args_summary import summarize_input_schema
 from src.domain.tool_catalog.entity import ToolCatalogEntry
 from src.domain.tool_catalog.interfaces import ToolCatalogRepositoryInterface
 
@@ -65,6 +66,13 @@ class SyncMcpToolsUseCase:
                         # 관리자 값이 보존된다 (category D-02 와 같은 계약).
                         requires_approval=server.default_requires_approval
                         is True,
+                        # wizard-tool-dependencies §2.1 (Plan FR-07): 도구별
+                        # inputSchema 를 버리지 않고 요약해 둔다(없으면 None).
+                        # Check I-1: 스키마에 설명이 없으면 도구 설명의 Args: 절로 보충
+                        args_summary=summarize_input_schema(
+                            getattr(tool, "mcp_input_schema", None),
+                            tool.description,
+                        ),
                     )
                     await self._tool_catalog_repo.upsert_by_tool_id(entry, request_id)
                     count += 1

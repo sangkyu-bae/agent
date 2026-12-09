@@ -48,8 +48,10 @@ const RolesStep = ({
 }: RolesStepProps) => {
   const [removed, setRemoved] = useState<string[]>([]);
   const kept = plan.roles.filter((r) => !removed.includes(r.name));
+  // wizard-tool-dependencies §5.1 — 담당에 배정되지 않은 수집 도구는 따로 보인다.
+  const directTools = plan.direct_tool_ids ?? [];
   const parentTools = [
-    ...plan.parent_tool_ids,
+    ...plan.parent_tool_ids.filter((id) => !directTools.includes(id)),
     ...plan.roles.filter((r) => removed.includes(r.name)).flatMap((r) => r.tool_ids),
   ];
 
@@ -120,6 +122,12 @@ const RolesStep = ({
             각 담당의 결과를 모아 최종 결과물을 만듭니다
           </span>
           <ToolChips ids={parentTools} toolName={toolName} />
+          {directTools.length > 0 && (
+            <span className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11.5px] font-medium text-zinc-500">직접 사용:</span>
+              <ToolChips ids={directTools} toolName={toolName} />
+            </span>
+          )}
         </li>
       </ul>
 

@@ -23,6 +23,8 @@ Design Ref: §4.4.
 것이다 — 프롬프트만 믿지 않는다 (intent 어댑터 `_round_block` 관례).
 """
 
+from src.domain.tool_selection.aliasing import AliasBook, render_alias_lines
+
 SYSTEM = (
     "당신은 AI 에이전트의 시스템 프롬프트를 설계하는 전문가입니다.\n"
     "아래 재료만으로 에이전트 프롬프트의 각 섹션을 작성하세요.\n\n"
@@ -39,9 +41,10 @@ SYSTEM = (
     "근거가 없으면 비웁니다 — 지어내지 마세요. 최대 5개.\n"
     "- roles: 에이전트가 수행하는 역할. 최대 6개. "
     "도구가 없어도 작성합니다.\n"
-    "- tool_guides: **위 도구 목록에 있는 tool_id 만** 사용하세요. "
-    "목록에 없는 도구를 지어내지 마세요. 각 항목에 when(언제) / "
-    "how(어떤 입력으로) / caution(주의)을 씁니다.\n"
+    "- tool_guides: tool_id 에 **위 도구 목록의 번호(t1, t2 …)만** 쓰세요. "
+    "번호를 새로 만들거나 도구를 지어내지 마세요. 각 항목에 when(언제) / "
+    "how(어떤 입력으로) / caution(주의)을 씁니다. 도구에 '입력:' 줄이 있으면 "
+    "how 는 그 인자 이름·형식을 따릅니다.\n"
     "- workflows: 상황별 처리 절차. situation(어떤 상황인지) + "
     "steps(순서대로 할 일). 최소한 '일반 요청'과 '요청이 모호할 때' 두 상황을 "
     "포함하세요. 도구가 없어도 작성합니다. 최대 5개, 각 8단계 이내.\n"
@@ -82,17 +85,22 @@ _SLOT_LABELS: tuple[tuple[str, str], ...] = (
 _HISTORY_TEMPLATE = "[이전 대화]\n{lines}\n\n"
 
 
-def tools_block(metas) -> str:
-    """도구 목록 블록. 도구가 없으면 블록 자체를 싣지 않는다 (Design §4.4)."""
-    if not metas:
+def tools_block(book: AliasBook, args_by_id: dict[str, str]) -> str:
+    """도구 목록 블록. 도구가 없으면 블록 자체를 싣지 않는다 (Design §4.4).
+
+    wizard-tool-dependencies §2.1 — 서버별 묶음 + 번호 표기, 인자 요약이 있는
+    도구는 다음 줄에 ``입력:`` 을 붙인다(SC-7).
+    """
+    if not book.groups:
         return ""
-    lines = "\n".join(_tool_line(meta) for meta in metas)
+    lines = render_alias_lines(
+        book,
+        describe=lambda c: c.description,
+        extra=lambda c: (
+            f"입력: {args_by_id[c.tool_id]}" if args_by_id.get(c.tool_id) else None
+        ),
+    )
     return _TOOLS_TEMPLATE.format(lines=lines)
-
-
-def _tool_line(meta) -> str:
-    origin = f" [{meta.server_name}]" if meta.server_name else ""
-    return f"- {meta.tool_id}{origin}: {meta.name} — {meta.description}"
 
 
 def intent_block(intent: dict | None) -> str:
