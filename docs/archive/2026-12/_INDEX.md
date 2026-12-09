@@ -35,6 +35,7 @@
 | wizard-role-subagents | completed | 96.3% (Check 95.1% → Act-1 Important 1·Minor 2, SC 6/6, 삼성전자 역할 분담 실런 하위 2·저장 1회·실패 주입 고아 0·보고서 재무/시세 수치, 하위 결과 전체 전달·intent_failed 추가, PR #265) | 2026-12-07 | [wizard-role-subagents/](wizard-role-subagents/) |
 | agent-run-memory-extraction | completed | 99.2% (Check 95.6% → Act-1 Important 1·Minor 4, SC 4/5·SC-4 플래그 on 실대화 대기, 에이전트 대화 라우트 정상 답변 뒤 메모리 후보 추출·include_user_context 따름·경로별 정밀도 집계 스크립트, 일반 채팅 source_run_id 형식 결함 수정, PR #268) | 2026-12-07 | [agent-run-memory-extraction/](agent-run-memory-extraction/) |
 | tool-recommendation-coverage | completed | 98.3% (Check, Act 없음, SC 6/6, 4종×10회 기대 도구 40/40·형식 오류 0, ③ 재현율 0.17→1.0, 도구 목록 API mcp_server_name 추가, PR #272) | 2026-12-07 | [tool-recommendation-coverage/](tool-recommendation-coverage/) |
+| wizard-tool-dependencies | completed | 96.0% 런타임 포함 (Check 91.75% → Act-1 Important 1(인자 요약 타입뿐→docstring `Args:` 보충)·Minor 1(planner 번호 치환), SC 6/7·SC-2 부분(종목명→코드 도구 부재), 번호 별칭 4곳·이름 보정·문장 속 번호 치환·Fix 탭 유실 보정·V120 인자 요약·역할 "직접 사용", PR #275) | 2026-12-09 | [wizard-tool-dependencies/](wizard-tool-dependencies/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -185,3 +186,7 @@
 | agent-run-memory-extraction | `workflow_compiler.py:816` 로그 필드도 `str(run_id)` → 표시만 `RunId(value=…)`(저장·조인 영향 없음) | 경미 | 로그 정리 작업 때 |
 | tool-recommendation-coverage | 비활성 서버에 속한 도구가 카탈로그에 남으면 위저드·셀렉터 묶음이 이름 없이 표시(G-7) | 경미 | 재현 시 |
 | tool-recommendation-coverage | wizard-tool-dependencies 는 `src/domain/tool_selection/aliasing.py` 재사용, 셀렉터 별칭 범위 제외(이름 보정·다른 4곳·Fix 탭 유실·인자 안내·역할 배정만) | 조율 | 그 사이클 Design 전 |
+| **wizard-tool-dependencies** | **배포: V120 → 백엔드 → 프론트, 배포 후 MCP 전체 동기화 1회**(인자 요약 채움 — 동기화 전에는 프롬프트 생성기 인자 안내가 비어 있음) | 배포 의존 | 다음 배포 |
+| wizard-tool-dependencies | 화면 확인 2건: 위저드 역할 카드 "직접 사용:" 줄, Fix 탭 유실 보정 notes("빠진 도구: …") | 화면 | 서버 재기동 후 |
+| wizard-tool-dependencies | 종목명 → 6자리 코드 도구 부재(DART `find_corp` 는 코드만 받음) — 이름으로 요청하면 CORP_NOT_FOUND, SC-2 부분 충족 원인 | 후속 후보 | 다음 사이클 후보 |
+| wizard-tool-dependencies | M-3·M-4 composer·prompt adapter 묶음 머리말에 서버 이름·설명 미전달("MCP 도구 N") · M-2 되살림 상한 안내 중복 · M-6 제거 의도 정규식 넓음 · 설계 문서 v0.2 미반영 | 경미 | 위저드 작업 시 |
