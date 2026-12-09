@@ -12,21 +12,40 @@ from src.application.llm_model.utility_llm_resolver import UtilityLLMResolver
 from src.domain.agent_composer.policies import ComposePolicy
 from src.domain.agent_composer.schemas import BuildPlan, CandidateTool
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.tool_selection.aliasing import (
+    AliasBook,
+    build_alias_book,
+    rename_aliases_in,
+    render_alias_lines,
+)
+from src.domain.tool_selection.schemas import ToolCandidate, ToolSource
 from src.infrastructure.langsmith.langsmith import make_composer_tracer
 
 _RUN_NAME_PREVIEW_LEN = 30
 
 
-def build_candidates_block(
+# Design Ref: wizard-tool-dependencies §2.2 — LLM 에는 번호(t1…)만 보여 주고
+# 출력은 서버가 원래 id 로 되돌린다. 긴 MCP id 를 옮겨 적다 서버 UUID 를
+# 틀리면(진단 3/3) 후보 밖 id 로 버려졌다. AgentComposer/AgentPlanner 공용.
+
+
+def to_tool_candidate(candidate: CandidateTool) -> ToolCandidate:
+    source = ToolSource.MCP if candidate.source == "mcp" else ToolSource.INTERNAL
+    return ToolCandidate(
+        tool_id=candidate.tool_id,
+        name=candidate.name,
+        description=candidate.description,
+        source=source,
+    )
+
+
+def build_candidate_book(
     candidates: list[CandidateTool],
     max_candidates: int,
     logger: LoggerInterface,
     request_id: str,
-) -> str:
-    """후보 도구를 프롬프트 라인으로 변환. 상한 초과분은 절단 + 경고 로그.
-
-    fix-agent-planner-hitl: AgentComposer/AgentPlanner가 동일 포맷을 공유한다.
-    """
+) -> AliasBook:
+    """후보 → 번호 묶음. 상한 초과분은 절단 + 경고 로그."""
     selected = candidates[:max_candidates]
     if len(candidates) > max_candidates:
         logger.warning(
@@ -35,10 +54,49 @@ def build_candidates_block(
             total=len(candidates),
             max_candidates=max_candidates,
         )
-    return "\n".join(
-        f"- {c.tool_id} ({c.source}): {c.name} — {c.description}"
-        for c in selected
+    return build_alias_book([to_tool_candidate(c) for c in selected])
+
+
+def render_candidate_book(book: AliasBook) -> str:
+    return render_alias_lines(book, describe=lambda c: c.description)
+
+
+def build_candidates_block(
+    candidates: list[CandidateTool],
+    max_candidates: int,
+    logger: LoggerInterface,
+    request_id: str,
+) -> str:
+    """후보 도구 프롬프트 블록(번호 표기)."""
+    return render_candidate_book(
+        build_candidate_book(candidates, max_candidates, logger, request_id)
     )
+
+
+def label_tool_ids(book: AliasBook, tool_ids: list[str]) -> str:
+    """현재 도구·힌트 표기 — 후보면 ``[t3] 이름``, 아니면 후보 표기 그대로."""
+    labels = []
+    for raw in tool_ids:
+        tool_id = ComposePolicy.to_candidate_tool_id(raw)
+        labels.append(book.label(tool_id) or tool_id)
+    return ", ".join(labels)
+
+
+def resolve_tool_ids(
+    book: AliasBook,
+    raw_ids: list[str],
+    logger: LoggerInterface,
+    request_id: str,
+) -> list[str]:
+    """LLM 출력 번호·id → 원래 id. 이름 유일 보정이 일어나면 경고 로그."""
+    outcome = book.resolve_with_name_fallback(raw_ids)
+    if outcome.name_fixed:
+        logger.warning(
+            "Tool id name-fixed",
+            request_id=request_id,
+            fixed=[f"{raw} -> {target}" for raw, target in outcome.name_fixed],
+        )
+    return [str(i) for i in outcome.ids]
 
 
 class _CapabilityOutput(BaseModel):
@@ -46,14 +104,14 @@ class _CapabilityOutput(BaseModel):
 
     capability: str = Field(description="요청에서 분해한 단위 역량")
     matched_tool_ids: list[str] = Field(
-        description="이 역량을 커버하는 후보 tool_id 목록. 커버 불가면 빈 배열"
+        description="이 역량을 커버하는 후보 도구 번호(t1 등) 목록. 커버 불가면 빈 배열"
     )
     reason: str = Field(description="매칭 근거 또는 커버 불가 사유")
     suggestion: str = Field("", description="커버 불가 시 대안(예: 특정 MCP 서버 등록)")
 
 
 class _WorkerOutput(BaseModel):
-    tool_id: str = Field(description="후보 목록에 있는 tool_id 그대로 사용")
+    tool_id: str = Field(description="후보 도구 목록의 번호(t1, t2 …) 그대로")
     worker_id: str = Field(description="snake_case 워커 이름 e.g. search_worker")
     description: str = Field(description="이 워커가 담당하는 역할")
     sort_order: int = Field(description="실행 순서 (0부터 시작)")
@@ -88,7 +146,8 @@ class AgentComposer:
 {candidates_block}
 
 [규칙]
-- 후보 목록에 있는 tool_id만 workers에 사용하세요. 목록에 없는 도구를 지어내지 마세요.
+- 도구는 후보 목록의 번호(t1, t2 …)로만 가리키세요. workers의 tool_id와
+  matched_tool_ids에 번호를 쓰고, 번호를 새로 만들거나 도구를 지어내지 마세요.
 - 각 역량마다 matched_tool_ids를 반드시 인용하세요. 커버할 후보가 없으면
   matched_tool_ids를 빈 배열로 두고 reason에 사유, suggestion에 대안을 쓰세요.
 - workers에는 matched_tool_ids에 인용된 도구만 포함하세요.
@@ -115,7 +174,7 @@ class AgentComposer:
 [증분 수정 규칙]
 - 위 설정은 사용자가 이미 구성한 상태입니다. 사용자의 요청에서 명시적으로
   요구된 변경만 적용하고, 나머지 설정(도구 구성, 프롬프트의 목적·방향)은 유지하세요.
-- 유지할 기존 도구도 workers에 반드시 포함하세요 (누락하면 해제로 처리됩니다).
+- 유지할 기존 도구도 workers에 반드시 포함하세요 (번호로, 누락하면 해제로 처리됩니다).
 - system_prompt는 기존 내용을 바탕으로 요청된 변경만 반영해 다시 작성하세요.
 """
 
@@ -168,12 +227,16 @@ class AgentComposer:
             has_plan=plan is not None,
         )
         try:
-            block = self._build_candidates_block(candidates, request_id)
-            system = self._SYSTEM_PROMPT.format(candidates_block=block)
+            book = build_candidate_book(
+                candidates, self._max_candidates, self._logger, request_id
+            )
+            system = self._SYSTEM_PROMPT.format(
+                candidates_block=render_candidate_book(book)
+            )
             if current_config is not None:
-                system += self._build_current_config_block(current_config)
+                system += self._build_current_config_block(current_config, book)
             if plan is not None:
-                system += self._build_plan_block(plan)
+                system += self._build_plan_block(plan, book)
             messages: list[dict] = [{"role": "system", "content": system}]
             messages += history or []
             messages.append({"role": "user", "content": user_request})
@@ -183,6 +246,7 @@ class AgentComposer:
             # Plan SC-1: 관리자 설정 모델로 호출
             chain = await self._llm_resolver.structured(_ComposeOutput, request_id)
             output: _ComposeOutput = await chain.ainvoke(messages, config=config)
+            self._resolve_output(output, book, request_id)
             self._logger.info(
                 "AgentComposer done",
                 request_id=request_id,
@@ -225,32 +289,44 @@ class AgentComposer:
             config["callbacks"] = [tracer]
         return config
 
-    def _build_current_config_block(self, config: ComposeCurrentConfig) -> str:
+    def _resolve_output(
+        self, output: _ComposeOutput, book: AliasBook, request_id: str
+    ) -> None:
+        """번호 출력을 원래 id 로 (제자리). 후보 밖 값은 그대로 — 검증은 use case.
+
+        id 해석 뒤 자유 문장(시스템 프롬프트·흐름·설명)의 번호를 도구 이름으로
+        바꾼다 — 번호는 이 요청의 프롬프트 밖에서 의미가 없다(module-5 실측).
+        """
+        ids = resolve_tool_ids(
+            book, [w.tool_id for w in output.workers], self._logger, request_id
+        )
+        for worker, tool_id in zip(output.workers, ids):
+            worker.tool_id = tool_id
+        for cap in output.capabilities:
+            cap.matched_tool_ids = resolve_tool_ids(
+                book, cap.matched_tool_ids, self._logger, request_id
+            )
+        rename_aliases_in(book, output)
+
+    def _build_current_config_block(
+        self, config: ComposeCurrentConfig, book: AliasBook
+    ) -> str:
         """현재 폼 스냅샷을 증분 수정 컨텍스트 블록으로 변환.
 
         builder-doc-type-guard §2.1: 폼은 카탈로그 표기(`internal:x`)를 보낸다.
         후보 목록과 같은 표기로 보여 줘야 LLM 이 그 표기를 돌려주지 않는다.
         """
-        tools = [ComposePolicy.to_candidate_tool_id(t) for t in config.tool_ids]
         return self._CURRENT_CONFIG_BLOCK.format(
             name=config.name or "(미정)",
-            tools=", ".join(tools) if tools else "(없음)",
+            tools=label_tool_ids(book, config.tool_ids) or "(없음)",
             system_prompt=config.system_prompt or "(없음)",
         )
 
-    def _build_candidates_block(
-        self, candidates: list[CandidateTool], request_id: str
-    ) -> str:
-        """후보 도구 블록 — 공용 build_candidates_block에 위임."""
-        return build_candidates_block(
-            candidates, self._max_candidates, self._logger, request_id
-        )
-
-    def _build_plan_block(self, plan: BuildPlan) -> str:
+    def _build_plan_block(self, plan: BuildPlan, book: AliasBook) -> str:
         """Planner 빌드 계획을 프롬프트 블록으로 변환 (fix-agent-planner-hitl)."""
         hint_lines = "\n".join(
             f"- 역량→도구 방향: {h.capability}: "
-            f"{', '.join(h.suggested_tool_ids) or '(제안 없음)'}"
+            f"{label_tool_ids(book, h.suggested_tool_ids) or '(제안 없음)'}"
             + (f" ({h.note})" if h.note else "")
             for h in plan.tool_hints
         )

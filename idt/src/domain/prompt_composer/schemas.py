@@ -30,6 +30,8 @@ class ToolMeta:
     description: str
     source: str = "internal"  # "internal" | "mcp"
     server_name: str | None = None
+    # wizard-tool-dependencies §3.1 (Plan FR-07): 입력 인자 요약(없으면 None)
+    args_summary: str | None = None
 
 
 @dataclass(frozen=True)

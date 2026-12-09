@@ -55,6 +55,8 @@ class RolePlanOut(BaseModel):
     roles: list[RoleIn]
     parent_tool_ids: list[str] = Field(default_factory=list)
     note: str = ""
+    # wizard-tool-dependencies §4: parent_tool_ids 중 담당에 배정되지 않은 수집 도구
+    direct_tool_ids: list[str] = Field(default_factory=list)
 
 
 class AgentPipelineRequest(BaseModel):

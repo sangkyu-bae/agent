@@ -10,6 +10,7 @@ from src.application.agent_composer.schemas import (
     ClarifyingQuestionDto,
     ComposeAgentDraftResponse,
     ComposeAgentRequest,
+    ComposeCurrentConfig,
     MissingCapabilityDto,
 )
 from src.application.agent_builder.schemas import WorkerInfo
@@ -27,6 +28,7 @@ from src.domain.llm_model.interfaces import LlmModelRepositoryInterface
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.mcp_registry.interfaces import MCPServerRegistryRepositoryInterface
 from src.domain.tool_catalog.interfaces import ToolCatalogRepositoryInterface
+import re
 from typing import TYPE_CHECKING
 
 from src.domain.auth.entities import User
@@ -35,6 +37,7 @@ if TYPE_CHECKING:
     from src.application.tool_access.resolver import ToolAccessResolver
 
 _FALLBACK_NOTE = "MCP 도구 카탈로그 동기화 전 — 서버 단위 정보로 제안되었습니다."
+_NON_WORD = re.compile(r"\W+")
 
 
 class ComposeAgentUseCase:
@@ -94,7 +97,9 @@ class ComposeAgentUseCase:
                 plan=plan,
             )
             draft = self._assemble_draft(
-                output, candidates, fallback_note, request_id
+                output, candidates, fallback_note, request_id,
+                current_config=request.current_config,
+                user_request=request.user_request,
             )
             self._logger.info(
                 "ComposeAgentUseCase done",
@@ -265,6 +270,8 @@ class ComposeAgentUseCase:
         candidates: list[CandidateTool],
         fallback_note: str,
         request_id: str,
+        current_config: ComposeCurrentConfig | None = None,
+        user_request: str = "",
     ) -> ComposedDraft:
         candidates_by_id = {c.tool_id: c for c in candidates}
         notes = [n for n in (output.notes, fallback_note) if n]
@@ -272,6 +279,11 @@ class ComposeAgentUseCase:
         workers, modified = self._sanitize_workers(
             output, candidates_by_id, notes, request_id
         )
+        workers, restored = self._restore_lost_tools(
+            workers, current_config, user_request, candidates_by_id, notes,
+            request_id,
+        )
+        modified = modified or restored
 
         prompt, truncated = ComposePolicy.clamp_system_prompt(
             output.system_prompt, AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH
@@ -354,6 +366,57 @@ class ComposeAgentUseCase:
         for i, w in enumerate(final_workers):
             w.sort_order = i
         return final_workers, bool(dropped) or bool(cut) or mapping_changed
+
+    def _restore_lost_tools(
+        self,
+        workers: list[WorkerDefinition],
+        current_config: ComposeCurrentConfig | None,
+        user_request: str,
+        candidates_by_id: dict[str, CandidateTool],
+        notes: list[str],
+        request_id: str,
+    ) -> tuple[list[WorkerDefinition], bool]:
+        """Design Ref: wizard-tool-dependencies §2.2 (Plan FR-06, SC-4·5).
+
+        Fix 탭에서 현재 설정의 도구가 초안에 없으면: 제거를 요청하지 않았을 때
+        되살리고 "유지한 도구", 요청했거나 되살릴 수 없으면 "빠진 도구"로 알린다.
+        """
+        if current_config is None or not current_config.tool_ids:
+            return workers, False
+        lost = ComposePolicy.find_lost_tools(
+            current_config.tool_ids, [w.tool_id for w in workers]
+        )
+        if not lost:
+            return workers, False
+        restorable: list[str] = []
+        if not ComposePolicy.has_removal_intent(user_request):
+            room = max(AgentBuilderPolicy.MAX_TOOLS - len(workers), 0)
+            restorable = [t for t in lost if t in candidates_by_id][:room]
+        for tool_id in restorable:
+            workers.append(
+                self._restored_worker(candidates_by_id[tool_id], len(workers))
+            )
+        gone = [t for t in lost if t not in restorable]
+        if restorable:
+            notes.append(f"유지한 도구: {_names(restorable, candidates_by_id)}")
+            self._logger.info(
+                "Fix tab lost tools restored",
+                request_id=request_id,
+                restored=restorable,
+            )
+        if gone:
+            notes.append(f"빠진 도구: {_names(gone, candidates_by_id)}")
+        return workers, bool(restorable)
+
+    @staticmethod
+    def _restored_worker(candidate: CandidateTool, order: int) -> WorkerDefinition:
+        tail = candidate.tool_id.rsplit(":", 1)[-1]
+        return WorkerDefinition(
+            tool_id=candidate.tool_id,
+            worker_id=f"{_NON_WORD.sub('_', tail).strip('_').lower()}_worker",
+            description=candidate.name,
+            sort_order=order,
+        )
 
     @staticmethod
     def _dedupe_workers(
@@ -448,3 +511,10 @@ class ComposeAgentUseCase:
         if default is None:
             raise ValueError("기본 LLM 모델이 설정되지 않았습니다.")
         return default.id
+
+
+def _names(tool_ids: list[str], candidates_by_id: dict[str, CandidateTool]) -> str:
+    """안내 문구용 — 후보면 도구 이름, 아니면 id 그대로."""
+    return ", ".join(
+        candidates_by_id[t].name if t in candidates_by_id else t for t in tool_ids
+    )

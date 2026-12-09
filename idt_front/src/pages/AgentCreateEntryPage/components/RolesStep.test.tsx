@@ -113,4 +113,25 @@ describe('RolesStep', () => {
     renderStep({ isPending: true });
     expect(screen.getByRole('button', { name: '나누지 않기' })).toBeDisabled();
   });
+
+  // wizard-tool-dependencies Design §5.1 (T-17, FR-09)
+  it('담당에 배정되지 않은 도구는 "직접 사용" 줄에 보인다', () => {
+    renderStep({
+      plan: {
+        ...PLAN,
+        parent_tool_ids: ['internal:document_generator', 'mcp:news:search'],
+        direct_tool_ids: ['mcp:news:search'],
+      },
+      toolName: (id) => ({ ...NAMES, 'mcp:news:search': '뉴스 검색' })[id] ?? id,
+    });
+    const direct = screen.getByText('직접 사용:').parentElement as HTMLElement;
+    expect(direct).toHaveTextContent('뉴스 검색');
+    expect(direct).not.toHaveTextContent('문서생성기');
+    expect(screen.getAllByText('뉴스 검색')).toHaveLength(1);
+  });
+
+  it('직접 사용 도구가 없으면 그 줄을 그리지 않는다', () => {
+    renderStep();
+    expect(screen.queryByText('직접 사용:')).not.toBeInTheDocument();
+  });
 });

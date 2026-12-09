@@ -34,6 +34,12 @@ class ToolCandidate:
     """MCP 서버 설명(관리자 등록 텍스트). 셀렉터 묶음 머리말에 쓴다
     (tool-recommendation-coverage §3.2). 없으면 None."""
 
+    category: str | None = None
+    """카탈로그 분류(search/collect/analysis/action, 관리자 지정). 미분류 None.
+
+    역할 분담이 action 도구를 부모에 고정하는 데 쓴다
+    (wizard-tool-dependencies §3.1)."""
+
 
 @dataclass(frozen=True)
 class SelectionResult:

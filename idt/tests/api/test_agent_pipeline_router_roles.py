@@ -26,8 +26,9 @@ def _plan() -> RolePlan:
             RoleDraft("공시 담당", "공시 조사", ("mcp:dart:list",), "공시 지침"),
             RoleDraft("시세 담당", "주가 분석", ("mcp:kis:get_quote",), "시세 지침"),
         ),
-        parent_tool_ids=("internal:document_generator",),
+        parent_tool_ids=("internal:document_generator", "mcp:news:search"),
         note="합침",
+        direct_tool_ids=("mcp:news:search",),
     )
 
 
@@ -66,7 +67,10 @@ def test_roles_proposed_response_carries_plan() -> None:
     assert [r["name"] for r in plan["roles"]] == ["공시 담당", "시세 담당"]
     assert plan["roles"][1]["tool_ids"] == ["mcp:kis:get_quote"]
     assert plan["roles"][1]["instruction"] == "시세 지침"
-    assert plan["parent_tool_ids"] == ["internal:document_generator"]
+    assert plan["parent_tool_ids"] == [
+        "internal:document_generator", "mcp:news:search"]
+    # wizard-tool-dependencies FR-09: 담당에 배정되지 않아 직접 쓰는 도구
+    assert plan["direct_tool_ids"] == ["mcp:news:search"]
     assert plan["note"] == "합침"
 
 

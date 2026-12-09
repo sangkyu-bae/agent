@@ -107,9 +107,9 @@ async def test_parses_json_roles() -> None:
     assert [d.name for d in result.drafts] == ["공시 담당", "시세 담당"]
     assert result.drafts[0].tool_ids == ("mcp:dart:list_disclosures",)
     assert result.drafts[1].instruction == "현재가를 조회한다"
-    # 프롬프트에 후보 도구 id·요청 문장이 들어간다
+    # 프롬프트에 후보 도구(번호 표기, wizard-tool-dependencies)·요청 문장이 들어간다
     user_msg = llm.messages[-1][1]
-    assert "mcp:kis:get_quote" in user_msg and "시세 담당" in user_msg
+    assert "[t2] get_quote" in user_msg and "시세 담당" in user_msg
 
 
 async def test_parses_fenced_json() -> None:

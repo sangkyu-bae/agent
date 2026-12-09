@@ -60,6 +60,7 @@ class CatalogCandidateReader(ToolCandidateReaderPort):
                     source=_to_source(entry.source),
                     server_name=name,
                     server_description=description,
+                    category=entry.category,
                 )
             )
         return tuple(candidates)

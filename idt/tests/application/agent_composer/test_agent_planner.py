@@ -86,8 +86,9 @@ class TestAgentPlannerPlan:
         await planner.plan("봇 만들어줘", _candidates(), "req-1")
         messages = mock_llm.ainvoke.call_args[0][0]
         system_msg = next(m for m in messages if m["role"] == "system")
-        assert "internal_document_search" in system_msg["content"]
-        assert "tavily_search" in system_msg["content"]
+        # wizard-tool-dependencies: 번호 표기
+        assert "[t1] 내부 문서 검색" in system_msg["content"]
+        assert "[t2] Tavily 웹 검색" in system_msg["content"]
 
     @pytest.mark.asyncio
     async def test_questions_clamped_by_planner_contract(self):

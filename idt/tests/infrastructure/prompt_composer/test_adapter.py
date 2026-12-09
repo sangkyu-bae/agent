@@ -337,7 +337,8 @@ async def test_tools_block_omitted_when_no_tools():
 async def test_tools_block_lists_tool_ids():
     chain = _Chain(result=_valid_draft())
     await _adapter(chain).generate("요청", _METAS, None, [], "req-1")
-    assert "internal:excel_export" in chain.calls[0]["tools_block"]
+    # wizard-tool-dependencies: 실제 id 대신 번호 표기
+    assert "[t1] 엑셀 내보내기" in chain.calls[0]["tools_block"]
 
 
 async def test_tools_block_truncates_beyond_max_and_warns():
