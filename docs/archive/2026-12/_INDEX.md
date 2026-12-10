@@ -187,6 +187,6 @@
 | tool-recommendation-coverage | 비활성 서버에 속한 도구가 카탈로그에 남으면 위저드·셀렉터 묶음이 이름 없이 표시(G-7) | 경미 | 재현 시 |
 | tool-recommendation-coverage | wizard-tool-dependencies 는 `src/domain/tool_selection/aliasing.py` 재사용, 셀렉터 별칭 범위 제외(이름 보정·다른 4곳·Fix 탭 유실·인자 안내·역할 배정만) | 조율 | 그 사이클 Design 전 |
 | **wizard-tool-dependencies** | **배포: V120 → 백엔드 → 프론트, 배포 후 MCP 전체 동기화 1회**(인자 요약 채움 — 동기화 전에는 프롬프트 생성기 인자 안내가 비어 있음) | 배포 의존 | 다음 배포 |
-| wizard-tool-dependencies | 화면 확인 2건: 위저드 역할 카드 "직접 사용:" 줄, Fix 탭 유실 보정 notes("빠진 도구: …") | 화면 | 서버 재기동 후 |
-| wizard-tool-dependencies | 종목명 → 6자리 코드 도구 부재(DART `find_corp` 는 코드만 받음) — 이름으로 요청하면 CORP_NOT_FOUND, SC-2 부분 충족 원인 | 후속 후보 | 다음 사이클 후보 |
+| wizard-tool-dependencies | ~~화면 확인 2건: 위저드 역할 카드 "직접 사용:" 줄, Fix 탭 유실 보정 notes("빠진 도구: …")~~ **해소(2026-12-09)**: "직접 사용:" 줄 화면 확인, Fix 탭 안내는 module-5 실측으로 갈음 | 화면 | 완료 |
+| wizard-tool-dependencies | ~~종목명 → 6자리 코드 도구 부재~~ **해소**: dart-corp-name-search 사이클(DART `search_corp`, agent_mcp PR #9)에서 이름만 준 실런 통과 | 후속 후보 | 완료 |
 | wizard-tool-dependencies | M-3·M-4 composer·prompt adapter 묶음 머리말에 서버 이름·설명 미전달("MCP 도구 N") · M-2 되살림 상한 안내 중복 · M-6 제거 의도 정규식 넓음 · 설계 문서 v0.2 미반영 | 경미 | 위저드 작업 시 |
