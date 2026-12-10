@@ -161,6 +161,16 @@ class TestTokenRestore:
         use_case, agent, _, _ = _use_case(["[PH", "ONE_1]"])
         assert await _tokens(use_case, agent) == ["[PH", "ONE_1]"]
 
+    async def test_worker_stream_is_not_buffered_or_flushed(self):
+        """run-stream-subagent-noise T-9: 채팅 본문 밖 호출은 보류 꼬리도 남기지 않는다."""
+        masker = make_masker()
+        worker_events = [
+            _stream_event("끝 [PHO", run="llm-w", node="worker_x"),
+            _end_event(run="llm-w", node="worker_x"),
+        ]
+        use_case, agent, _, _ = _use_case([], masker=masker, extra=worker_events)
+        assert await _tokens(use_case, agent) == []
+
     async def test_model_end_without_pending_emits_nothing(self):
         masker = make_masker()
         use_case, agent, _, _ = _use_case(["안녕"], masker=masker)
