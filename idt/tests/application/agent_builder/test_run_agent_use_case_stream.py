@@ -476,6 +476,32 @@ class TestStreamTokenEvents:
         assert tokens[0].payload["node_name"] == "final_answer"
 
     @pytest.mark.asyncio
+    async def test_only_top_level_answer_node_tokens_are_emitted(self):
+        """run-stream-subagent-noise T-8: 워커·하위 그래프 토큰은 채팅 본문에 안 나간다."""
+        def ev(text, node, ns=None):
+            metadata = {"langgraph_node": node}
+            if ns:
+                metadata["langgraph_checkpoint_ns"] = ns
+            return {"event": "on_chat_model_stream", "name": "ChatOpenAI",
+                    "data": {"chunk": self._chunk_msg(text)},
+                    "metadata": metadata, "run_id": f"llm-{node}"}
+
+        events_in = [
+            ev('{"symbol": "005930"}', "worker_dart", "worker_dart:a"),
+            ev("하위", "direct_answer", "sub_x:a|direct_answer:b"),
+            ev("직답", "direct_answer", "direct_answer:c"),
+            ev("최종", "final_answer", "final_answer:d"),
+        ]
+        use_case, agent, _, _, _ = _make_stream_use_case(astream_event_list=events_in)
+        request = RunAgentRequest(query="x", user_id="user-1")
+
+        events = await _collect(use_case.stream(agent.id, request, "req-1"))
+
+        tokens = [e for e in events if e.event_type == AgentRunEventType.TOKEN]
+        assert [t.payload["chunk"] for t in tokens] == ["직답", "최종"]
+        assert {t.payload["node_name"] for t in tokens} == {"direct_answer", "final_answer"}
+
+    @pytest.mark.asyncio
     async def test_empty_chunk_is_skipped(self):
         events_in = [
             {"event": "on_chat_model_stream", "name": "ChatOpenAI",

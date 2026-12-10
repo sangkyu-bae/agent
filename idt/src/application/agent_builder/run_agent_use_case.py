@@ -80,6 +80,7 @@ from src.domain.approval.entity import (
 )
 from src.domain.approval.notice_policy import ApprovalPendingNoticePolicy
 from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
+from src.application.agent_builder.chat_stream_scope import is_chat_answer_stream
 from src.domain.approval.policies import ApprovalPolicy
 from src.infrastructure.approval.snapshot import SnapshotSerializer
 from src.domain.agent_builder.interfaces import AgentDefinitionRepositoryInterface
@@ -159,7 +160,6 @@ class _SeqCounter:
 class _StreamState:
     """stream() 실행 중 변경 가능한 누적 상태."""
 
-    token_acc: dict[str, list[str]] = field(default_factory=dict)
     node_start_ts: dict[str, datetime] = field(default_factory=dict)
     tool_start_ts: dict[str, datetime] = field(default_factory=dict)
     final_messages: list = field(default_factory=list)
@@ -1789,6 +1789,10 @@ class RunAgentUseCase:
         # 채팅에 흘리지 않는다 — 최종본은 ANSWER_COMPLETED 로 표시된다.
         if INTERNAL_LLM_TAG in (raw.get("tags") or []):
             return None
+        # Design Ref: run-stream-subagent-noise §2.2 — 워커·하위 에이전트 출력(도구 결과
+        # JSON 등)은 본문에 흘리지 않는다. PII 보류 버퍼도 만들지 않는다(T-9).
+        if not is_chat_answer_stream(raw):
+            return None
         chunk_obj = data.get("chunk")
         # content가 content block 리스트로 내려올 수 있어 평탄화 문자열로 정규화.
         # (정규화하지 않으면 WS payload에 list가 실려 프론트에서 [object Object]로 표시됨)
@@ -1805,13 +1809,12 @@ class RunAgentUseCase:
             chunk_text = state.pii_restorer.feed(key, chunk_text)
             if not chunk_text:
                 return None
-        return self._token_event(chunk_text, node_name, seq, run_id, state)
+        return self._token_event(chunk_text, node_name, seq, run_id)
 
     def _token_event(
         self, chunk_text: str, node_name: str,
-        seq: _SeqCounter, run_id: Optional[RunId], state: _StreamState,
+        seq: _SeqCounter, run_id: Optional[RunId],
     ) -> AgentRunEvent:
-        state.token_acc.setdefault(node_name, []).append(chunk_text)
         return self._build_event(
             seq, AgentRunEventType.TOKEN, run_id,
             {"chunk": chunk_text, "node_name": node_name},
@@ -1829,7 +1832,7 @@ class RunAgentUseCase:
         node_name = state.pii_token_nodes.pop(key, "unknown")
         if not tail:
             return None
-        return self._token_event(tail, node_name, seq, run_id, state)
+        return self._token_event(tail, node_name, seq, run_id)
 
     # ── analysis-data-continuity (스냅샷 수집·재주입) ────────────────────
 

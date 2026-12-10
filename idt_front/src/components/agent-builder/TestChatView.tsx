@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useAgentRunStream } from '@/hooks/useAgentRunStream';
+import MarkdownRenderer from '@/components/chat/MarkdownRenderer';
+import DocumentPreviewModal from '@/components/chat/DocumentPreviewModal';
+import ExcelPreviewModal from '@/components/chat/ExcelPreviewModal';
 import type { TestChatMessage } from '@/types/agentBuilder';
 
 interface TestChatViewProps {
@@ -115,17 +118,16 @@ const TestChatView = ({ mode, agentId, agentName }: TestChatViewProps) => {
                   </div>
                 </div>
               ) : (
+                // Design Ref: run-stream-subagent-noise §5.1 — 채팅과 같은 렌더러(링크·표·JWT 다운로드).
                 <div key={m.id} className="text-[14px] leading-[1.8] text-zinc-800">
-                  <p className="whitespace-pre-wrap">{m.content}</p>
+                  <MarkdownRenderer content={m.content} />
                 </div>
               ),
             )}
             {isStreaming && (
               <div className="text-[14px] leading-[1.8] text-zinc-800">
-                <p className="whitespace-pre-wrap">
-                  {liveText}
-                  <span className="ml-0.5 animate-pulse">▍</span>
-                </p>
+                {liveText && <MarkdownRenderer content={liveText} />}
+                <span className="ml-0.5 animate-pulse">▍</span>
               </div>
             )}
           </div>
@@ -153,6 +155,10 @@ const TestChatView = ({ mode, agentId, agentName }: TestChatViewProps) => {
         </div>
         <p className="mt-1.5 text-center text-[11px] text-zinc-400">Enter로 전송, Shift + Enter로 줄바꿈</p>
       </div>
+
+      {/* Analysis G-3: MarkdownRenderer 의 미리보기 버튼은 스토어만 연다 — 모달은 화면마다 마운트 */}
+      <ExcelPreviewModal />
+      <DocumentPreviewModal />
     </div>
   );
 };
