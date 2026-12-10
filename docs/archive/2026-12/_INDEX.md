@@ -36,6 +36,7 @@
 | agent-run-memory-extraction | completed | 99.2% (Check 95.6% → Act-1 Important 1·Minor 4, SC 4/5·SC-4 플래그 on 실대화 대기, 에이전트 대화 라우트 정상 답변 뒤 메모리 후보 추출·include_user_context 따름·경로별 정밀도 집계 스크립트, 일반 채팅 source_run_id 형식 결함 수정, PR #268) | 2026-12-07 | [agent-run-memory-extraction/](agent-run-memory-extraction/) |
 | tool-recommendation-coverage | completed | 98.3% (Check, Act 없음, SC 6/6, 4종×10회 기대 도구 40/40·형식 오류 0, ③ 재현율 0.17→1.0, 도구 목록 API mcp_server_name 추가, PR #272) | 2026-12-07 | [tool-recommendation-coverage/](tool-recommendation-coverage/) |
 | wizard-tool-dependencies | completed | 96.0% 런타임 포함 (Check 91.75% → Act-1 Important 1(인자 요약 타입뿐→docstring `Args:` 보충)·Minor 1(planner 번호 치환), SC 6/7·SC-2 부분(종목명→코드 도구 부재), 번호 별칭 4곳·이름 보정·문장 속 번호 치환·Fix 탭 유실 보정·V120 인자 요약·역할 "직접 사용", PR #275) | 2026-12-09 | [wizard-tool-dependencies/](wizard-tool-dependencies/) |
+| dart-corp-name-search | completed | 99.3% 런타임 포함 (Check 96.8% → Act-1 Important 2(Design 미반영)·Minor 1(hint exact 수를 잘린 목록에서 셈→`exact_total`), SC 7/7, DART `search_corp` 회사명→종목코드 후보·위저드 추천 0/5→5/5(설명 요약은 Args 앞 2문장·상세는 Returns 절)·이름만 준 실런 통과, 상장폐지는 안내만, agent_mcp PR #9·문서 PR #277) | 2026-12-10 | [dart-corp-name-search/](dart-corp-name-search/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -190,3 +191,7 @@
 | wizard-tool-dependencies | ~~화면 확인 2건: 위저드 역할 카드 "직접 사용:" 줄, Fix 탭 유실 보정 notes("빠진 도구: …")~~ **해소(2026-12-09)**: "직접 사용:" 줄 화면 확인, Fix 탭 안내는 module-5 실측으로 갈음 | 화면 | 완료 |
 | wizard-tool-dependencies | ~~종목명 → 6자리 코드 도구 부재~~ **해소**: dart-corp-name-search 사이클(DART `search_corp`, agent_mcp PR #9)에서 이름만 준 실런 통과 | 후속 후보 | 완료 |
 | wizard-tool-dependencies | M-3·M-4 composer·prompt adapter 묶음 머리말에 서버 이름·설명 미전달("MCP 도구 N") · M-2 되살림 상한 안내 중복 · M-6 제거 의도 정규식 넓음 · 설계 문서 v0.2 미반영 | 경미 | 위저드 작업 시 |
+| **dart-corp-name-search** | **배포: DART MCP 먼저 → idt MCP 동기화 1회**(카탈로그에 search_corp·새 설명 반영 — wizard-tool-dependencies 배포 후 동기화와 합칠 수 있음) | 배포 의존 | 다음 배포 |
+| dart-corp-name-search | 줄임말·통칭 미검색("현대차" → 현대차증권만, 현대자동차 못 찾음) — 약칭→정식명 별칭 표(데이터) | 후속 후보 | 다음 사이클 후보 |
+| dart-corp-name-search | 상장폐지 회사가 후보에 섞임("LG" → LG파워콤) — 지금은 hint·설명 안내만, 상장 여부 표시는 KIS 등 다른 서버 의존 검토 필요 | 후속 후보 | 다음 사이클 후보 |
+| dart-corp-name-search | 교훈: 새 MCP 도구 설명은 위저드 선별기(gpt-4o-mini, Args 앞 200자만 읽음)로 Design 단계에서 먼저 실측 — 요약에 규칙·확인 지시가 섞이면 0/8, 요약 2문장이면 18/18(분석 §5.1) | 규칙 후보 | MCP 개발 규칙 갱신 시(`/wiki update`) |
