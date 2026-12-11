@@ -38,6 +38,7 @@
 | wizard-tool-dependencies | completed | 96.0% 런타임 포함 (Check 91.75% → Act-1 Important 1(인자 요약 타입뿐→docstring `Args:` 보충)·Minor 1(planner 번호 치환), SC 6/7·SC-2 부분(종목명→코드 도구 부재), 번호 별칭 4곳·이름 보정·문장 속 번호 치환·Fix 탭 유실 보정·V120 인자 요약·역할 "직접 사용", PR #275) | 2026-12-09 | [wizard-tool-dependencies/](wizard-tool-dependencies/) |
 | dart-corp-name-search | completed | 99.3% 런타임 포함 (Check 96.8% → Act-1 Important 2(Design 미반영)·Minor 1(hint exact 수를 잘린 목록에서 셈→`exact_total`), SC 7/7, DART `search_corp` 회사명→종목코드 후보·위저드 추천 0/5→5/5(설명 요약은 Args 앞 2문장·상세는 Returns 절)·이름만 준 실런 통과, 상장폐지는 안내만, agent_mcp PR #9·문서 PR #277) | 2026-12-10 | [dart-corp-name-search/](dart-corp-name-search/) |
 | run-stream-subagent-noise | completed | 98% 런타임 포함 (Check 정적 98.8% → Act-1 실행 포함 95% → 화면 확인 후 98%, SC 7/7, 실행 중 채팅에는 최상위 답변 노드(final_answer·direct_answer) 토큰만 — 하위 그래프 판정은 `langgraph_checkpoint_ns` 의 `\|`, 실런 하위 워커 청크 5,638개 차단·화면 JSON 0회, 테스트 탭 MarkdownRenderer·미리보기 모달 마운트, 코드 PR #279) | 2026-12-10 | [run-stream-subagent-noise/](run-stream-subagent-noise/) |
+| sub-agent-handoff-quality | completed | 96.1% 런타임 포함 (Check 92.3% → Act-1 G-1 수치 대조 날짜 조각·`%` 오판·G-2 요약 '새로 계산 금지'·G-3 purpose summarizer, SC 7/7, 하위 참고자료 4,000자 절단 → 근거 예산 12,000자로 실 DART 재무 유지, 하위 결과 12,000자 초과 시 보조 LLM 요약+수치 대조+결정적 대체(실제 하위 답변 재요약 2/2 채택), 위저드·Fix 탭에 실제 하위 목록 전달, E2E ③ $0.660→$0.493·순이익 포함, PR #281) | 2026-12-11 | [sub-agent-handoff-quality/](sub-agent-handoff-quality/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -200,3 +201,8 @@
 | run-stream-subagent-noise | 채팅 마크다운 `**…(…)**한글` 굵게 미적용(닫는 `**` 앞 문장부호·뒤 글자, CommonMark 규칙) — 별표가 그대로 보임. 기존 결함 | 기존 결함 | 재현 시 |
 | run-stream-subagent-noise | 테스트 탭 docx 링크 클릭 → 실제 파일 저장 화면 확인(미리보기로 인증 조회만 확인, 저장은 F-1 단위 테스트로 갈음) | 화면 | 다음 화면 확인 때 |
 | run-stream-subagent-noise | 새 사용자용 답변 노드를 추가하면 `CHAT_ANSWER_NODES`(`chat_stream_scope.py`)에 넣어야 실행 중 스트리밍됨(계약 테스트 T-10 은 `final_answer` 이름만 잡음) | 규칙 후보 | 답변 노드 추가 시·`/wiki update` |
+| **sub-agent-handoff-quality** | **E2E 재실측 R-2·R-3**: Act-1 이후 실런으로 요약 채택 로그(`Sub-agent answer condensed`)와 `ai_llm_call.purpose=summarizer` 확인. Act-1 직후 실런은 측정 에이전트(gpt-5.1)가 OpenAI 크레딧 소진(429 insufficient_quota)으로 실패(run 73a86cac) — 단위 테스트 D-7·실 LLM 재요약 2/2 로 갈음 | 실측 | OpenAI 크레딧 충전 후 |
+| sub-agent-handoff-quality | G-4 단독 `POST /prompt-composer/compose`(위저드 밖)에도 '하위 담당 없음' 규칙이 붙음 — 하위 에이전트가 있는 에이전트에 쓰면 반대 지시. 생성기 roles·composer sub_agents 를 모름(None)/없음/있음 세 상태로 구분 | 경미 | 다음 사이클 후보 |
+| sub-agent-handoff-quality | G-8 참고자료 절단 시 원문 글자 수 로그 없음(실린 글자 수만) | 경미 | 관측성 보강 시 |
+| sub-agent-handoff-quality | 기존 에이전트에 저장된 프롬프트의 옛 담당 이름(재무·보고서 담당 등)은 그대로 — Fix 탭으로 한 번 다듬어야 정리됨 | 운영 안내 | 배포 후 |
+| sub-agent-handoff-quality | 교훈: LLM 출력 검증 규칙(수치 대조 등)은 손으로 만든 문자열만으로 테스트하지 말고 Design 단계에서 실데이터 1건으로 먼저 돌린다 — 원문 `2026-12-09` → 요약 `12-09` 변환을 놓쳐 첫 실측 요약 0/2 채택 | 규칙 후보 | `/wiki update` 시 |
