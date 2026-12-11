@@ -3216,6 +3216,36 @@ def _build_pipeline_role_planner(cfg):
         return NullRolePlanner()
 
 
+def _build_pipeline_sub_agent_matcher(cfg):
+    """위저드 기존 에이전트 하위 매처 (wizard-existing-subagent-recommend §2.3).
+
+    역할 계획기와 같은 경량 모델·팩토리를 쓴다. 미구성·조립 실패 시 Null 로 강하 —
+    추천 없이 진행한다(TOOLS 단계 상태는 셀렉터 결과 그대로).
+    """
+    from src.infrastructure.agent_create_pipeline.sub_agent_matcher import (
+        LLMSubAgentMatcher,
+        NullSubAgentMatcher,
+    )
+
+    logger = get_app_logger()
+    llm_model = _build_tool_selector_llm_model()
+    if llm_model is None:
+        logger.warning("Pipeline sub-agent matcher model unset — null matcher")
+        return NullSubAgentMatcher()
+    try:
+        return LLMSubAgentMatcher(
+            llm_factory=_pii_llm_factory,
+            llm_model=llm_model,
+            logger=logger,
+            timeout_sec=cfg.AGENT_PIPELINE_SUBAGENT_MATCHER_TIMEOUT_SEC,
+        )
+    except Exception as e:
+        logger.warning(
+            "Pipeline sub-agent matcher build failed — null matcher", exception=e
+        )
+        return NullSubAgentMatcher()
+
+
 def _build_search_pipeline_llm_model() -> LlmModel | None:
     """settings → search 파이프라인용 경량 LlmModel (DB 미등록 인라인 엔티티).
 
@@ -7172,6 +7202,10 @@ def create_app() -> FastAPI:
     if _pipeline_cfg.AGENT_PIPELINE_ENABLED and _prompt_f is not None:
         _pipeline_selector = _build_pipeline_tool_selector(_pipeline_cfg)
         _pipeline_role_planner = _build_pipeline_role_planner(_pipeline_cfg)
+        _pipeline_sub_agent_matcher = _build_pipeline_sub_agent_matcher(_pipeline_cfg)
+        from src.application.agent_create_pipeline.sub_agent_candidates import (
+            AvailableSubAgentCandidateReader,
+        )
         # 되묻기 상한의 단일 출처는 INTENT_* config 다 (Analysis G-02/G-03) —
         # 어댑터 프롬프트의 "남은 라운드"와 파이프라인 재clamp 가 같은 값을 본다.
         _pipeline_limits = IntentConfig().slot_limits()
@@ -7181,6 +7215,7 @@ def create_app() -> FastAPI:
             session: AsyncSession = Depends(get_session),
             compose_uc=Depends(_prompt_f),
             create_uc=Depends(_create_uc),
+            list_sub_agents_uc=Depends(_list_available_sub_agents_uc),
         ):
             # Depends 체인이 요청당 단일 세션을 공유한다 (DB-001 §10.4).
             return AgentCreatePipelineUseCase(
@@ -7207,6 +7242,11 @@ def create_app() -> FastAPI:
                 role_planner=_pipeline_role_planner,
                 # builder-doc-type-guard Act-1(G-1): 문서생성기 선택 시 문서 유형 초안
                 outline_draft_use_case=_pipeline_outline(),
+                # wizard-existing-subagent-recommend §2.3: 수동 하위 선택과 같은 범위
+                sub_agent_reader=AvailableSubAgentCandidateReader(
+                    list_use_case=list_sub_agents_uc, logger=logger
+                ),
+                sub_agent_matcher=_pipeline_sub_agent_matcher,
             )
 
         app.dependency_overrides[get_agent_pipeline_use_case] = _pipeline_factory

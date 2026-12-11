@@ -59,6 +59,26 @@ class RolePlanOut(BaseModel):
     direct_tool_ids: list[str] = Field(default_factory=list)
 
 
+class ExistingSubAgentIn(BaseModel):
+    """위저드가 체크한 기존 에이전트 에코 — wizard-existing-subagent-recommend §4.2.
+
+    서버는 신뢰하지 않는다: 접근 가능 목록과 다시 대조하고 이름·설명은 서버 값을 쓴다.
+    """
+
+    agent_id: str = Field(..., min_length=1, max_length=36)
+    task: str = Field("", max_length=200)
+
+
+class SubAgentSuggestionOut(BaseModel):
+    """하위로 쓸 만한 기존 에이전트 — 추천·확정본 공용 (§4.2)."""
+
+    agent_id: str
+    name: str
+    description: str
+    source_type: str
+    task: str
+
+
 class AgentPipelineRequest(BaseModel):
     """두 엔드포인트(동기/SSE) 공용 요청. 검증 규칙: Design §4.2."""
 
@@ -95,6 +115,12 @@ class AgentPipelineRequest(BaseModel):
 
     roles: list[RoleIn] = Field(default_factory=list, max_length=5)
     """확정 담당. roles_decided 이고 빈 배열이면 "나누지 않기"."""
+
+    # --- wizard-existing-subagent-recommend §4.2 (위저드 전용, 기본값=기존 동작) ---
+    existing_sub_agents: list[ExistingSubAgentIn] = Field(
+        default_factory=list, max_length=3
+    )
+    """도구 카드에서 체크한 기존 에이전트. 하위 합계 상한 3."""
 
     document_template: DocumentTemplateRequest | None = None
     """wizard-template-request §4.2 — 위저드 양식 카드가 확정한 템플릿.
@@ -177,3 +203,8 @@ class AgentPipelineResponse(BaseModel):
     # --- wizard-role-subagents §3.3 (additive) ---
     role_plan: RolePlanOut | None = None
     """roles_proposed: 제안 계획 / prompt_ready: 확정 계획 에코. 분할 없으면 null."""
+    # --- wizard-existing-subagent-recommend §4.2 (additive) ---
+    sub_agent_suggestions: list[SubAgentSuggestionOut] = Field(default_factory=list)
+    """tools_proposed: 하위로 쓸 만한 기존 에이전트 추천(최대 3). 그 외 빈 배열."""
+    existing_sub_agents: list[SubAgentSuggestionOut] = Field(default_factory=list)
+    """roles_proposed / prompt_ready: 접근 권한을 다시 확인한 확정 기존 에이전트."""

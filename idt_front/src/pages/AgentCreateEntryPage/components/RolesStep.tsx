@@ -14,6 +14,8 @@ interface RolesStepProps {
   onConfirm: (roles: PipelineRole[]) => void;
   /** 나누지 않고 하나의 에이전트로 진행한다. */
   onDecline: () => void;
+  /** wizard-existing-subagent-recommend: 이미 연결한 기존 에이전트 이름 (읽기 전용). */
+  existingNames?: string[];
 }
 
 const MIN_ROLES = 2;
@@ -45,6 +47,7 @@ const RolesStep = ({
   locked = false,
   onConfirm,
   onDecline,
+  existingNames = [],
 }: RolesStepProps) => {
   const [removed, setRemoved] = useState<string[]>([]);
   const kept = plan.roles.filter((r) => !removed.includes(r.name));
@@ -72,6 +75,12 @@ const RolesStep = ({
           </p>
         )}
       </div>
+
+      {existingNames.length > 0 && (
+        <p className="text-[12.5px] text-zinc-600">
+          기존 에이전트: {existingNames.join(', ')}
+        </p>
+      )}
 
       {plan.note && (
         <div

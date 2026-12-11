@@ -25,5 +25,8 @@ class AgentPipelineConfig(BaseSettings):
     # wizard-role-subagents §2.3: 역할 계획은 담당별 지침까지 쓰므로 셀렉터보다
     # 길다. 넘기면 분할 없이 진행(degraded).
     AGENT_PIPELINE_ROLE_PLANNER_TIMEOUT_SEC: float = 30.0
+    # wizard-existing-subagent-recommend §10.3: 이름·설명만 보는 짧은 매칭.
+    # 넘기면 추천 없이 진행(TOOLS 단계 상태에는 영향 없음).
+    AGENT_PIPELINE_SUBAGENT_MATCHER_TIMEOUT_SEC: float = 20.0
 
     model_config = {"env_file": ".env", "extra": "ignore"}
