@@ -350,6 +350,8 @@ class TestSubAgentContextWiring:
             token_limit=50000,
             # subagent-wiki-scope §2.1: 하위 그래프 구간의 위키 조회 기준 = 하위 에이전트
             wiki_agent_id=worker.ref_agent_id,
+            # sub-agent-handoff-quality §3.3: 하위 결과 요약 로그용
+            request_id="req-1",
         )
 
     @pytest.mark.asyncio
@@ -415,3 +417,48 @@ class TestSubAgentContextWiring:
         assert sub_graph.ainvoke.call_args.args[0]["messages"][-1]["content"] == (
             "[현재 작업]\nw1 결과를 3줄로 요약"
         )
+
+
+# sub-agent-handoff-quality §8.1 W-1·W-2: 하위 결과는 요약기를 거쳐 부모에 실린다.
+class TestSubAgentAnswerCondenserWiring:
+    @pytest.mark.asyncio
+    async def test_w1_condenser_output_becomes_parent_message(self):
+        from src.application.agent_builder.sub_agent_answer_condenser import (
+            CondensedAnswer,
+        )
+
+        compiler, _ = _make_compiler_with_repo()
+        condenser = MagicMock()
+        condenser.condense = AsyncMock(
+            return_value=CondensedAnswer("줄인 결과", "summary", "", 999)
+        )
+        compiler._sub_agent_answer_condenser = condenser
+
+        out = await compiler._wrap_sub_agent(
+            "sub_w", _sub_graph_returning("긴 원문"), request_id="req-9"
+        )(_parent_state())
+
+        assert out["messages"][0].content == "줄인 결과"
+        args = condenser.condense.call_args.args
+        assert args[0] == "긴 원문" and args[2] == "sub_w" and args[3] == "req-9"
+
+    @pytest.mark.asyncio
+    async def test_w2_without_condenser_keeps_raw_answer(self):
+        compiler, _ = _make_compiler_with_repo()
+
+        out = await compiler._wrap_sub_agent(
+            "sub_w", _sub_graph_returning("원문 그대로")
+        )(_parent_state())
+
+        assert out["messages"][0].content == "원문 그대로"
+
+    def test_constructor_accepts_condenser(self):
+        condenser = MagicMock()
+        compiler = WorkflowCompiler(
+            tool_factory=MagicMock(),
+            llm_factory=MagicMock(spec=LLMFactoryInterface),
+            logger=MagicMock(),
+            sub_agent_answer_condenser=condenser,
+        )
+        assert compiler._sub_agent_answer_condenser is condenser
+

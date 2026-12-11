@@ -112,8 +112,30 @@ describe('FixAgentPanel (fix-agent-composer F3~F6)', () => {
       tool_ids: ['excel_export'],
       llm_model_id: 'model-default', // model_name → id 매핑
       temperature: 0.7,
+      sub_agents: [],
     });
     expect(captured[0].history).toBeNull();
+  });
+
+  it('F3(sub-agent-handoff-quality): 연결된 하위 에이전트를 current_config.sub_agents 로 보낸다', async () => {
+    const captured = captureCompose();
+    renderPanel({
+      form: {
+        ...form,
+        subAgents: [
+          { ref_agent_id: 'a1', name: '공시·재무 담당', description: '공시와 재무 조회' },
+          { ref_agent_id: 'a2', name: '시세 담당', description: '주가 조회' },
+        ],
+      },
+    });
+
+    await userEvent.type(screen.getByRole('textbox'), '프롬프트 간결하게{enter}');
+    expect(await screen.findByRole('button', { name: '적용하기' })).toBeInTheDocument();
+
+    expect(captured[0].current_config?.sub_agents).toEqual([
+      { name: '공시·재무 담당', description: '공시와 재무 조회' },
+      { name: '시세 담당', description: '주가 조회' },
+    ]);
   });
 
   it('F5: 두 번째 전송의 history에 이전 user 턴과 assistant 초안 요약이 포함된다', async () => {

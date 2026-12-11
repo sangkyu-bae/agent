@@ -11,6 +11,7 @@ from src.application.agent_composer.composer import (
     build_candidate_book,
     label_tool_ids,
     render_candidate_book,
+    render_sub_agents_block,
     resolve_tool_ids,
 )
 from src.application.agent_composer.interfaces import PlanResult
@@ -179,7 +180,7 @@ class AgentPlanner:
                 name=current_config.name or "(미정)",
                 tools=label_tool_ids(book, current_config.tool_ids) or "(없음)",
                 system_prompt=current_config.system_prompt or "(없음)",
-            )
+            ) + render_sub_agents_block(current_config)
         user_content = user_request
         if answers:
             qa_lines = "\n".join(

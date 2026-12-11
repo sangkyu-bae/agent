@@ -6,6 +6,13 @@ from pydantic import BaseModel, Field
 from src.application.agent_builder.schemas import WorkerInfo
 
 
+class ComposeSubAgent(BaseModel):
+    """폼에 연결된 하위 에이전트 (sub-agent-handoff-quality §3.5)."""
+
+    name: str = Field(..., max_length=200)
+    description: str = Field("", max_length=500)
+
+
 class ComposeCurrentConfig(BaseModel):
     """증분 수정용 현재 폼 스냅샷 (fix-agent-composer). 모두 optional — 빈 폼 허용."""
 
@@ -14,6 +21,9 @@ class ComposeCurrentConfig(BaseModel):
     tool_ids: list[str] = Field(default_factory=list, max_length=10)
     llm_model_id: str | None = None
     temperature: float | None = Field(None, ge=0.0, le=2.0)
+    # sub-agent-handoff-quality FR-09: 프롬프트의 담당 설명을 실제 구성과 맞추려고
+    # 현재 연결된 하위 에이전트를 함께 받는다. 없으면 빈 목록(기존 클라이언트 호환).
+    sub_agents: list[ComposeSubAgent] = Field(default_factory=list, max_length=10)
 
 
 class ComposeHistoryTurn(BaseModel):

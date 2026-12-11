@@ -80,9 +80,17 @@ def legacy_input(messages: list) -> SubAgentInput:
 class TaskWithOriginStrategy:
     """기본 전략: [원 질문] + [참고 자료] + [현재 작업(+재시도 사유)]."""
 
-    def __init__(self, policy: SubAgentContextPolicy | None = None) -> None:
+    def __init__(
+        self,
+        policy: SubAgentContextPolicy | None = None,
+        *,
+        reference_max_chars: int | None = None,
+    ) -> None:
+        # Design Ref: sub-agent-handoff-quality §3.1 — 참고자료 상한은 설정값
+        # (sub_agent_reference_max_chars). None 이면 정책 기본값.
         self._policy = policy or SubAgentContextPolicy(
-            feedback_prefixes=(QUALITY_FEEDBACK_PREFIX,)
+            feedback_prefixes=(QUALITY_FEEDBACK_PREFIX,),
+            reference_max_chars=reference_max_chars,
         )
 
     def build(self, state: SupervisorState, worker_id: str) -> SubAgentInput:

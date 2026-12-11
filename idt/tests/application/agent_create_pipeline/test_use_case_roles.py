@@ -50,9 +50,10 @@ class FakeRolePlanner:
 class AppendixComposeUC(FakeComposeUC):
     """appendix 를 받는 compose (실제 ComposePromptUseCase 계약)."""
 
-    async def compose(self, *, appendix="", **kwargs):
+    async def compose(self, *, appendix="", roles=(), **kwargs):
         result = await super().compose(**kwargs)
         self.compose_calls[-1]["appendix"] = appendix
+        self.compose_calls[-1]["roles"] = roles
         return result
 
 
@@ -224,3 +225,19 @@ async def test_without_planner_explicit_request_degrades() -> None:
     outcome = _outcome(await _run_r2(use_case))
     assert outcome.status == "prompt_ready"
     assert _roles_step(outcome).status is StageStatus.DEGRADED
+
+
+# sub-agent-handoff-quality §3.4 G-3 — 역할 계획을 프롬프트 생성 입력으로
+async def test_g3_role_plan_names_are_passed_as_roles() -> None:
+    use_case, fakes = _pipeline()
+    await _run_r2(use_case, roles_decided=True, roles=_drafts())
+    call = fakes["compose"].compose_calls[0]
+    assert [name for name, _ in call["roles"]] == ["공시·재무 담당", "시세 담당"]
+
+
+async def test_g3_without_split_roles_not_passed() -> None:
+    use_case, fakes = _pipeline()
+    await _run_r2(use_case, roles_decided=True, roles=())
+    calls = fakes["compose"].compose_calls
+    assert calls[0]["roles"] == ()
+

@@ -61,6 +61,27 @@ def render_candidate_book(book: AliasBook) -> str:
     return render_alias_lines(book, describe=lambda c: c.description)
 
 
+def render_sub_agents_block(config: ComposeCurrentConfig) -> str:
+    """현재 연결된 하위 에이전트 — sub-agent-handoff-quality §3.5 (Plan FR-09).
+
+    Fix 탭에서 프롬프트를 고칠 때 composer·planner 가 실제 하위 구성을 몰라
+    없는 "재무 담당" 등을 적었다. 목록을 주고, 없으면 담당·위임을 쓰지 않게 한다.
+    """
+    if not config.sub_agents:
+        return (
+            "\n[연결된 하위 에이전트]\n"
+            "- 이 에이전트에는 연결된 하위 에이전트가 없습니다. 시스템 프롬프트에 "
+            "하위 담당·위임 구성을 만들거나 언급하지 마세요.\n"
+        )
+    lines = "\n".join(f"- {s.name}: {s.description}" for s in config.sub_agents)
+    return (
+        "\n[연결된 하위 에이전트]\n"
+        f"{lines}\n"
+        "- 시스템 프롬프트의 담당·위임 설명은 이 목록과 일치시키세요. "
+        "목록에 없는 담당을 만들거나 언급하지 마세요.\n"
+    )
+
+
 def build_candidates_block(
     candidates: list[CandidateTool],
     max_candidates: int,
@@ -320,7 +341,7 @@ class AgentComposer:
             name=config.name or "(미정)",
             tools=label_tool_ids(book, config.tool_ids) or "(없음)",
             system_prompt=config.system_prompt or "(없음)",
-        )
+        ) + render_sub_agents_block(config)
 
     def _build_plan_block(self, plan: BuildPlan, book: AliasBook) -> str:
         """Planner 빌드 계획을 프롬프트 블록으로 변환 (fix-agent-planner-hitl)."""

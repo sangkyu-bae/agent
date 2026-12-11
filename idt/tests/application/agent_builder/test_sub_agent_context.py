@@ -169,7 +169,19 @@ class TestTaskWithOriginStrategy:
                    task="t"),
             SELF,
         )
-        assert "ABC" + SubAgentContextPolicy.TRUNCATED_NOTE in _contents(out)[1]
+        # sub-agent-handoff-quality §3.1: 앞부분만 남기던 절단 대신 근거 예산 정책
+        assert "ABCDE" not in _contents(out)[1]
+        assert "(절단)" in out.summary
+
+    def test_상한을_생성자로_받는다(self):
+        """sub-agent-handoff-quality §3.1 — 설정값(참고자료 상한)을 전략이 받는다."""
+        strategy = TaskWithOriginStrategy(reference_max_chars=5)
+        out = strategy.build(
+            _state([HumanMessage(content="q"), AIMessage(content="A" * 50, name="w1")],
+                   task="t"),
+            SELF,
+        )
+        assert "A" * 50 not in _contents(out)[1]
         assert "(절단)" in out.summary
 
 

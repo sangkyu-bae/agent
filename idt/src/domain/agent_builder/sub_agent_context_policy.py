@@ -10,6 +10,10 @@ QG 피드백 접두는 application 상수라 생성자로 주입받는다 (D-09)
 """
 from dataclasses import dataclass
 
+from src.domain.agent_builder.evidence_budget_policy import (
+    EvidenceBudgetPolicy,
+    EvidenceItem,
+)
 from src.domain.conversation.analysis_snapshot_policy import AnalysisSnapshotPolicy
 
 _ROLE_ALIASES: dict[str, str] = {"human": "user", "assistant": "ai"}
@@ -34,15 +38,27 @@ class ReferenceBlock:
     truncated: bool
 
 
+@dataclass(frozen=True)
+class _ReferenceBudget(EvidenceBudgetPolicy):
+    """참고자료 형식(`[이름 산출]`, `---`)에 맞춘 근거 예산 정책.
+
+    Design Ref: sub-agent-handoff-quality §3.1 — 앞·뒤 보존·담당별 몫은
+    EvidenceBudgetPolicy 그대로 쓰고 머리말·구분자만 기존 참고자료 형식으로.
+    """
+
+    HEADER_FORMAT = "[{name} 산출]\n"
+    SEPARATOR = "\n---\n"
+
+
 class SubAgentContextPolicy:
-    DEFAULT_REFERENCE_MAX_CHARS = 4000
+    # sub-agent-handoff-quality §3.1: 4,000 → 12,000 (설정 키로 덮어씀)
+    DEFAULT_REFERENCE_MAX_CHARS = 12000
 
     ORIGIN_LABEL = "[원 질문]"
     REFERENCE_LABEL = "[참고 자료 — 상위 에이전트가 이번 요청에서 이미 수집한 결과]"
     REFERENCE_GUIDE = "아래 자료는 참고용입니다. 필요한 경우에만 다시 수집하세요."
     TASK_LABEL = "[현재 작업]"
     RETRY_LABEL = "[재시도 사유]"
-    TRUNCATED_NOTE = "…(절단됨)"
     _ITEM_SEPARATOR = "\n---\n"
 
     def __init__(
@@ -111,38 +127,29 @@ class SubAgentContextPolicy:
 
     # ── R5 ────────────────────────────────────────────────────────
     def render_references(self, refs: list[MessageView]) -> ReferenceBlock:
-        """최신 산출부터 예산을 채우고 시간순으로 렌더한다 (D-02)."""
-        picked, total, truncated = self._pick_within_budget(refs)
-        if not picked:
-            return ReferenceBlock(text="", item_count=0, total_chars=0,
-                                  truncated=truncated)
-        items = self._ITEM_SEPARATOR.join(
-            f"[{name} 산출]\n{body}" for name, body in picked
-        )
-        text = f"{self.REFERENCE_LABEL}\n{self.REFERENCE_GUIDE}\n\n{items}"
-        return ReferenceBlock(text=text, item_count=len(picked),
-                              total_chars=total, truncated=truncated)
+        """다른 담당 산출을 시간순으로 렌더한다.
 
-    def _pick_within_budget(
-        self, refs: list[MessageView]
-    ) -> tuple[list[tuple[str, str]], int, bool]:
-        """(시간순 [(name, body)], 실린 본문 글자 수, 절단·드롭 여부)."""
-        remaining = self.reference_max_chars
-        picked: list[tuple[str, str]] = []
-        total = 0
-        for view in reversed(refs):
-            content = view.content
-            if len(content) <= remaining:
-                picked.append((view.name, content))
-                remaining -= len(content)
-                total += len(content)
-                continue
-            if not picked:
-                # 최신 1건이 혼자 상한 초과 — 앞부분만 싣는다.
-                picked.append((view.name, content[:remaining] + self.TRUNCATED_NOTE))
-                total += remaining
-            return list(reversed(picked)), total, True
-        return list(reversed(picked)), total, False
+        Plan SC-1: 상한을 넘으면 산출을 버리거나 앞부분만 남기지 않고,
+        근거 예산 정책으로 담당마다 앞·뒤를 보존한다. 상한 이하면 기존과 같다.
+        """
+        if not refs:
+            return ReferenceBlock(text="", item_count=0, total_chars=0,
+                                  truncated=False)
+        total = sum(len(view.content) for view in refs)
+        if total <= self.reference_max_chars:
+            items = self._ITEM_SEPARATOR.join(
+                f"[{view.name} 산출]\n{view.content}" for view in refs
+            )
+            return ReferenceBlock(text=self._wrap(items), item_count=len(refs),
+                                  total_chars=total, truncated=False)
+        result = _ReferenceBudget(max_chars=self.reference_max_chars).render(
+            [EvidenceItem(name=view.name, body=view.content) for view in refs]
+        )
+        return ReferenceBlock(text=self._wrap(result.text), item_count=len(refs),
+                              total_chars=result.kept_body_chars, truncated=True)
+
+    def _wrap(self, items: str) -> str:
+        return f"{self.REFERENCE_LABEL}\n{self.REFERENCE_GUIDE}\n\n{items}"
 
     # ── R6/R7 ─────────────────────────────────────────────────────
     def detect_retry_feedback(self, views: list[MessageView]) -> str:

@@ -402,8 +402,15 @@ class AgentCreatePipelineUseCase:
         )
         # wizard-role-subagents §3.5: 분할 시 부모 도구만으로 조립 + 담당 위임 부록.
         # appendix 는 분할 때만 넘긴다(다른 compose 구현·기존 호출과 호환).
+        # sub-agent-handoff-quality §3.4: 같은 역할 계획을 프롬프트 생성 입력으로도
+        # 넘겨 "보고서 담당" 처럼 실제로 없는 담당을 적지 않게 한다.
         extra = (
-            {"appendix": RoleSplitPolicy.render_parent_appendix(ctx.role_plan)}
+            {
+                "appendix": RoleSplitPolicy.render_parent_appendix(ctx.role_plan),
+                "roles": tuple(
+                    (r.name, r.description) for r in ctx.role_plan.roles
+                ),
+            }
             if ctx.role_plan is not None
             else {}
         )
