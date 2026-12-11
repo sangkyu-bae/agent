@@ -1422,7 +1422,7 @@ describe('AgentBuilderPage 편집 진입 (agent-edit-entry)', () => {
     expect(location()).toBe('/chatpage');
   });
 
-  it('C9: returnTo 가 있으면 저장 성공 [확인] 시 그 경로로 돌아간다', async () => {
+  it('C9: returnTo 가 있으면 저장 성공 [목록으로] 시 그 경로로 돌아간다', async () => {
     editEntryHandlers();
     const user = userEvent.setup();
     renderAt('/agent-builder?edit=a-9&returnTo=%2Fagents%2Fa-9%2Fworkspace');
@@ -1432,9 +1432,28 @@ describe('AgentBuilderPage 편집 진입 (agent-edit-entry)', () => {
 
     await user.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByText('에이전트가 성공적으로 수정되었습니다.');
-    await user.click(screen.getByRole('button', { name: '확인' }));
+    // builder-save-robustness FR-06 — 기존 [확인]의 복귀 동작은 [목록으로]가 맡는다
+    await user.click(screen.getByRole('button', { name: '목록으로' }));
 
     expect(location()).toBe('/agents/a-9/workspace');
+  });
+
+  it('C9b: 수정 저장 후 [테스트하기]는 returnTo 로 떠나지 않고 테스트 탭을 연다 (builder-save-robustness)', async () => {
+    editEntryHandlers();
+    const user = userEvent.setup();
+    renderAt('/agent-builder?edit=a-9&returnTo=%2Fagents%2Fa-9%2Fworkspace');
+    await waitFor(() =>
+      expect(screen.getByLabelText('에이전트 이름')).toHaveValue('수정용 봇'),
+    );
+
+    await user.click(screen.getByRole('button', { name: '설정' }));
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await screen.findByText('에이전트가 성공적으로 수정되었습니다.');
+    await user.click(screen.getByRole('button', { name: '테스트하기' }));
+
+    expect(location()).not.toBe('/agents/a-9/workspace');
+    expect(screen.getByLabelText('에이전트 이름')).toHaveValue('수정용 봇');
+    expect(screen.getByRole('button', { name: '테스트' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('C10: returnTo 가 없으면 [취소] 시 목록으로 가고 URL 파라미터를 지운다', async () => {
@@ -1690,5 +1709,193 @@ describe('AgentBuilderPage 하위 에이전트 초안 저장', () => {
     await user.click(screen.getByRole('button', { name: /저장/ }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).not.toHaveProperty('new_sub_agents');
+  });
+});
+
+// ── builder-save-robustness §8.3 — 지침 상한·저장 후 이동·초안 보류 ─────────
+
+describe('AgentBuilderPage 저장 흐름 (builder-save-robustness)', () => {
+  const CREATED = {
+    agent_id: 'a-new',
+    name: '테스트 에이전트',
+    system_prompt: '테스트 지침',
+    tool_ids: [],
+    workers: [],
+    flow_hint: '',
+    llm_model_id: 'model-1',
+    visibility: 'private',
+    temperature: 0.7,
+    max_iterations: 25,
+    created_at: '2026-12-11T00:00:00Z',
+    has_sub_agents: false,
+  };
+
+  /** 생성 성공 + 생성한 에이전트 상세(수정 화면 진입용) */
+  const createFlowHandlers = () => {
+    const calls = { creates: 0, detail: 0 };
+    server.use(
+      http.get('*/api/v1/tool-catalog', () => HttpResponse.json(CATALOG)),
+      http.get('*/api/v1/llm-models', () => HttpResponse.json(LLM_MODELS)),
+      http.get('*/api/v1/agents', () =>
+        HttpResponse.json({ agents: [], total: 0, page: 1, size: 20 }),
+      ),
+      http.post('*/api/v1/agents', () => {
+        calls.creates += 1;
+        return HttpResponse.json(CREATED);
+      }),
+      http.get('*/api/v1/agents/a-new', () => {
+        calls.detail += 1;
+        return HttpResponse.json({
+          ...EDIT_DETAIL,
+          agent_id: 'a-new',
+          name: '저장된 봇',
+          system_prompt: '테스트 지침',
+        });
+      }),
+    );
+    return calls;
+  };
+
+  const pressed = (name: string) =>
+    screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+  afterEach(() => useAgentDraftStore.getState().clearPendingIntent());
+
+  it('F-3: 지침이 8,000자를 넘으면 서버에 보내지 않고 안내한다 (SC-6)', async () => {
+    const calls = createFlowHandlers();
+    const user = userEvent.setup();
+    renderPage();
+    await enterCreateView(user);
+    fireEvent.change(screen.getByLabelText('지침'), {
+      target: { value: '가'.repeat(8001) },
+    });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(
+      await screen.findByText('지침은 8,000자 이하로 입력해주세요 (현재 8,001자).'),
+    ).toBeInTheDocument();
+    expect(calls.creates).toBe(0);
+  });
+
+  it('F-3b: 정확히 8,000자는 저장된다', async () => {
+    const calls = createFlowHandlers();
+    const user = userEvent.setup();
+    renderPage();
+    await enterCreateView(user);
+    fireEvent.change(screen.getByLabelText('지침'), {
+      target: { value: '가'.repeat(8000) },
+    });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(calls.creates).toBe(1));
+  });
+
+  it('F-4: 생성 성공 → [테스트하기] → 저장한 에이전트 수정 화면 + 테스트 탭 (SC-5)', async () => {
+    const calls = createFlowHandlers();
+    const user = userEvent.setup();
+    renderPage();
+    await enterCreateView(user);
+    // 다른 탭을 보고 있어도 [테스트하기]는 테스트 탭으로 돌린다
+    await user.click(screen.getByRole('button', { name: '오프너' }));
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await screen.findByText(/에이전트가 성공적으로 등록되었습니다/);
+
+    await user.click(screen.getByRole('button', { name: '테스트하기' }));
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('새 에이전트')).toHaveValue('저장된 봇'),
+    );
+    expect(calls.detail).toBeGreaterThan(0);
+    expect(pressed('테스트')).toBe('true');
+    expect(screen.queryByRole('button', { name: '새 에이전트' })).toBeNull();
+  });
+
+  it('F-5: 생성 성공 → [목록으로] → 목록 (SC-5)', async () => {
+    createFlowHandlers();
+    const user = userEvent.setup();
+    renderPage();
+    await enterCreateView(user);
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await screen.findByText(/에이전트가 성공적으로 등록되었습니다/);
+
+    await user.click(screen.getByRole('button', { name: '목록으로' }));
+
+    expect(await screen.findByRole('button', { name: '새 에이전트' })).toBeInTheDocument();
+  });
+
+  it('F-5c: 생성 성공 대화상자를 닫으면(ESC) 목록으로 가지 않고 수정 화면에 머문다', async () => {
+    const calls = createFlowHandlers();
+    const user = userEvent.setup();
+    renderPage();
+    await enterCreateView(user);
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await screen.findByText(/에이전트가 성공적으로 등록되었습니다/);
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('새 에이전트')).toHaveValue('저장된 봇'),
+    );
+    // 다시 저장해도 새로 만들지 않는다(수정 화면)
+    expect(calls.creates).toBe(1);
+    expect(screen.queryByRole('button', { name: '새 에이전트' })).toBeNull();
+  });
+
+  it('F-6/F-7: 모델 목록 조회 실패면 초안을 보류하고, 다시 시도 성공 시 적용한다 (SC-4)', async () => {
+    server.use(
+      http.get('*/api/v1/tool-catalog', () => HttpResponse.json(CATALOG)),
+      http.get('*/api/v1/llm-models', () => HttpResponse.json({}, { status: 500 })),
+      http.get('*/api/v1/agents', () =>
+        HttpResponse.json({ agents: [], total: 0, page: 1, size: 20 }),
+      ),
+    );
+    useAgentDraftStore.getState().setPendingIntent({
+      kind: 'wizard',
+      result: {
+        systemPrompt: '보류된 위저드 지침', promptEdited: false, toolIds: [],
+        suggestedName: '보류 봇', sessionId: null, versionId: null,
+      },
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(
+      await screen.findByText('모델·도구 목록을 불러오지 못해 초안을 아직 적용하지 않았습니다.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('지침')).toBeNull();
+    expect(useAgentDraftStore.getState().pendingIntent).not.toBeNull();
+
+    // 재조회 성공 → 초안 적용(모델 포함). 실제 응답 형태({ models })로 돌려줘야 select 가 목록을 얻는다
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.get('*/api/v1/llm-models', () => HttpResponse.json({ models: LLM_MODELS })),
+      http.post('*/api/v1/agents', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(CREATED);
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('지침')).toHaveValue('보류된 위저드 지침'),
+    );
+    expect(useAgentDraftStore.getState().pendingIntent).toBeNull();
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body!.llm_model_id).toBe('model-1');
+  });
+
+  it('F-6b: 보류할 초안이 없으면 목록 조회 실패여도 기존처럼 목록을 보인다', async () => {
+    server.use(
+      http.get('*/api/v1/tool-catalog', () => HttpResponse.json(CATALOG)),
+      http.get('*/api/v1/llm-models', () => HttpResponse.json({}, { status: 500 })),
+      http.get('*/api/v1/agents', () =>
+        HttpResponse.json({ agents: [], total: 0, page: 1, size: 20 }),
+      ),
+    );
+    renderPage();
+    expect(await screen.findByRole('button', { name: '새 에이전트' })).toBeInTheDocument();
+    expect(
+      screen.queryByText('모델·도구 목록을 불러오지 못해 초안을 아직 적용하지 않았습니다.'),
+    ).toBeNull();
   });
 });

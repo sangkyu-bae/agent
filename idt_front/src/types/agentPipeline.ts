@@ -10,6 +10,7 @@
  */
 
 import type { DocumentTemplateRequest } from './documentExtractor';
+import { MAX_SYSTEM_PROMPT_CHARS } from './agentBuilder';
 
 /**
  * 고정 6단계. 화면은 항상 이 순서로 진행바를 렌더한다 (백엔드 STAGE_ORDER).
@@ -307,7 +308,7 @@ export interface AppendPromptVersionResponse {
  * `MAX_ASSEMBLED_CHARS`)보다 작으면 저장 가능한 프롬프트를 화면이 막고, 크면
  * 저장에서 422 가 난다.
  */
-export const MAX_ASSEMBLED_CHARS = 8000;
+export const MAX_ASSEMBLED_CHARS = MAX_SYSTEM_PROMPT_CHARS;
 
 /**
  * 되묻기 라운드 상한 — 서버 `SlotLimits.max_rounds`(INTENT_MAX_CLARIFICATION_ROUNDS)

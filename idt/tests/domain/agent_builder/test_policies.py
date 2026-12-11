@@ -44,12 +44,17 @@ class TestAgentBuilderPolicy:
     def test_validate_system_prompt_normal_passes(self):
         AgentBuilderPolicy.validate_system_prompt("짧은 프롬프트")
 
+    # builder-save-robustness FR-01 — 요청 스키마(8000)와 같은 상한
     def test_validate_system_prompt_at_limit_passes(self):
-        AgentBuilderPolicy.validate_system_prompt("a" * 4000)
+        AgentBuilderPolicy.validate_system_prompt("a" * 8000)
+
+    def test_validate_system_prompt_wizard_length_passes(self):
+        """SC-1 — 실측 위저드 지침 4,785자가 저장된다."""
+        AgentBuilderPolicy.validate_system_prompt("a" * 4785)
 
     def test_validate_system_prompt_over_limit_raises(self):
-        with pytest.raises(ValueError, match="4000"):
-            AgentBuilderPolicy.validate_system_prompt("a" * 4001)
+        with pytest.raises(ValueError, match="8000"):
+            AgentBuilderPolicy.validate_system_prompt("a" * 8001)
 
     def test_validate_system_prompt_empty_raises(self):
         # agent-instruction-required: 빈 지침 거부 (자동생성 제거)
@@ -87,8 +92,12 @@ class TestUpdateAgentPolicy:
             UpdateAgentPolicy.validate_update(status="inactive", system_prompt=None)
 
     def test_validate_update_system_prompt_over_limit_raises(self):
-        with pytest.raises(ValueError, match="4000"):
-            UpdateAgentPolicy.validate_update(status="active", system_prompt="a" * 4001)
+        with pytest.raises(ValueError, match="8000"):
+            UpdateAgentPolicy.validate_update(status="active", system_prompt="a" * 8001)
+
+    def test_validate_update_wizard_length_passes(self):
+        """SC-1 — 4,785자 지침 수정이 통과한다."""
+        UpdateAgentPolicy.validate_update(status="active", system_prompt="a" * 4785)
 
     def test_validate_update_none_system_prompt_passes(self):
         UpdateAgentPolicy.validate_update(status="active", system_prompt=None)

@@ -58,7 +58,7 @@ class AgentDefinitionRepository(AgentDefinitionRepositoryInterface):
                         ref_agent_id=w.ref_agent_id,
                         category=w.category,
                     )
-                    for w in agent.workers
+                    for w in self._unique_workers(agent.workers, agent.id, request_id)
                 ],
             )
             self._session.add(model)
@@ -127,7 +127,7 @@ class AgentDefinitionRepository(AgentDefinitionRepositoryInterface):
             # 미반영 시 supervisor 프롬프트가 옛 도구 체인을 계속 가리킨다.
             model.flow_hint = agent.flow_hint
             model.updated_at = datetime.now(timezone.utc)
-            await self._sync_workers(model, agent.workers)
+            await self._sync_workers(model, agent.workers, request_id)
             # builtin-middleware D5: None = 미변경 (미로드 상태에서 스냅샷 소실 방지)
             if agent.middleware_types is not None:
                 await self._sync_middleware(agent.id, agent.middleware_types)
@@ -142,8 +142,38 @@ class AgentDefinitionRepository(AgentDefinitionRepositoryInterface):
             )
             raise
 
+    def _unique_workers(
+        self, workers: list[WorkerDefinition], agent_id: str, request_id: str
+    ) -> list[WorkerDefinition]:
+        """builder-save-robustness FR-04 — 같은 worker_id 는 첫 항목만 남긴다.
+
+        uq_agent_worker(agent_id, worker_id) 위반으로 저장 전체가 500 이 되는 것을
+        막는 저장 단계 방어. 정상 경로에서는 상위 계층이 이미 중복을 걸러 경고가
+        나지 않아야 한다 — 경고가 보이면 상위 계층 결함 신호다.
+        """
+        seen: set[str] = set()
+        unique: list[WorkerDefinition] = []
+        dropped: list[str] = []
+        for w in workers:
+            if w.worker_id in seen:
+                dropped.append(w.worker_id)
+                continue
+            seen.add(w.worker_id)
+            unique.append(w)
+        if dropped:
+            self._logger.warning(
+                "AgentDefinition duplicate worker_id dropped",
+                request_id=request_id,
+                agent_id=agent_id,
+                worker_ids=dropped,
+            )
+        return unique
+
     async def _sync_workers(
-        self, model: AgentDefinitionModel, workers: list[WorkerDefinition]
+        self,
+        model: AgentDefinitionModel,
+        workers: list[WorkerDefinition],
+        request_id: str = "",
     ) -> None:
         """모델의 워커 row를 도메인 workers와 일치하도록 재구성한다.
 
@@ -152,7 +182,7 @@ class AgentDefinitionRepository(AgentDefinitionRepositoryInterface):
         """
         model.tools.clear()
         await self._session.flush()
-        for w in workers:
+        for w in self._unique_workers(workers, model.id, request_id):
             model.tools.append(
                 AgentToolModel(
                     id=str(uuid.uuid4()),

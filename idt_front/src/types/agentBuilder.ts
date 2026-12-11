@@ -253,6 +253,12 @@ export interface AgentBuilderFormData {
   openers: string[];
 }
 
+/**
+ * 지침(system_prompt) 상한 — 서버 AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH 와 같아야 한다.
+ * Design Ref: builder-save-robustness §5 — 저장 전에 막아 422 를 보지 않게 한다.
+ */
+export const MAX_SYSTEM_PROMPT_CHARS = 8000;
+
 // ── Studio UI (프론트엔드 전용) ────────────────
 // agent-builder-studio-ui Design §3.1
 

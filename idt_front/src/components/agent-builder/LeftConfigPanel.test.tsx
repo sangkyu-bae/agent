@@ -178,8 +178,15 @@ describe('LeftConfigPanel — 지침 필수 (agent-instruction-required)', () =>
 
   it('에러가 없으면 글자 수 카운터를 표시한다', () => {
     renderPanel({ systemPrompt: '안녕' });
-    expect(screen.getByText('2자')).toBeInTheDocument();
+    // builder-save-robustness FR-02 — 상한을 함께 보인다
+    expect(screen.getByText('2 / 8,000자')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('지침이 8,000자를 넘으면 글자 수를 경고색으로 표시한다', () => {
+    renderPanel({ systemPrompt: '가'.repeat(8001) });
+    const counter = screen.getByText('8,001 / 8,000자');
+    expect(counter.className).toContain('text-danger');
   });
 });
 

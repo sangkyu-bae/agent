@@ -7,14 +7,14 @@ from src.application.market_analysis.default_prompts import (
     ROLE_TOKEN_LIMITS,
     ROLE_TOOLS,
 )
+from src.domain.agent_builder.policies import AgentBuilderPolicy
 from src.domain.market_analysis.disclosure import CRITICAL_HEADER
 from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.tool_policy import ToolPolicy
 from src.domain.market_analysis.value_objects import AgentRole
 
-# AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH
-# (스키마 8000 과 어긋남 — Design O5, 보고만 함)
-PROMPT_MAX = 4000
+# builder-save-robustness FR-01 — 저장 정책 상한(스키마와 같은 8000)을 그대로 쓴다.
+PROMPT_MAX = AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH
 
 
 def test_every_role_has_prompt_name_tools_and_budget():

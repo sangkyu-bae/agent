@@ -97,8 +97,11 @@ def test_questions_per_round_cap_is_unchanged() -> None:
 def test_prompt_length_caps_agree_across_layers() -> None:
     from src.application.agent_builder.schemas import (
         CreateAgentRequest,
+        NewSubAgentRequest,
         UpdateAgentRequest,
     )
+    from src.application.agent_composer.schemas import ComposeCurrentConfig
+    from src.domain.agent_builder.policies import AgentBuilderPolicy
     from src.domain.agent_create_pipeline.policies import PipelinePolicy
     from src.interfaces.schemas.prompt_composer import MAX_ASSEMBLED_CHARS
 
@@ -112,6 +115,10 @@ def test_prompt_length_caps_agree_across_layers() -> None:
     assert MAX_ASSEMBLED_CHARS == 8000
     assert _cap(CreateAgentRequest, "system_prompt") == 8000
     assert _cap(UpdateAgentRequest, "system_prompt") == 8000
+    # builder-save-robustness FR-01 — 저장 정책·새 하위 에이전트·Fix 탭도 같은 상한
+    assert AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH == 8000
+    assert _cap(NewSubAgentRequest, "system_prompt") == 8000
+    assert _cap(ComposeCurrentConfig, "system_prompt") == 8000
 
 
 def test_clamp_prompt_boundary() -> None:

@@ -1,7 +1,7 @@
 import type { CatalogTool } from '@/types/toolCatalog';
 import type { LlmModel } from '@/types/llmModel';
 import type { RagToolConfig } from '@/types/ragToolConfig';
-import type { AgentBuilderFormData } from '@/types/agentBuilder';
+import type { AgentBuilderFormData, RightTabId } from '@/types/agentBuilder';
 import type { ComposeAgentDraftResponse } from '@/types/agentComposer';
 import type { StagedSchedule } from '@/types/agentSchedule';
 import type { ToolAccessInfo } from '@/types/toolAccess';
@@ -50,6 +50,9 @@ interface StudioLayoutProps {
   /** agent-kb-quick-setup: 지식 문서 블록 → 폼 부착/해제 */
   onKbAttached?: (kbId: string) => void;
   onKbDetached?: () => void;
+  /** builder-save-robustness §5: 우측 패널 선택 탭 (없으면 패널이 자체 관리) */
+  rightTab?: RightTabId;
+  onRightTabChange?: (tab: RightTabId) => void;
 }
 
 /**
@@ -89,6 +92,8 @@ const StudioLayout = ({
   toolAccess,
   onKbAttached,
   onKbDetached,
+  rightTab,
+  onRightTabChange,
 }: StudioLayoutProps) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: '#fff' }}>
@@ -147,6 +152,8 @@ const StudioLayout = ({
             onMaxIterationsChange={onMaxIterationsChange}
             onTokenLimitChange={onTokenLimitChange}
             onOpenersChange={onOpenersChange}
+            tab={rightTab}
+            onTabChange={onRightTabChange}
           />
         </div>
       </div>
