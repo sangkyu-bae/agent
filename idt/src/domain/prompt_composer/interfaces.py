@@ -26,8 +26,12 @@ class PromptGeneratorPort(Protocol):
         intent: dict | None,
         history: list[dict],
         request_id: str,
+        roles: tuple[tuple[str, str], ...] = (),
     ) -> tuple[PromptSections, bool, str | None, int]:
         """→ (sections, degraded, reason, elapsed_ms).
+
+        roles: 실제 하위 담당 [(이름, 설명)] — sub-agent-handoff-quality §3.4.
+        비면 하위 담당을 언급하지 않게 한다.
 
         Design §2.4 P5 — **예외를 던지지 않는다.** 모든 실패(예외·타임아웃·
         스키마 위반·빈 결과)를 흡수해 degraded=True 와 폴백 섹션으로 반환한다.

@@ -468,6 +468,11 @@ from src.application.retrieval.retrieval_use_case import RetrievalUseCase
 from src.application.use_cases.excel_upload_use_case import ExcelUploadUseCase
 from src.application.agent_builder.supervisor_hooks import DefaultHooks
 from src.application.agent_builder.workflow_compiler import WorkflowCompiler
+from src.application.agent_builder.sub_agent_answer_condenser import (
+    SubAgentAnswerCondenser,
+)
+from src.application.agent_builder.sub_agent_context import TaskWithOriginStrategy
+from src.application.llm_model.utility_llm_resolver import UtilityLLMResolver
 from src.application.agent_builder.create_agent_use_case import CreateAgentUseCase
 from src.application.agent_builder.update_agent_use_case import UpdateAgentUseCase
 from src.application.agent_builder.run_agent_use_case import RunAgentUseCase
@@ -3597,6 +3602,23 @@ def create_agent_builder_factories():
         # document-generator-evidence-budget §4.4: 생성기 3종과 같은 상한 키
         evidence_budget_policy=EvidenceBudgetPolicy(
             max_chars=settings.document_generator_llm_input_max_chars,
+        ),
+        # sub-agent-handoff-quality §3.1: 하위 참고자료 상한(담당별 앞·뒤 보존)
+        sub_agent_context_strategy=TaskWithOriginStrategy(
+            reference_max_chars=settings.sub_agent_reference_max_chars,
+        ),
+        # sub-agent-handoff-quality §3.3: 하위 결과가 상한을 넘으면 보조 LLM 요약.
+        # 폴백 모델은 두지 않는다 — 공급자가 모델을 못 주면 결정적 자르기로 끝난다.
+        sub_agent_answer_condenser=SubAgentAnswerCondenser(
+            UtilityLLMResolver(
+                get_utility_llm_provider(),
+                None,
+                app_logger,
+                purpose="sub_agent_answer",
+            ),
+            app_logger,
+            max_chars=settings.sub_agent_answer_max_chars,
+            timeout_s=settings.sub_agent_answer_summary_timeout_seconds,
         ),
     )
 

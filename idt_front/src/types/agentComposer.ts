@@ -8,6 +8,15 @@ export interface ComposeCurrentConfig {
   tool_ids: string[];
   llm_model_id: string | null;
   temperature: number | null;
+  /** sub-agent-handoff-quality: 연결된 하위 에이전트 — 프롬프트 담당 설명을
+   * 실제 구성과 맞춘다. 서버 선택 필드(없으면 빈 목록). */
+  sub_agents?: ComposeSubAgent[];
+}
+
+/** 백엔드 ComposeSubAgent 와 1:1. */
+export interface ComposeSubAgent {
+  name: string;
+  description: string;
 }
 
 export interface ComposeHistoryTurn {

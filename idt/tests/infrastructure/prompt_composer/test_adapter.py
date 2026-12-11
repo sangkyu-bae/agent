@@ -561,3 +561,24 @@ def test_intent_block_renders_without_filled_slots():
 def test_system_prompt_documents_every_new_section(field):
     """지침이 없으면 LLM 이 신규 섹션을 비운 채 반환한다 (Plan R-02)."""
     assert field in prompts.SYSTEM
+
+
+# sub-agent-handoff-quality §3.4 G-2 — 실제 담당 구성 블록
+async def test_g2_roles_block_lists_real_roles_and_rule():
+    chain = _Chain(result=_valid_draft())
+    roles = (("공시·재무 담당", "공시와 재무 조회"), ("시세 담당", "주가 조회"))
+    await _adapter(chain).generate("요청", _METAS, None, [], "req-1", roles=roles)
+    block = chain.calls[0]["roles_block"]
+    assert "[실제 담당 구성]" in block
+    assert "- 공시·재무 담당: 공시와 재무 조회" in block
+    assert "- 시세 담당: 주가 조회" in block
+    assert "목록에 없는 담당" in block
+
+
+async def test_g2_no_roles_block_forbids_sub_roles():
+    chain = _Chain(result=_valid_draft())
+    await _adapter(chain).generate("요청", _METAS, None, [], "req-1")
+    block = chain.calls[0]["roles_block"]
+    assert "[실제 담당 구성]" not in block
+    assert "하위 담당" in block
+

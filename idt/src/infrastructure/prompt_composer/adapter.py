@@ -206,11 +206,14 @@ class LLMPromptGeneratorAdapter:
         intent: dict | None,
         history: list[dict],
         request_id: str,
+        roles: tuple[tuple[str, str], ...] = (),
     ) -> tuple[PromptSections, bool, str | None, int]:
         """→ (sections, degraded, reason, elapsed_ms). 예외를 던지지 않는다 (P5)."""
         selected = self._select_metas(metas, request_id)
         book = _alias_book(selected)
         payload = self._build_payload(user_request, selected, book, intent, history)
+        # sub-agent-handoff-quality §3.4: 실제 담당 구성(없으면 하위 담당 금지 규칙)
+        payload["roles_block"] = prompts.roles_block(tuple(roles))
         started = time.perf_counter()
         try:
             # 해석은 timeout 밖 — 타임아웃은 LLM 호출에 대한 예산이다.

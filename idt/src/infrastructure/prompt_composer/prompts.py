@@ -30,6 +30,7 @@ SYSTEM = (
     "아래 재료만으로 에이전트 프롬프트의 각 섹션을 작성하세요.\n\n"
     "{tools_block}"
     "{intent_block}"
+    "{roles_block}"
     "[규칙]\n"
     "- purpose: 이 에이전트가 무엇을 하는지 1~2문장.\n"
     "- identity: 어떤 성격·전문성을 가진 존재이며 누구를 위해 일하는지 "
@@ -132,6 +133,33 @@ def _slot_lines(filled_slots) -> list[str]:
         if value:
             lines.append(f"- {caption}: {value}")
     return lines
+
+
+_ROLES_TEMPLATE = (
+    "[실제 담당 구성]\n"
+    "{lines}\n"
+    "- 규칙: roles(역할)와 다른 섹션에 위 목록에 없는 담당·하위 에이전트를 "
+    "만들거나 언급하지 마세요(목록에 없는 담당 금지). 결과물(보고서·문서) 작성은 "
+    "이 에이전트가 직접 합니다.\n\n"
+)
+_NO_ROLES_RULE = (
+    "[담당 구성]\n"
+    "- 이 에이전트에는 하위 담당(하위 에이전트)이 없습니다. 요청에 'OO 담당'이 "
+    "있어도 하위 담당·위임 구성을 만들거나 언급하지 말고, 이 에이전트가 직접 "
+    "하는 역할로 쓰세요.\n\n"
+)
+
+
+def roles_block(roles: tuple[tuple[str, str], ...]) -> str:
+    """실제 하위 담당 구성 — sub-agent-handoff-quality §3.4 (Plan FR-08).
+
+    프롬프트 생성 LLM 은 역할 계획을 모르고 요청의 "재무 담당" 등을 그대로
+    옮겨 적었다. 실제 목록을 주고, 없으면 하위 담당을 쓰지 않게 한다.
+    """
+    if not roles:
+        return _NO_ROLES_RULE
+    lines = "\n".join(f"- {name}: {description}" for name, description in roles)
+    return _ROLES_TEMPLATE.format(lines=lines)
 
 
 def history_block(history: list[dict]) -> str:

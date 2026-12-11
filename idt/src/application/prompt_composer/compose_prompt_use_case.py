@@ -69,6 +69,7 @@ class ComposePromptUseCase:
         session_id: str | None = None,
         agent_id: str | None = None,
         appendix: str = "",
+        roles: tuple[tuple[str, str], ...] = (),
     ) -> ComposeResult:
         """자연어 요청 → 구조화 프롬프트 + 저장된 버전.
 
@@ -80,12 +81,16 @@ class ComposePromptUseCase:
         """
         metas, unknown = await self._tool_reader.fetch(tool_ids)
         usable_intent = _usable_intent(intent)
+        # sub-agent-handoff-quality §3.4 (Plan FR-08): 실제 하위 담당 목록.
+        # 있을 때만 넘긴다 — 생성기 기본값(빈 목록)이 "하위 담당 없음" 규칙이다.
+        extra = {"roles": tuple(roles)} if roles else {}
         sections, degraded, reason, elapsed = await self._generator.generate(
             user_request,
             metas,
             usable_intent,
             PromptAssemblyPolicy.clamp_history(history),
             request_id,
+            **extra,
         )
         prompt = self._finalize(sections, metas, degraded, reason, unknown, elapsed)
         if appendix.strip():

@@ -111,6 +111,8 @@ def _llm_ainvokes(func: ast.AST) -> list[ast.Call]:
     [
         ("application/agent_builder/search_pipeline.py", "_compress_result"),
         ("application/agent_builder/collect_pipeline.py", "_maybe_compress"),
+        # sub-agent-handoff-quality FR-07: 하위 결과 요약은 내부 호출
+        ("application/agent_builder/sub_agent_answer_condenser.py", "_summarize"),
     ],
 )
 def test_compress_calls_pass_internal_config(rel: str, func_name: str):

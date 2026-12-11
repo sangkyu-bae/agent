@@ -110,41 +110,74 @@ class TestRenderReferences:
             < block.text.index("[w3 산출]")
         assert block.text.startswith(SubAgentContextPolicy.REFERENCE_LABEL)
 
-    def test_P6_최신만_들어가면_오래된_것은_드롭(self):
-        policy = SubAgentContextPolicy(reference_max_chars=150)
-        refs = [_ai("A" * 100, "w1"), _ai("B" * 100, "w2"), _ai("C" * 100, "w3")]
-        block = policy.render_references(refs)
-        assert block.item_count == 1
-        assert "[w3 산출]" in block.text
-        assert "[w1 산출]" not in block.text and "[w2 산출]" not in block.text
-        assert block.truncated is True
-
-    def test_P6_들어가는_만큼은_시간순으로_유지(self):
+    # sub-agent-handoff-quality §3.1 (C-1): 이전 산출을 통째로 버리지 않고
+    # 근거 예산 정책으로 모든 담당 산출의 앞·뒤를 보존한다.
+    def test_P6_상한_초과여도_모든_산출을_남긴다(self):
         policy = SubAgentContextPolicy(reference_max_chars=250)
         refs = [_ai("A" * 100, "w1"), _ai("B" * 100, "w2"), _ai("C" * 100, "w3")]
         block = policy.render_references(refs)
-        assert block.item_count == 2
-        assert block.text.index("[w2 산출]") < block.text.index("[w3 산출]")
-        assert "[w1 산출]" not in block.text
+        assert block.item_count == 3
+        assert block.text.index("[w1 산출]") < block.text.index("[w2 산출]") \
+            < block.text.index("[w3 산출]")
         assert block.truncated is True
+        assert "생략" in block.text
 
-    def test_P7_최신_1건이_상한_초과면_앞부분_절단(self):
+    def test_P7_최신_1건이_상한_초과면_앞뒤를_보존(self):
         policy = SubAgentContextPolicy(reference_max_chars=4000)
-        block = policy.render_references([_ai("X" * 5000, "w1")])
+        body = "앞부분" + "X" * 5000 + "당기순이익 12,345억원"
+        block = policy.render_references([_ai(body, "w1")])
         assert block.item_count == 1
-        assert block.total_chars == 4000
         assert block.truncated is True
-        assert ("X" * 4000 + SubAgentContextPolicy.TRUNCATED_NOTE) in block.text
+        assert block.text.count("[w1 산출]") == 1
+        assert "앞부분" in block.text
+        assert "당기순이익 12,345억원" in block.text
         assert "X" * 4001 not in block.text
+
+    def test_P1_4000자_뒤의_당기순이익이_남는다(self):
+        """Plan SC-1 — 기본 상한에서 긴 재무 산출의 뒷부분 수치가 살아남는다."""
+        policy = SubAgentContextPolicy()
+        finance = "재무제표 " + "가" * 6000 + " 당기순이익 34,451억원"
+        block = policy.render_references(
+            [_ai("공시 목록", "disclosure"), _ai(finance, "finance")]
+        )
+        assert "당기순이익 34,451억원" in block.text
+        assert "공시 목록" in block.text
+        assert block.truncated is False
+
+    def test_P2_상한_초과_여러건이면_담당마다_앞뒤를_남긴다(self):
+        policy = SubAgentContextPolicy(reference_max_chars=3000)
+        refs = [
+            _ai("w1시작" + "a" * 3000 + "w1끝", "w1"),
+            _ai("w2시작" + "b" * 3000 + "w2끝", "w2"),
+            _ai("w3시작" + "c" * 3000 + "w3끝", "w3"),
+        ]
+        block = policy.render_references(refs)
+        assert block.item_count == 3
+        for tag in ("w1", "w2", "w3"):
+            assert f"{tag}시작" in block.text and f"{tag}끝" in block.text
+        assert block.truncated is True
+        assert len(block.text) < 3000 + 200
+
+    def test_P3_상한_이하는_기존_형식_그대로(self):
+        policy = SubAgentContextPolicy(reference_max_chars=1000)
+        refs = [_ai('{"a": 1}', "w1"), _ai("B" * 100, "w2")]
+        block = policy.render_references(refs)
+        expected = (
+            f"{SubAgentContextPolicy.REFERENCE_LABEL}\n"
+            f"{SubAgentContextPolicy.REFERENCE_GUIDE}\n\n"
+            '[w1 산출]\n{"a": 1}\n---\n[w2 산출]\n' + "B" * 100
+        )
+        assert block.text == expected
+        assert block.total_chars == len('{"a": 1}') + 100
 
     def test_산출이_없으면_빈_블록(self, policy):
         assert policy.render_references([]) == ReferenceBlock(
             text="", item_count=0, total_chars=0, truncated=False,
         )
 
-    def test_기본_상한은_4000(self):
-        assert SubAgentContextPolicy().reference_max_chars == 4000
-        assert SubAgentContextPolicy(reference_max_chars=0).reference_max_chars == 4000
+    def test_P4_기본_상한은_12000(self):
+        assert SubAgentContextPolicy().reference_max_chars == 12000
+        assert SubAgentContextPolicy(reference_max_chars=0).reference_max_chars == 12000
 
 
 class TestRetryAndTask:

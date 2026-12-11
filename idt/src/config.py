@@ -286,6 +286,13 @@ class Settings(BaseSettings):
     document_generator_max_sections: int = 20         # 섹션 개수 상한
     # 작성 LLM 입력(근거/대화 각각) 상한(문자) — 모델 TPM 한도 초과(429) 방지
     document_generator_llm_input_max_chars: int = 20000
+
+    # sub-agent-handoff-quality §10: 하위 에이전트 전달 상한(문자)
+    # 참고자료 — 다른 담당 산출을 담당별 앞·뒤 보존으로 자르는 상한(기존 고정 4,000)
+    sub_agent_reference_max_chars: int = 12000
+    # 하위 결과 — 부모에 넘길 때 이 길이를 넘으면 보조 LLM 요약(실패 시 결정적 자르기)
+    sub_agent_answer_max_chars: int = 12000
+    sub_agent_answer_summary_timeout_seconds: float = 30.0
     # 기본 MCP 변환 도구 id — 빈 값이면 extractor 키로 폴백 (D5 체인)
     document_generator_html_to_doc_tool_id: str = ""
 

@@ -31,6 +31,20 @@ def collect_sub_agent_answer(messages: list[Any]) -> str:
       워커가 둘 이상이면 `[워커]` 머리말로 구분한다.
     - 워커 산출이 없으면(supervisor 직답) 예전처럼 마지막 메시지.
     """
+    parts = collect_sub_agent_parts(messages)
+    if not parts:
+        return message_text(messages[-1]) if messages else ""
+    if len(parts) == 1:
+        return parts[0][1]
+    return "\n\n".join(f"[{name}]\n{text}" for name, text in parts)
+
+
+def collect_sub_agent_parts(messages: list[Any]) -> list[tuple[str, str]]:
+    """워커별 최신 산출 [(워커, 본문)] — 첫 등장 순서, 품질 재시도 중복 제거.
+
+    sub-agent-handoff-quality §3.3: 요약 실패 시 담당별로 앞·뒤를 보존해
+    자르려면 이어 붙이기 전의 담당별 본문이 필요하다.
+    """
     latest: dict[str, str] = {}
     for msg in messages:
         name = _worker_name(msg)
@@ -39,8 +53,4 @@ def collect_sub_agent_answer(messages: list[Any]) -> str:
         text = message_text(msg).strip()
         if text:
             latest[name] = text
-    if not latest:
-        return message_text(messages[-1]) if messages else ""
-    if len(latest) == 1:
-        return next(iter(latest.values()))
-    return "\n\n".join(f"[{name}]\n{text}" for name, text in latest.items())
+    return list(latest.items())

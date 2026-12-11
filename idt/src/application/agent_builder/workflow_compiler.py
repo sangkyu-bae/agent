@@ -81,7 +81,10 @@ from src.application.agent_builder.sub_agent_context import (
     legacy_input,
     resolve_strategy,
 )
-from src.application.agent_builder.sub_agent_result import collect_sub_agent_answer
+from src.application.agent_builder.sub_agent_result import (
+    collect_sub_agent_answer,
+    collect_sub_agent_parts,
+)
 from src.application.agent_builder.supervisor_hooks import (
     AttachmentRoutingHooks,
     DefaultHooks,
@@ -678,8 +681,12 @@ class WorkflowCompiler:
         # document-generator-evidence-budget §4.1: 생성기 근거 할당 정책.
         # 미주입이면 기본 정책(20,000자) — 버그 수정이라 끄는 경로를 두지 않는다.
         evidence_budget_policy: EvidenceBudgetPolicy | None = None,
+        # sub-agent-handoff-quality §3.3: 하위 결과를 부모에 넘기기 전에 줄인다.
+        # None 이면 기존 동작(원문 그대로).
+        sub_agent_answer_condenser: Any | None = None,
     ) -> None:
         self._evidence_budget = evidence_budget_policy or EvidenceBudgetPolicy()
+        self._sub_agent_answer_condenser = sub_agent_answer_condenser
         self._pii_masker = pii_masker
         self._citation_service = citation_service
         self._tool_factory = tool_factory
@@ -1646,6 +1653,8 @@ class WorkflowCompiler:
             token_limit=sub_agent.token_limit,
             # Design Ref: subagent-wiki-scope §2.1 — 하위 그래프 구간은 자기 위키
             wiki_agent_id=ref_id,
+            # sub-agent-handoff-quality §3.3: 하위 결과 요약 로그용
+            request_id=request_id,
         )
 
     @staticmethod
@@ -3445,6 +3454,23 @@ class WorkflowCompiler:
             )
             return []
 
+    async def _condense_sub_agent_answer(
+        self, messages: list, worker_id: str, request_id: str
+    ) -> str:
+        """하위 결과 → 부모에 실을 본문.
+
+        Design Ref: sub-agent-handoff-quality §3.3 (Plan SC-2~SC-4) — 요약기가
+        없으면 기존처럼 담당별 산출을 그대로 이어 붙인다.
+        """
+        answer = collect_sub_agent_answer(messages)
+        # getattr: __init__ 을 거치지 않은 인스턴스(테스트)도 동작 (D-07 관례)
+        condenser = getattr(self, "_sub_agent_answer_condenser", None)
+        if condenser is None:
+            return answer
+        parts = collect_sub_agent_parts(messages)
+        condensed = await condenser.condense(answer, parts, worker_id, request_id)
+        return condensed.text
+
     def _wrap_sub_agent(
         self,
         worker_id: str,
@@ -3455,6 +3481,7 @@ class WorkflowCompiler:
         provider: str = "",
         token_limit: int = TokenLimitPolicy.DEFAULT,
         wiki_agent_id: str | None = None,
+        request_id: str = "",
     ):
         # D-07: 인자로 받는다 — __init__을 거치지 않은 인스턴스(테스트)도 동작.
         strategy = strategy or TaskWithOriginStrategy()
@@ -3503,7 +3530,9 @@ class WorkflowCompiler:
                     },
                 )
             # wizard-role-subagents SC-3: 마지막 메시지가 아니라 워커 산출 전부.
-            answer_content = collect_sub_agent_answer(result.get("messages", []))
+            answer_content = await self._condense_sub_agent_answer(
+                result.get("messages", []), worker_id, request_id
+            )
 
             from langchain_core.messages import AIMessage
             answer_msg = AIMessage(content=answer_content, name=clamp_llm_name(worker_id))

@@ -498,3 +498,32 @@ async def test_compose_without_appendix_is_unchanged():
         user_id=_USER, user_request="요청", request_id="r1", appendix="  ",
     )
     assert plain.prompt.assembled == blank.prompt.assembled
+
+
+# ── sub-agent-handoff-quality §3.4 — 실제 담당 목록(roles) ─────────────────────
+
+
+class _RolesGenerator(_FakeGenerator):
+    async def generate(self, user_request, metas, intent, history, request_id,
+                       roles=()):
+        result = await super().generate(
+            user_request, metas, intent, history, request_id
+        )
+        self.calls[-1]["roles"] = roles
+        return result
+
+
+async def test_g1_roles_reach_generator():
+    gen = _RolesGenerator()
+    uc = _use_case(reader=_FakeReader(metas=(_meta("t1"),)), generator=gen)
+    roles = (("공시·재무 담당", "공시와 재무 조회"), ("시세 담당", "주가 조회"))
+    await uc.compose(user_id=_USER, user_request="요청", request_id="r1", roles=roles)
+    assert gen.calls[0]["roles"] == roles
+
+
+async def test_g1_without_roles_generator_called_without_roles_kwarg():
+    gen = _FakeGenerator()
+    uc = _use_case(reader=_FakeReader(metas=(_meta("t1"),)), generator=gen)
+    await uc.compose(user_id=_USER, user_request="요청", request_id="r1")
+    assert len(gen.calls) == 1
+

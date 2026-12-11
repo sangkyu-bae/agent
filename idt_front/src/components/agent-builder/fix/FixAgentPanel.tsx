@@ -96,6 +96,11 @@ const FixAgentPanel = ({ mode, form, models, onApplyDraft }: FixAgentPanelProps)
           llm_model_id:
             models?.find((m) => m.model_name === form.model)?.id ?? null,
           temperature: form.temperature,
+          // sub-agent-handoff-quality FR-09: 담당 설명을 실제 하위 구성과 맞춘다
+          sub_agents: form.subAgents.map(({ name, description }) => ({
+            name,
+            description,
+          })),
         },
         history: history.length > 0 ? history : null,
         ...(clarify
