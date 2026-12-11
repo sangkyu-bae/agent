@@ -37,6 +37,7 @@
 | tool-recommendation-coverage | completed | 98.3% (Check, Act 없음, SC 6/6, 4종×10회 기대 도구 40/40·형식 오류 0, ③ 재현율 0.17→1.0, 도구 목록 API mcp_server_name 추가, PR #272) | 2026-12-07 | [tool-recommendation-coverage/](tool-recommendation-coverage/) |
 | wizard-tool-dependencies | completed | 96.0% 런타임 포함 (Check 91.75% → Act-1 Important 1(인자 요약 타입뿐→docstring `Args:` 보충)·Minor 1(planner 번호 치환), SC 6/7·SC-2 부분(종목명→코드 도구 부재), 번호 별칭 4곳·이름 보정·문장 속 번호 치환·Fix 탭 유실 보정·V120 인자 요약·역할 "직접 사용", PR #275) | 2026-12-09 | [wizard-tool-dependencies/](wizard-tool-dependencies/) |
 | dart-corp-name-search | completed | 99.3% 런타임 포함 (Check 96.8% → Act-1 Important 2(Design 미반영)·Minor 1(hint exact 수를 잘린 목록에서 셈→`exact_total`), SC 7/7, DART `search_corp` 회사명→종목코드 후보·위저드 추천 0/5→5/5(설명 요약은 Args 앞 2문장·상세는 Returns 절)·이름만 준 실런 통과, 상장폐지는 안내만, agent_mcp PR #9·문서 PR #277) | 2026-12-10 | [dart-corp-name-search/](dart-corp-name-search/) |
+| run-stream-subagent-noise | completed | 98% 런타임 포함 (Check 정적 98.8% → Act-1 실행 포함 95% → 화면 확인 후 98%, SC 7/7, 실행 중 채팅에는 최상위 답변 노드(final_answer·direct_answer) 토큰만 — 하위 그래프 판정은 `langgraph_checkpoint_ns` 의 `\|`, 실런 하위 워커 청크 5,638개 차단·화면 JSON 0회, 테스트 탭 MarkdownRenderer·미리보기 모달 마운트, 코드 PR #279) | 2026-12-10 | [run-stream-subagent-noise/](run-stream-subagent-noise/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -195,3 +196,7 @@
 | dart-corp-name-search | 줄임말·통칭 미검색("현대차" → 현대차증권만, 현대자동차 못 찾음) — 약칭→정식명 별칭 표(데이터) | 후속 후보 | 다음 사이클 후보 |
 | dart-corp-name-search | 상장폐지 회사가 후보에 섞임("LG" → LG파워콤) — 지금은 hint·설명 안내만, 상장 여부 표시는 KIS 등 다른 서버 의존 검토 필요 | 후속 후보 | 다음 사이클 후보 |
 | dart-corp-name-search | 교훈: 새 MCP 도구 설명은 위저드 선별기(gpt-4o-mini, Args 앞 200자만 읽음)로 Design 단계에서 먼저 실측 — 요약에 규칙·확인 지시가 섞이면 0/8, 요약 2문장이면 18/18(분석 §5.1) | 규칙 후보 | MCP 개발 규칙 갱신 시(`/wiki update`) |
+| **run-stream-subagent-noise** | 실행 중 진행 표시: 근거 루프가 켜진 환경에서 하위 에이전트 실행은 수 분간 본문이 커서만 보임(G-7). 단계 표시만으로 부족 → 접힌 진행 영역 등 | 후속 후보 | 다음 사이클 후보 |
+| run-stream-subagent-noise | 채팅 마크다운 `**…(…)**한글` 굵게 미적용(닫는 `**` 앞 문장부호·뒤 글자, CommonMark 규칙) — 별표가 그대로 보임. 기존 결함 | 기존 결함 | 재현 시 |
+| run-stream-subagent-noise | 테스트 탭 docx 링크 클릭 → 실제 파일 저장 화면 확인(미리보기로 인증 조회만 확인, 저장은 F-1 단위 테스트로 갈음) | 화면 | 다음 화면 확인 때 |
+| run-stream-subagent-noise | 새 사용자용 답변 노드를 추가하면 `CHAT_ANSWER_NODES`(`chat_stream_scope.py`)에 넣어야 실행 중 스트리밍됨(계약 테스트 T-10 은 `final_answer` 이름만 잡음) | 규칙 후보 | 답변 노드 추가 시·`/wiki update` |
