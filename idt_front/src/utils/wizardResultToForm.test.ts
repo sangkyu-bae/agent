@@ -294,3 +294,31 @@ describe('wizardResultToForm — 역할 분담 초안 (wizard-role-subagents §5
     expect(form.newSubAgents ?? []).toEqual([]);
   });
 });
+
+describe('wizardResultToForm — 기존 에이전트 하위 (wizard-existing-subagent-recommend)', () => {
+  const base: WizardResult = {
+    systemPrompt: '부모 지침',
+    promptEdited: false,
+    toolIds: ['internal:a'],
+    suggestedName: '심사 메모',
+    sessionId: null,
+    versionId: null,
+  };
+  const existing = [
+    { ref_agent_id: 'ag-1', name: '여신규정 담당', description: '규정 조항 확인' },
+  ];
+
+  it('existingSubAgents 를 subAgents 로 꽂는다', () => {
+    const form = wizardResultToForm({ ...base, existingSubAgents: existing }, FORM, {
+      catalogTools: CATALOG,
+    });
+    expect(form.subAgents).toEqual(existing);
+  });
+
+  it('existingSubAgents 가 없으면 subAgents 를 비운다', () => {
+    const form = wizardResultToForm(base, { ...FORM, subAgents: existing }, {
+      catalogTools: CATALOG,
+    });
+    expect(form.subAgents).toEqual([]);
+  });
+});

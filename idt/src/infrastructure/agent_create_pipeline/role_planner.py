@@ -42,6 +42,8 @@ ROLE_PLANNER_SYSTEM_PROMPT = "\n".join(
         "규칙:",
         "- 각 담당은 서로 다른 일을 맡고, 도구는 아래 목록의 번호(t1, t2 …)로만",
         "  가리킨다. 번호를 새로 만들지 않는다.",
+        "- [이미 맡은 기존 에이전트]가 있으면 그 일은 담당으로 만들지 않는다",
+        "  (이미 하위 에이전트로 붙는다).",
         "  한 도구는 한 담당에만 준다.",
         "- 보고서·엑셀·발표자료·이미지 같은 결과물을 만드는 일은 담당으로 만들지",
         "  않는다(상위 에이전트가 맡는다).",
@@ -81,12 +83,13 @@ class LLMRolePlanner(RolePlannerPort):
         mode: RoleSplitMode,
         candidates: Sequence[ToolCandidate],
         request_id: str,
+        covered: Sequence[tuple[str, str]] = (),
     ) -> RolePlannerResult:
         # Design Ref: wizard-tool-dependencies §2.1 — 번호로 보여 주고 되돌린다.
         book = build_alias_book(candidates)
         try:
             raw = await asyncio.wait_for(
-                self._invoke(user_request, mode, book), self._timeout_sec
+                self._invoke(user_request, mode, book, covered), self._timeout_sec
             )
         except TimeoutError:
             self._logger.warning(
@@ -109,11 +112,12 @@ class LLMRolePlanner(RolePlannerPort):
         user_request: str,
         mode: RoleSplitMode,
         book: AliasBook,
+        covered: Sequence[tuple[str, str]] = (),
     ) -> str:
         llm = self._llm_factory.create(self._llm_model, temperature=0)
         messages = [
             ("system", ROLE_PLANNER_SYSTEM_PROMPT),
-            ("user", build_user_prompt(user_request, mode, book)),
+            ("user", build_user_prompt(user_request, mode, book, covered)),
         ]
         response = await llm.ainvoke(messages)
         return coerce_message_text(getattr(response, "content", ""))
@@ -165,7 +169,7 @@ class LLMRolePlanner(RolePlannerPort):
 class NullRolePlanner(RolePlannerPort):
     """LLM 미구성 시 강하 — 분할 없이 진행한다."""
 
-    async def plan(self, *, user_request, mode, candidates, request_id):
+    async def plan(self, *, user_request, mode, candidates, request_id, covered=()):
         return RolePlannerResult(degraded=True, reason="역할 계획 LLM 미구성")
 
 
@@ -173,6 +177,7 @@ def build_user_prompt(
     user_request: str,
     mode: RoleSplitMode,
     book: AliasBook,
+    covered: Sequence[tuple[str, str]] = (),
 ) -> str:
     tools = render_alias_lines(book, describe=lambda c: _preview(c.description))
     hint = (
@@ -183,7 +188,12 @@ def build_user_prompt(
             "도구 출처·단계가 자연스럽게 갈리는 경우에만 나눈다."
         )
     )
-    return f"[요청]\n{user_request}\n\n[상황]\n{hint}\n\n[확정 도구]\n{tools}"
+    prompt = f"[요청]\n{user_request}\n\n[상황]\n{hint}\n\n[확정 도구]\n{tools}"
+    if not covered:
+        return prompt
+    # wizard-existing-subagent-recommend FR-07: 기존 에이전트가 이미 맡은 일
+    done = "\n".join(f"- {name}: {task}" for name, task in covered)
+    return f"{prompt}\n\n[이미 맡은 기존 에이전트]\n{done}"
 
 
 def _preview(description: str | None) -> str:

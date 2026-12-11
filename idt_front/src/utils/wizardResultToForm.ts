@@ -34,6 +34,8 @@ export const wizardResultToForm = (
     systemPrompt: result.systemPrompt,
     // wizard-role-subagents §5.2: 저장 시 함께 만들 하위 에이전트 초안
     newSubAgents: result.roleDrafts ?? [],
+    // wizard-existing-subagent-recommend: 기존 에이전트는 참조로 붙인다
+    subAgents: result.existingSubAgents ?? [],
   };
   // wizard-template-request FR-12 (D2): 양식 카드가 확정한 드래프트를 그대로 꽂는다.
   // 추출기 도구가 확정 목록에 없으면 applyToolsToForm 이 이미 드래프트를 비웠으므로

@@ -21,6 +21,8 @@ import type {
   PipelineQuestion,
   PipelineRole,
   PipelineRolePlan,
+  PipelineExistingSubAgent,
+  PipelineSubAgentSuggestion,
 } from '@/types/agentPipeline';
 import type { NewSubAgentDraft } from '@/types/agentBuilder';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
@@ -99,6 +101,13 @@ interface WizardState {
   // builder-doc-type-guard §2.2 — 문서 유형 카드 상태 (문서생성기 선택 시)
   generatorDraft: DocumentGeneratorDraft | null;
   generatorConfirmed: boolean;
+  // wizard-existing-subagent-recommend §5.3 — 기존 에이전트 하위 추천.
+  /** tools_proposed 의 추천 (기본 체크 해제). */
+  subAgentSuggestions: PipelineSubAgentSuggestion[];
+  /** 사용자가 체크한 agent_id — 이후 요청에 에코한다. */
+  selectedExistingIds: string[];
+  /** 서버가 다시 확인한 목록 — 역할 카드·스튜디오 핸드오프에 쓴다. */
+  existingSubAgents: PipelineSubAgentSuggestion[];
 }
 
 const EMPTY: WizardState = {
@@ -129,7 +138,16 @@ const EMPTY: WizardState = {
   intentFailed: false,
   generatorDraft: null,
   generatorConfirmed: false,
+  subAgentSuggestions: [],
+  selectedExistingIds: [],
+  existingSubAgents: [],
 };
+
+/** 체크한 추천 → 요청 에코 (Design §5.4: 체크한 항목만). */
+const toExistingEcho = (state: WizardState): PipelineExistingSubAgent[] =>
+  state.subAgentSuggestions
+    .filter((s) => state.selectedExistingIds.includes(s.agent_id))
+    .map((s) => ({ agent_id: s.agent_id, task: s.task }));
 
 /** 확정 계획 → 스튜디오 하위 에이전트 초안 (Design §5.2). */
 const toRoleDrafts = (plan: PipelineRolePlan | null): NewSubAgentDraft[] =>
@@ -255,6 +273,9 @@ const AgentCreateEntryPage = () => {
         selectedIds: result.final_tool_ids,
         unknownIds: result.unknown_tool_ids,
         suggestedName: result.suggested_name ?? sent.suggestedName,
+        subAgentSuggestions: result.sub_agent_suggestions ?? [],
+        selectedExistingIds: [],
+        existingSubAgents: [],
         ...syncDocumentRequests(sent, result),
       });
       setStep('tools');
@@ -266,6 +287,7 @@ const AgentCreateEntryPage = () => {
         ...sent,
         roleProposal: result.role_plan ?? null,
         rolesDecided: false,
+        existingSubAgents: result.existing_sub_agents ?? [],
         suggestedName: result.suggested_name ?? sent.suggestedName,
         ...syncDocumentRequests(sent, result),
       });
@@ -279,6 +301,7 @@ const AgentCreateEntryPage = () => {
         ...sent,
         // wizard-role-subagents: 확정 계획(없으면 분할 없음)
         rolePlan: result.role_plan ?? null,
+        existingSubAgents: result.existing_sub_agents ?? [],
         prompt,
         promptOriginal: prompt,
         promptClampReason: result.prompt_clamp_reason,
@@ -395,6 +418,14 @@ const AgentCreateEntryPage = () => {
     });
   };
 
+  const handleToggleExisting = (agentId: string) =>
+    setState((prev) => ({
+      ...prev,
+      selectedExistingIds: prev.selectedExistingIds.includes(agentId)
+        ? prev.selectedExistingIds.filter((id) => id !== agentId)
+        : [...prev.selectedExistingIds, agentId],
+    }));
+
   // agent-kb-quick-setup FR-11: 도구 확정은 서버 호출 없이 문서 단계로 넘어간다.
   const handleConfirmTools = () => {
     if (pipeline.isPending) return;
@@ -405,6 +436,7 @@ const AgentCreateEntryPage = () => {
       rolesDecided: false,
       confirmedRoles: [],
       rolePlan: null,
+      existingSubAgents: [],
     }));
     setStep('documents');
   };
@@ -419,6 +451,7 @@ const AgentCreateEntryPage = () => {
       snapshot.templateDraft,
       snapshot.suggestedName || '양식',
     );
+    const existingEcho = toExistingEcho(snapshot);
     dispatch(
       {
         user_request: snapshot.userRequest,
@@ -437,6 +470,8 @@ const AgentCreateEntryPage = () => {
         ...(snapshot.rolesDecided
           ? { roles_decided: true, roles: snapshot.confirmedRoles }
           : {}),
+        // wizard-existing-subagent-recommend: 체크한 기존 에이전트(서버가 매번 다시 확인)
+        ...(existingEcho.length > 0 ? { existing_sub_agents: existingEcho } : {}),
         stop_after: PIPELINE_STOP.PROMPT,
       },
       snapshot,
@@ -519,9 +554,17 @@ const AgentCreateEntryPage = () => {
         // builder-doc-type-guard §2.2: 확정한 문서 유형만 넘긴다 (미확정 = 스튜디오에서 미등록)
         documentGeneratorDraft:
           state.generatorConfirmed && hasGenerator ? state.generatorDraft : null,
+        // wizard-existing-subagent-recommend: 참조로 붙일 기존 에이전트 (description = 맡길 일)
+        existingSubAgents: state.existingSubAgents.map((s) => ({
+          ref_agent_id: s.agent_id,
+          name: s.name,
+          description: s.task || s.description,
+        })),
       },
     });
   };
+
+  const existingNames = state.existingSubAgents.map((s) => s.name);
 
   const handleRetry = () => {
     pipeline.clearError();
@@ -663,6 +706,9 @@ const AgentCreateEntryPage = () => {
           onToggle={handleToggleTool}
           onConfirm={handleConfirmTools}
           onRestart={handleRestartWithConfirm}
+          subAgentSuggestions={state.subAgentSuggestions}
+          selectedExistingIds={state.selectedExistingIds}
+          onToggleExisting={handleToggleExisting}
         />
       )}
 
@@ -707,6 +753,7 @@ const AgentCreateEntryPage = () => {
           plan={state.roleProposal}
           toolName={toolName}
           isPending={pipeline.isPending}
+          existingNames={existingNames}
           onConfirm={handleConfirmRoles}
           onDecline={handleDeclineRoles}
         />
@@ -716,6 +763,7 @@ const AgentCreateEntryPage = () => {
           plan={state.rolePlan}
           toolName={toolName}
           isPending={pipeline.isPending}
+          existingNames={existingNames}
           locked
           onConfirm={handleConfirmRoles}
           onDecline={handleDeclineRoles}

@@ -37,6 +37,10 @@ from src.domain.agent_create_pipeline.stages import (
     StageRecord,
     StageStatus,
 )
+from src.domain.agent_create_pipeline.sub_agent_match import (
+    ExistingSubAgentEcho,
+    SubAgentSuggestion,
+)
 from src.domain.auth.entities import User
 from src.domain.document_extractor.exceptions import DocumentExtractorError
 from src.domain.intent.schemas import IntentResult, SlotAnswer, Turn
@@ -50,6 +54,7 @@ from src.interfaces.schemas.agent_pipeline import (
     RoleIn,
     RolePlanOut,
     StageRecordOut,
+    SubAgentSuggestionOut,
 )
 
 router = APIRouter(prefix="/api/v1/agents/pipeline", tags=["Agent Pipeline"])
@@ -224,6 +229,11 @@ def _run_kwargs(
         # wizard-role-subagents §3.3 — 검증은 domain(RoleSplitPolicy)의 몫
         "roles_decided": request.roles_decided,
         "roles": tuple(_to_role_draft(r) for r in request.roles),
+        # wizard-existing-subagent-recommend §4.2 — 재검증은 UseCase(domain Policy)
+        "existing_sub_agents": tuple(
+            ExistingSubAgentEcho(agent_id=e.agent_id, task=e.task)
+            for e in request.existing_sub_agents
+        ),
     }
 
 
@@ -325,6 +335,17 @@ def _to_response(outcome: PipelineOutcome) -> AgentPipelineResponse:
         ],
         document_template_attached=outcome.document_template_attached,
         role_plan=_role_plan_out(outcome.role_plan),
+        sub_agent_suggestions=[
+            _suggestion_out(s) for s in outcome.sub_agent_suggestions
+        ],
+        existing_sub_agents=[_suggestion_out(s) for s in outcome.existing_sub_agents],
+    )
+
+
+def _suggestion_out(s: SubAgentSuggestion) -> SubAgentSuggestionOut:
+    return SubAgentSuggestionOut(
+        agent_id=s.agent_id, name=s.name, description=s.description,
+        source_type=s.source_type, task=s.task,
     )
 
 

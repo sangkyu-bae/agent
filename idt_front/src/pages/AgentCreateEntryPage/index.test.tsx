@@ -1341,3 +1341,117 @@ describe('의도 판단 실패', () => {
     expect(useAgentDraftStore.getState().pendingIntent).toEqual({ kind: 'blank' });
   });
 });
+
+// ── 기존 에이전트 하위 추천 (wizard-existing-subagent-recommend §8.3) ─────────
+
+describe('기존 에이전트 하위 추천', () => {
+  const SUGGESTION_A = {
+    agent_id: 'ag-1',
+    name: '여신규정 담당',
+    description: '여신 내규 조항을 찾아 답한다',
+    source_type: 'owned',
+    task: '규정 조항 확인',
+  };
+  const SUGGESTION_B = {
+    agent_id: 'ag-2',
+    name: '리스크 검토 담당',
+    description: '리스크 항목을 점검한다',
+    source_type: 'public',
+    task: '리스크 점검',
+  };
+  const TOOLS_WITH_SUGGESTIONS = baseResult({
+    ...TOOLS_PROPOSED,
+    sub_agent_suggestions: [SUGGESTION_A, SUGGESTION_B],
+  });
+  const PROMPT_WITH_EXISTING = baseResult({
+    ...PROMPT_READY,
+    existing_sub_agents: [SUGGESTION_A],
+  });
+
+  const goToTools = async (tools = TOOLS_WITH_SUGGESTIONS, next = PROMPT_WITH_EXISTING) => {
+    stubToolCatalog();
+    const stub = stubStream([
+      sseBody(tools, ['intent', 'tools']),
+      sseBody(next, ['intent', 'tools', 'prompt']),
+    ]);
+    renderPage();
+    const user = await submitDescription('여신규정을 확인해서 심사 메모를 쓰는 에이전트');
+    await screen.findByText('이 도구들을 사용할까요?');
+    return { user, stub };
+  };
+
+  it('추천 2건이면 섹션을 보이고 둘 다 체크 해제다 (L2-1)', async () => {
+    await goToTools();
+    expect(screen.getByText('쓸 만한 기존 에이전트')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '여신규정 담당' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '리스크 검토 담당' })).not.toBeChecked();
+  });
+
+  it('추천 0건이면 섹션이 없다 (L2-2)', async () => {
+    await goToTools(TOOLS_PROPOSED);
+    expect(screen.queryByText('쓸 만한 기존 에이전트')).not.toBeInTheDocument();
+  });
+
+  it('1건 체크 후 진행하면 existing_sub_agents 1건을 보낸다 (L2-3)', async () => {
+    const { user, stub } = await goToTools();
+    await user.click(screen.getByRole('checkbox', { name: '여신규정 담당' }));
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    expect(screen.getByText('기존 에이전트 1개 연결')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    expect(stub.requests[1].existing_sub_agents).toEqual([
+      { agent_id: 'ag-1', task: '규정 조항 확인' },
+    ]);
+  });
+
+  it('체크하지 않으면 existing_sub_agents 를 싣지 않는다', async () => {
+    const { user, stub } = await goToTools(TOOLS_WITH_SUGGESTIONS, PROMPT_READY);
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await user.click(await screen.findByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    expect(stub.requests[1]).not.toHaveProperty('existing_sub_agents');
+  });
+
+  it('스튜디오로 확정된 기존 에이전트를 넘긴다 (L2-4)', async () => {
+    const { user } = await goToTools();
+    await user.click(screen.getByRole('checkbox', { name: '여신규정 담당' }));
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await user.click(await screen.findByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('시스템 프롬프트를 확인해주세요');
+    await user.click(screen.getByRole('button', { name: '스튜디오로 보내기' }));
+    const intent = useAgentDraftStore.getState().pendingIntent;
+    expect(intent).toMatchObject({
+      kind: 'wizard',
+      result: {
+        existingSubAgents: [
+          { ref_agent_id: 'ag-1', name: '여신규정 담당', description: '규정 조항 확인' },
+        ],
+      },
+    });
+  });
+
+  it('역할 카드에 기존 에이전트 이름 줄을 보인다 (L2-5)', async () => {
+    const ROLES = baseResult({
+      status: 'roles_proposed',
+      round: 1,
+      steps: steps({ intent: 'ok', tools: 'ok' }),
+      final_tool_ids: ['internal:a', 'internal:b'],
+      role_plan: {
+        mode: 'suggested',
+        roles: [
+          { name: '공시 담당', description: '', tool_ids: ['internal:a'], instruction: '' },
+          { name: '시세 담당', description: '', tool_ids: ['internal:b'], instruction: '' },
+        ],
+        parent_tool_ids: [],
+        note: '',
+      },
+      existing_sub_agents: [SUGGESTION_A],
+    });
+    const { user } = await goToTools(TOOLS_WITH_SUGGESTIONS, ROLES);
+    await user.click(screen.getByRole('checkbox', { name: '여신규정 담당' }));
+    await user.click(screen.getByRole('button', { name: '이 도구로 진행' }));
+    await user.click(await screen.findByRole('button', { name: '건너뛰기' }));
+    await screen.findByText('역할 분담');
+    expect(screen.getByText('기존 에이전트: 여신규정 담당')).toBeInTheDocument();
+  });
+});

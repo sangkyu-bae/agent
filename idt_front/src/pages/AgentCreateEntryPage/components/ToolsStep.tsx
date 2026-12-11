@@ -4,6 +4,8 @@ import ToolPickerModal from '@/components/agent-builder/ToolPickerModal';
 import { useToolCatalog } from '@/hooks/useToolCatalog';
 import type { CatalogTool } from '@/types/toolCatalog';
 import SameServerSuggestions from './SameServerSuggestions';
+import ExistingAgentSuggestions from './ExistingAgentSuggestions';
+import type { PipelineSubAgentSuggestion } from '@/types/agentPipeline';
 
 interface ToolsStepProps {
   /** 서버가 추천한 도구 (셀렉터 결과). */
@@ -25,6 +27,10 @@ interface ToolsStepProps {
    * 라벨("처음부터")과 실제 동작을 일치시킨 이름이다. 확인 절차는 호출자가 건다.
    */
   onRestart: () => void;
+  /** wizard-existing-subagent-recommend: 쓸 만한 기존 에이전트 (없으면 섹션 숨김). */
+  subAgentSuggestions?: PipelineSubAgentSuggestion[];
+  selectedExistingIds?: string[];
+  onToggleExisting?: (agentId: string) => void;
 }
 
 const describe = (tool: CatalogTool | undefined, toolId: string) => ({
@@ -51,6 +57,9 @@ const ToolsStep = ({
   onToggle,
   onConfirm,
   onRestart,
+  subAgentSuggestions = [],
+  selectedExistingIds = [],
+  onToggleExisting = () => {},
 }: ToolsStepProps) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const { data: catalogTools, isLoading, isError, refetch } = useToolCatalog();
@@ -148,6 +157,14 @@ const ToolsStep = ({
           onToggle={onToggle}
         />
       )}
+
+      {/* wizard-existing-subagent-recommend §5.1: 기본 체크 해제, 확정 후엔 개수 한 줄 */}
+      <ExistingAgentSuggestions
+        suggestions={subAgentSuggestions}
+        selectedIds={selectedExistingIds}
+        locked={locked}
+        onToggle={onToggleExisting}
+      />
 
       {!locked && (
       <div className="flex items-center justify-between">

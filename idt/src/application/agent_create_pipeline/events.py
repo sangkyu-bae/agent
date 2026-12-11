@@ -10,6 +10,7 @@ from typing import Literal
 from src.domain.agent_create_pipeline.policies import DocumentRequest
 from src.domain.agent_create_pipeline.roles import RolePlan
 from src.domain.agent_create_pipeline.stages import StageRecord
+from src.domain.agent_create_pipeline.sub_agent_match import SubAgentSuggestion
 from src.domain.intent.schemas import IntentResult, SlotQuestion
 
 EventKind = Literal["stage_started", "stage_completed", "stage_failed"]
@@ -90,3 +91,8 @@ class PipelineOutcome:
     # --- wizard-role-subagents §3.3 (additive) ---
     role_plan: RolePlan | None = None
     """roles_proposed: 제안 계획 / prompt_ready: 확정 계획 에코. 분할 없으면 None."""
+    # --- wizard-existing-subagent-recommend §4.2 (additive) ---
+    sub_agent_suggestions: tuple[SubAgentSuggestion, ...] = ()
+    """tools_proposed: 하위로 쓸 만한 기존 에이전트 추천. 그 외 빈 튜플."""
+    existing_sub_agents: tuple[SubAgentSuggestion, ...] = ()
+    """roles_proposed / prompt_ready: 접근 권한을 다시 확인한 확정 기존 에이전트."""

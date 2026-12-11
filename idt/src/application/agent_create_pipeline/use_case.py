@@ -11,6 +11,7 @@ Design Ref: §2.1/§2.2 — async generator 하나가 단계 이벤트와 최종
   - bind 만 흡수한다: 이미 agent_id 라는 "쓸 수 있는 결과"가 존재하므로
     백필 실패가 생성 성공을 뒤집으면 안 된다 (FR-06).
 """
+import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -34,6 +35,8 @@ from src.application.agent_create_pipeline.events import (
 from src.application.prompt_composer.compose_prompt_use_case import ComposeResult
 from src.domain.agent_create_pipeline.interfaces import (
     RolePlannerPort,
+    SubAgentCandidateReaderPort,
+    SubAgentMatcherPort,
     ToolCandidateReaderPort,
 )
 from src.domain.agent_create_pipeline.policies import PipelinePolicy
@@ -52,6 +55,11 @@ from src.domain.agent_create_pipeline.stages import (
     PipelineStop,
     StageRecord,
     StageStatus,
+)
+from src.domain.agent_create_pipeline.sub_agent_match import (
+    ExistingSubAgentEcho,
+    SubAgentMatchPolicy,
+    SubAgentSuggestion,
 )
 from src.domain.document_generator.policies import (
     GenerationTypeRequirementPolicy,
@@ -104,6 +112,12 @@ class _Run:
     role_plan: RolePlan | None = None
     roles_pending: bool = False
     """역할 계획을 사용자에게 확인받아야 함 → roles_proposed 로 정지."""
+    # wizard-existing-subagent-recommend §2.1 — 기존 에이전트 하위 추천
+    existing_echo: tuple[ExistingSubAgentEcho, ...] = ()
+    sub_agent_suggestions: tuple[SubAgentSuggestion, ...] = ()
+    """tools_proposed 에 싣는 추천(첫 도구 추천 호출에서만 채움)."""
+    existing_sub_agents: tuple[SubAgentSuggestion, ...] = ()
+    """에코를 접근 가능 목록과 대조한 서버 확정본."""
     records: list[StageRecord] = field(default_factory=list)
     intent: IntentResult | None = None
     selection: SelectionResult | None = None
@@ -128,7 +142,13 @@ class AgentCreatePipelineUseCase:
         tool_access_resolver: "ToolAccessResolver | None" = None,
         role_planner: RolePlannerPort | None = None,
         outline_draft_use_case=None,
+        sub_agent_reader: SubAgentCandidateReaderPort | None = None,
+        sub_agent_matcher: SubAgentMatcherPort | None = None,
     ) -> None:
+        # wizard-existing-subagent-recommend §2.3: 둘 다 있어야 추천한다.
+        # 미주입 = 기존 동작(추천 없음, 에코는 버림).
+        self._sub_agent_reader = sub_agent_reader
+        self._sub_agent_matcher = sub_agent_matcher
         # wizard-role-subagents §2.3: 미주입이면 분할 요청 시 degraded(분할 없이 진행)
         self._role_planner = role_planner
         self._intent = intent_use_case
@@ -166,6 +186,7 @@ class AgentCreatePipelineUseCase:
         document_template: DocumentTemplateRequest | None = None,
         roles_decided: bool = False,
         roles: Sequence[RoleDraft] = (),
+        existing_sub_agents: Sequence[ExistingSubAgentEcho] = (),
     ) -> AsyncIterator[StageEvent | PipelineOutcome]:
         """파이프라인 실행 — StageEvent* 를 yield 하고 PipelineOutcome 으로 끝난다.
 
@@ -191,6 +212,7 @@ class AgentCreatePipelineUseCase:
             document_template=document_template,
             roles_decided=roles_decided,
             roles_echo=tuple(roles),
+            existing_echo=tuple(existing_sub_agents),
         )
         self._logger.info(
             "pipeline start",
@@ -311,20 +333,13 @@ class AgentCreatePipelineUseCase:
             return StageRecord(
                 PipelineStage.TOOLS, StageStatus.OK, selection.reason
             )
-        candidates = await self._allowed_candidates(
-            await self._candidates.list_active(), ctx
+        # wizard-existing-subagent-recommend §2.1: 기존 에이전트 매칭은 셀렉터와
+        # 병렬로 돈다. 매칭 결과는 TOOLS 단계 상태에 영향을 주지 않는다.
+        selection, suggestions = await asyncio.gather(
+            self._select_tools(ctx), self._match_sub_agents(ctx)
         )
-        if candidates:
-            selection = await self._selector.select(
-                PipelinePolicy.build_selector_query(ctx.user_request, ctx.intent),
-                candidates,
-                required_ids=ctx.tool_ids,
-                request_id=ctx.request_id,
-            )
-        else:
-            # 후보 0건이면 LLM 호출 없이 강하한다 (Design §6.1)
-            selection = PipelinePolicy.empty_candidate_selection(ctx.tool_ids)
         ctx.selection = selection
+        ctx.sub_agent_suggestions = suggestions
         if selection.fallback:
             return StageRecord(
                 PipelineStage.TOOLS,
@@ -332,6 +347,78 @@ class AgentCreatePipelineUseCase:
                 selection.reason or "도구 추천 실패 — 지정 도구만 사용",
             )
         return StageRecord(PipelineStage.TOOLS, StageStatus.OK)
+
+    async def _select_tools(self, ctx: _Run) -> SelectionResult:
+        candidates = await self._allowed_candidates(
+            await self._candidates.list_active(), ctx
+        )
+        if not candidates:
+            # 후보 0건이면 LLM 호출 없이 강하한다 (Design §6.1)
+            return PipelinePolicy.empty_candidate_selection(ctx.tool_ids)
+        return await self._selector.select(
+            PipelinePolicy.build_selector_query(ctx.user_request, ctx.intent),
+            candidates,
+            required_ids=ctx.tool_ids,
+            request_id=ctx.request_id,
+        )
+
+    # ── 기존 에이전트 하위 추천 (wizard-existing-subagent-recommend) ──────
+
+    async def _match_sub_agents(self, ctx: _Run) -> tuple[SubAgentSuggestion, ...]:
+        """첫 도구 추천 호출에서만 매칭한다. 실패는 추천 없음(§6)."""
+        if self._sub_agent_matcher is None or not SubAgentMatchPolicy.should_match(
+            ctx.stop, ctx.tools_confirmed
+        ):
+            return ()
+        candidates = SubAgentMatchPolicy.prepare_candidates(
+            await self._accessible_sub_agents(ctx)
+        )
+        if not candidates:
+            return ()
+        try:
+            result = await self._sub_agent_matcher.match(
+                user_request=ctx.user_request,
+                candidates=candidates,
+                request_id=ctx.request_id,
+            )
+        except Exception as e:  # 포트 계약 위반 방어 — 추천만 포기한다
+            self._logger.warning(
+                "sub-agent match failed — no suggestions",
+                request_id=ctx.request_id, exception=e,
+            )
+            return ()
+        book = SubAgentMatchPolicy.alias_book(candidates)
+        return SubAgentMatchPolicy.resolve(result, book)
+
+    async def _accessible_sub_agents(self, ctx: _Run):
+        if self._sub_agent_reader is None:
+            return ()
+        try:
+            return await self._sub_agent_reader.list_for_user(
+                user_id=ctx.user_id, request_id=ctx.request_id
+            )
+        except Exception as e:  # 포트 계약 위반 방어 — 빈 후보로 강하
+            self._logger.warning(
+                "sub-agent candidate lookup failed — empty",
+                request_id=ctx.request_id, exception=e,
+            )
+            return ()
+
+    async def _confirm_existing(self, ctx: _Run) -> None:
+        """에코를 접근 가능 목록과 대조한다 — 접근 불가 id 는 조용히 버린다(§6)."""
+        if not ctx.existing_echo:
+            return
+        accessible = await self._accessible_sub_agents(ctx)
+        ctx.existing_sub_agents = SubAgentMatchPolicy.confirm_echo(
+            ctx.existing_echo, accessible
+        )
+        kept = {s.agent_id for s in ctx.existing_sub_agents}
+        dropped = [e.agent_id for e in ctx.existing_echo if e.agent_id not in kept]
+        if dropped:
+            self._logger.info(
+                "existing sub-agents dropped",
+                request_id=ctx.request_id, dropped_ids=dropped,
+            )
 
     # ── ROLES (wizard-role-subagents §2.2) ──────────────────────────────
 
@@ -345,21 +432,33 @@ class AgentCreatePipelineUseCase:
         parent_only = frozenset(
             c.tool_id for c in candidates if c.category == ToolCategoryPolicy.ACTION
         )
+        # wizard-existing-subagent-recommend FR-07: 기존 에이전트 몫만큼
+        # 새 담당 상한이 준다.
+        await self._confirm_existing(ctx)
+        budget = SubAgentMatchPolicy.role_budget(len(ctx.existing_sub_agents))
         if ctx.roles_decided:
-            return self._apply_confirmed_roles(ctx, tools, parent_only)
+            return self._apply_confirmed_roles(ctx, tools, parent_only, budget)
         mode = RoleSplitPolicy.decide(ctx.user_request, tools, parent_only)
         if mode is RoleSplitMode.SKIP:
             return _roles_record(StageStatus.SKIPPED, "역할 분담 요청 없음")
-        return await self._plan_roles(ctx, mode, tools, candidates, parent_only)
+        if budget < 2:
+            return _roles_record(
+                StageStatus.SKIPPED, "기존 에이전트로 하위 상한에 가까워 새 담당 없음"
+            )
+        return await self._plan_roles(
+            ctx, mode, tools, candidates, parent_only, budget
+        )
 
     def _apply_confirmed_roles(
-        self, ctx: _Run, tools, parent_only: frozenset[str]
+        self, ctx: _Run, tools, parent_only: frozenset[str], budget: int
     ) -> StageRecord:
         """R3 에코 — LLM 없이 재검증만 한다(D10). 빈 목록 = 나누지 않기."""
         mode = RoleSplitPolicy.decide(ctx.user_request, tools, parent_only)
         if mode is RoleSplitMode.SKIP:
             mode = RoleSplitMode.EXPLICIT
-        plan = RoleSplitPolicy.validate(mode, ctx.roles_echo, tools, parent_only)
+        plan = RoleSplitPolicy.validate(
+            mode, ctx.roles_echo, tools, parent_only, max_roles=budget
+        )
         if plan is None:
             return _roles_record(StageStatus.SKIPPED, "나누지 않기")
         ctx.role_plan = plan
@@ -372,6 +471,7 @@ class AgentCreatePipelineUseCase:
         tools,
         all_candidates,
         parent_only: frozenset[str],
+        budget: int,
     ) -> StageRecord:
         if self._role_planner is None:
             return _roles_record(
@@ -379,14 +479,19 @@ class AgentCreatePipelineUseCase:
             )
         assignable = set(RoleSplitPolicy.assignable_tools(tools, parent_only))
         candidates = tuple(c for c in all_candidates if c.tool_id in assignable)
+        # covered 는 있을 때만 — 기존 계획기 구현(인자 없는 대역 포함)과 호환
+        covered = _covered(ctx.existing_sub_agents)
         result = await self._role_planner.plan(
             user_request=ctx.user_request, mode=mode,
             candidates=candidates, request_id=ctx.request_id,
+            **({"covered": covered} if covered else {}),
         )
         if result.degraded:
             reason = result.reason or "역할 계획 실패"
             return _roles_record(StageStatus.DEGRADED, f"{reason} — 나누지 않고 진행")
-        plan = RoleSplitPolicy.validate(mode, result.drafts, tools, parent_only)
+        plan = RoleSplitPolicy.validate(
+            mode, result.drafts, tools, parent_only, max_roles=budget
+        )
         if plan is None:
             return _roles_record(StageStatus.SKIPPED, "나눌 담당이 2개 미만")
         ctx.role_plan = plan
@@ -404,16 +509,6 @@ class AgentCreatePipelineUseCase:
         # appendix 는 분할 때만 넘긴다(다른 compose 구현·기존 호출과 호환).
         # sub-agent-handoff-quality §3.4: 같은 역할 계획을 프롬프트 생성 입력으로도
         # 넘겨 "보고서 담당" 처럼 실제로 없는 담당을 적지 않게 한다.
-        extra = (
-            {
-                "appendix": RoleSplitPolicy.render_parent_appendix(ctx.role_plan),
-                "roles": tuple(
-                    (r.name, r.description) for r in ctx.role_plan.roles
-                ),
-            }
-            if ctx.role_plan is not None
-            else {}
-        )
         result = await self._compose.compose(
             user_id=ctx.user_id,
             user_request=ctx.user_request,
@@ -422,7 +517,7 @@ class AgentCreatePipelineUseCase:
             intent=intent_payload,
             tool_ids=self._prompt_tool_ids(ctx),
             session_id=ctx.session_id,
-            **extra,
+            **_delegation_extra(ctx),
         )
         ctx.compose = result
         if result.prompt.degraded:
@@ -630,6 +725,8 @@ class AgentCreatePipelineUseCase:
             ),
             document_template_attached=ctx.document_template is not None,
             role_plan=ctx.role_plan,
+            sub_agent_suggestions=ctx.sub_agent_suggestions,
+            existing_sub_agents=ctx.existing_sub_agents,
         )
 
     def _roles_outcome(self, ctx: _Run) -> PipelineOutcome:
@@ -673,6 +770,33 @@ class AgentCreatePipelineUseCase:
             ),
             document_template_attached=ctx.document_template is not None,
         )
+
+
+def _covered(
+    existing: Sequence[SubAgentSuggestion],
+) -> tuple[tuple[str, str], ...]:
+    """기존 에이전트 (이름, 맡길 일) — 역할 계획기·위임 부록 공용."""
+    return tuple((s.name, s.task) for s in existing)
+
+
+def _delegation_extra(ctx: _Run) -> dict:
+    """위임 부록·담당 목록 — 새 담당이나 기존 에이전트가 있을 때만 넘긴다.
+
+    없으면 빈 dict: 다른 compose 구현·기존 호출과 호환(wizard-role-subagents §3.5).
+    wizard-existing-subagent-recommend FR-09: 기존 에이전트도 위임 대상으로 적는다.
+    """
+    existing = _covered(ctx.existing_sub_agents)
+    if ctx.role_plan is None and not existing:
+        return {}
+    roles = (
+        tuple((r.name, r.description) for r in ctx.role_plan.roles)
+        if ctx.role_plan is not None
+        else ()
+    )
+    return {
+        "appendix": RoleSplitPolicy.render_parent_appendix(ctx.role_plan, existing),
+        "roles": roles + existing,
+    }
 
 
 def _roles_record(status: StageStatus, reason: str) -> StageRecord:

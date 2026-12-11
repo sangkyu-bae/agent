@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ComposeAgentDraftResponse } from '@/types/agentComposer';
-import type { NewSubAgentDraft } from '@/types/agentBuilder';
+import type { NewSubAgentDraft, SubAgentConfig } from '@/types/agentBuilder';
 import type { DocumentExtractorDraft } from '@/types/documentExtractor';
 import type { DocumentGeneratorDraft } from '@/types/documentGenerator';
 
@@ -41,6 +41,11 @@ export interface WizardResult {
    * 스튜디오 드래프트와 같은 형태라 폼에 그대로 꽂힌다. 없으면 undefined/null.
    */
   documentGeneratorDraft?: DocumentGeneratorDraft | null;
+  /**
+   * wizard-existing-subagent-recommend: 체크해 서버가 다시 확인한 기존 에이전트.
+   * 복사가 아니라 참조 — 스튜디오 `form.subAgents` → `sub_agent_configs` 로 저장된다.
+   */
+  existingSubAgents?: SubAgentConfig[] | null;
 }
 
 /** 진입 화면이 스튜디오에 넘기는 1회성 의도. */

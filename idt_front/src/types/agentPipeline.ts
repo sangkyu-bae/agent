@@ -179,6 +179,30 @@ export interface PipelineRolePlan {
   direct_tool_ids?: string[];
 }
 
+/** wizard-existing-subagent-recommend: 하위로 붙일 기존 에이전트의 출처. */
+export const SUB_AGENT_SOURCE_LABEL = {
+  owned: '내 것',
+  department: '부서 공개',
+  public: '전체 공개',
+} as const;
+
+/** 요청에 쓸 만하다고 고른 기존 에이전트 — 이름·설명은 서버 값이다. */
+export interface PipelineSubAgentSuggestion {
+  agent_id: string;
+  name: string;
+  description: string;
+  /** owned | department | public */
+  source_type: string;
+  /** 이 에이전트에 맡길 일 (≤200자). */
+  task: string;
+}
+
+/** 사용자가 체크한 기존 에이전트 에코 — 서버가 매 호출 다시 검증한다. */
+export interface PipelineExistingSubAgent {
+  agent_id: string;
+  task: string;
+}
+
 export interface AgentPipelineRequest {
   user_request: string;
   history?: PipelineHistoryTurn[];
@@ -205,6 +229,8 @@ export interface AgentPipelineRequest {
   /** wizard-role-subagents: true 면 roles 가 사용자 확정 값(빈 배열 = 나누지 않기). */
   roles_decided?: boolean;
   roles?: PipelineRole[];
+  /** wizard-existing-subagent-recommend: 체크한 기존 에이전트(최대 3). */
+  existing_sub_agents?: PipelineExistingSubAgent[];
 }
 
 export interface AgentPipelineResponse {
@@ -237,6 +263,10 @@ export interface AgentPipelineResponse {
   document_template_attached?: boolean;
   /** wizard-role-subagents: roles_proposed 는 제안, prompt_ready 는 확정 계획 (additive). */
   role_plan?: PipelineRolePlan | null;
+  /** wizard-existing-subagent-recommend: tools_proposed 의 추천(기본 체크 해제). */
+  sub_agent_suggestions?: PipelineSubAgentSuggestion[];
+  /** 서버가 다시 확인한 체크 목록 — roles_proposed/prompt_ready 에서 온다. */
+  existing_sub_agents?: PipelineSubAgentSuggestion[];
   /** status='failed'(SSE 합성) 일 때만 존재한다. */
   error?: { message: string };
 }

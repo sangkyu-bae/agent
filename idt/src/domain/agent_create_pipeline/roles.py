@@ -141,18 +141,19 @@ class RoleSplitPolicy:
         drafts: Sequence[RoleDraft],
         confirmed: Sequence[str],
         parent_only: frozenset[str] = frozenset(),
+        max_roles: int = MAX_ROLES,
     ) -> RolePlan | None:
-        """확정 도구 기준으로 계획을 정리한다. 담당이 2개 미만이면 None(D6)."""
+        """확정 도구 기준으로 계획을 정리한다. 담당이 2개 미만이면 None(D6).
+
+        max_roles — wizard-existing-subagent-recommend FR-07: 기존 에이전트를
+        하위로 붙이면 새 담당 몫이 그만큼 줄어든다(합계 MAX_ROLES).
+        """
         assignable = cls.assignable_tools(confirmed, parent_only)
         roles = cls._clean_roles(drafts, assignable)
         note = ""
-        if len(roles) > cls.MAX_ROLES:
-            note = (
-                f"요청한 담당 {len(roles)}개 중 {cls.MAX_ROLES}개로 합쳤습니다 — "
-                f"서브에이전트는 최대 {cls.MAX_ROLES}개입니다. "
-                "나머지 도구는 이 에이전트가 직접 씁니다."
-            )
-            roles = roles[: cls.MAX_ROLES]
+        if len(roles) > max_roles:
+            note = cls._overflow_note(len(roles), max_roles)
+            roles = roles[:max_roles]
         if len(roles) < 2:
             return None
         assigned = {t for r in roles for t in r.tool_ids}
@@ -164,6 +165,21 @@ class RoleSplitPolicy:
             parent_tool_ids=parent,
             note=note,
             direct_tool_ids=direct,
+        )
+
+    @classmethod
+    def _overflow_note(cls, requested: int, max_roles: int) -> str:
+        existing = cls.MAX_ROLES - max_roles
+        if existing > 0:
+            return (
+                f"기존 에이전트 {existing}개를 포함해 하위 에이전트는 최대 "
+                f"{cls.MAX_ROLES}개입니다 — 새 담당은 {max_roles}개만 만듭니다. "
+                "나머지 도구는 이 에이전트가 직접 씁니다."
+            )
+        return (
+            f"요청한 담당 {requested}개 중 {cls.MAX_ROLES}개로 합쳤습니다 — "
+            f"서브에이전트는 최대 {cls.MAX_ROLES}개입니다. "
+            "나머지 도구는 이 에이전트가 직접 씁니다."
         )
 
     @classmethod
@@ -205,8 +221,21 @@ class RoleSplitPolicy:
         return name[: cls.MAX_AGENT_NAME_CHARS]
 
     @classmethod
-    def render_parent_appendix(cls, plan: RolePlan) -> str:
+    def render_parent_appendix(
+        cls,
+        plan: RolePlan | None,
+        existing: Sequence[tuple[str, str]] = (),
+    ) -> str:
+        """부모 지침 `## 담당 위임` 부록. 새 담당 다음에 기존 에이전트(이름, 맡길 일).
+
+        wizard-existing-subagent-recommend FR-09: 계획 없이 기존 에이전트만
+        있어도 부록을 만든다. 둘 다 없으면 빈 문자열.
+        """
+        items = [(r.name, r.description) for r in plan.roles] if plan else []
+        items += list(existing)
+        if not items:
+            return ""
         lines = [cls.APPENDIX_TITLE]
-        lines += [f"- {r.name}: {r.description}" for r in plan.roles]
+        lines += [f"- {name}: {text}" for name, text in items]
         lines.append(cls.APPENDIX_FOOTER)
         return "\n".join(lines)
