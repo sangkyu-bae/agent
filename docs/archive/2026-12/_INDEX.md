@@ -40,6 +40,7 @@
 | run-stream-subagent-noise | completed | 98% 런타임 포함 (Check 정적 98.8% → Act-1 실행 포함 95% → 화면 확인 후 98%, SC 7/7, 실행 중 채팅에는 최상위 답변 노드(final_answer·direct_answer) 토큰만 — 하위 그래프 판정은 `langgraph_checkpoint_ns` 의 `\|`, 실런 하위 워커 청크 5,638개 차단·화면 JSON 0회, 테스트 탭 MarkdownRenderer·미리보기 모달 마운트, 코드 PR #279) | 2026-12-10 | [run-stream-subagent-noise/](run-stream-subagent-noise/) |
 | sub-agent-handoff-quality | completed | 96.1% 런타임 포함 (Check 92.3% → Act-1 G-1 수치 대조 날짜 조각·`%` 오판·G-2 요약 '새로 계산 금지'·G-3 purpose summarizer, SC 7/7, 하위 참고자료 4,000자 절단 → 근거 예산 12,000자로 실 DART 재무 유지, 하위 결과 12,000자 초과 시 보조 LLM 요약+수치 대조+결정적 대체(실제 하위 답변 재요약 2/2 채택), 위저드·Fix 탭에 실제 하위 목록 전달, E2E ③ $0.660→$0.493·순이익 포함, PR #281) | 2026-12-11 | [sub-agent-handoff-quality/](sub-agent-handoff-quality/) |
 | wizard-existing-subagent-recommend | completed | 98.4% 정적 (Structural 100 · Functional 96 · Contract 100, Act 0회, SC 3/6 충족·SC-4 부분·SC-1/2 실측 대기, 위저드 TOOLS 단계에서 접근 가능한 기존 에이전트 이름·설명만으로 하위 추천 최대 3(셀렉터와 병렬·요청 단위 번호 a1…·실패 시 추천 없음), 도구 카드 아래 체크 묶음 기본 해제·출처 배지, 체크한 몫은 ROLES 새 담당에서 빼고 합계 3, 부모 위임 부록·스튜디오 `sub_agent_configs` 참조 저장, 에코 매 호출 재검증, 논스톱 불변·마이그레이션 0, PR #283) | 2026-12-11 | [wizard-existing-subagent-recommend/](wizard-existing-subagent-recommend/) |
+| builder-save-robustness | completed | 98.5% (Structural 100 · Functional 97 · Contract 97 · Runtime 100, Act 0회, SC 7/7, 에이전트 생성·수정·삭제 세션 응답 전 커밋(`scope="function"`)으로 연속 수정 500·직후 조회 옛 상태 해소(실서버 재현으로 원인 확정, TestClient 는 재현 불가), worker_id 중복 제거, 지침 상한 8,000 도메인 상수 하나, 목록 조회 실패 시 위저드 초안 보류·다시 시도, 저장 후 [목록으로]·[테스트하기], 마이그레이션 0, PR #285) | 2026-12-12 | [builder-save-robustness/](builder-save-robustness/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -210,3 +211,9 @@
 | **wizard-existing-subagent-recommend** | **실측 SC-1·2·4**: 로컬에 "○○규정 담당"류 에이전트 3~5개 준비 → 맞는 요청 5건 중 4건 이상 추천·안 맞는 요청 5건 추천 0건·저장 후 실행 시 하위 결과가 부모 답변에 반영. 도구 카드 묶음·역할 카드 기존 에이전트 줄 화면 확인도 함께 | 실측 | OpenAI 크레딧 충전 후 |
 | wizard-existing-subagent-recommend | G-1 후보가 손자 하위까지 가진 경우 추천·체크는 되고 스튜디오 저장 때 기존 `SubAgentWorkerBuilder` 422 로 막힘(사용자 결정으로 유지, Plan FR-01 문구 정정) | 경미 | 재현 시 |
 | wizard-existing-subagent-recommend | G-2 참조한 원본 에이전트 삭제 시 `workflow_compiler` ValueError 로 부모 실행 전체 실패(비공개 전환은 그대로 실행) — 기존 동작 | 기존 결함 | 다음 사이클 후보 |
+| **builder-save-robustness** | **X-1 다른 기능의 변경 API(구독·포크·스케줄·KB 등)도 기본 scope** — 200 직후 옛 상태·연속 요청 경합 위험. 전수 점검·`scope="function"` 적용 여부 판단 | 후속 후보 | 다음 사이클 후보 |
+| builder-save-robustness | X-2 로컬 DB `agent_tool` 에 V010 이 지웠어야 할 `uq_agent_tool(agent_id, tool_id)` 잔존(코드·운영과 어긋남) | 로컬 환경 | 사용자 판단 |
+| builder-save-robustness | X-3 `?edit` 진입 중 목록 조회 실패 시 폼 프라임 품질(E-3 와 같은 계열) | 후속 후보 | 재현 시 |
+| builder-save-robustness | X-4 AgentBuilderPage 기존 테스트의 `LLM_MODELS` MSW 핸들러가 배열을 그대로 반환(실제 `{ models }`) — 기존 테스트에서 모델 목록이 늘 비어 있음 | 테스트 품질 | 빌더 테스트 수정 시 |
+| builder-save-robustness | Minor G-1 낡은 4000 문구(`prompt_composer_router.py` docstring·`criteria_block.py` 주석), G-3 Design 문구(aria-pressed·헤더 제목) — "그대로 진행" 선택 | 경미 | 주변 수정 시 |
+| builder-save-robustness | 교훈: 저장·조회가 섞인 결함은 TestClient 가 아니라 실서버(uvicorn+httpx)로 재현 — yield 의존성 기본 scope 는 응답 뒤 커밋. TanStack v5 는 데이터 없는 오류 상태에서 재조회하면 status 가 pending 이 되어 isError 가 풀림 | 규칙 후보 | `/wiki update` 시 |
