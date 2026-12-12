@@ -28,6 +28,12 @@ interface AgentTestPanelProps {
   onTokenLimitChange: (value: number) => void;
   /** agent-opener §5.1: 오프너 탭 staged 목록 반영 */
   onOpenersChange: (next: string[]) => void;
+  /**
+   * builder-save-robustness §5: 선택 탭을 바깥에서 정할 때(저장 후 '테스트하기').
+   * 주어지면 제어 모드, 없으면 내부 상태로 동작한다.
+   */
+  tab?: RightTabId;
+  onTabChange?: (tab: RightTabId) => void;
 }
 
 interface TabDef {
@@ -60,8 +66,15 @@ const AgentTestPanel = ({
   onMaxIterationsChange,
   onTokenLimitChange,
   onOpenersChange,
+  tab: controlledTab,
+  onTabChange,
 }: AgentTestPanelProps) => {
-  const [tab, setTab] = useState<RightTabId>('test');
+  const [innerTab, setInnerTab] = useState<RightTabId>('test');
+  const tab = controlledTab ?? innerTab;
+  const setTab = (next: RightTabId) => {
+    if (controlledTab === undefined) setInnerTab(next);
+    onTabChange?.(next);
+  };
 
   const tabs: TabDef[] = [
     { id: 'fix', label: 'Fix 에이전트', enabled: true },
@@ -82,6 +95,7 @@ const AgentTestPanel = ({
             key={t.id}
             type="button"
             disabled={!t.enabled}
+            aria-pressed={tab === t.id}
             onClick={() => t.enabled && setTab(t.id)}
             title={t.enabled ? undefined : '준비중'}
             className={`shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors ${

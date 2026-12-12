@@ -4,6 +4,7 @@ import type { LlmModel } from '@/types/llmModel';
 import type { CollectionInfo, KnowledgeBaseInfo, RagToolConfig } from '@/types/ragToolConfig';
 import { DEFAULT_RAG_CONFIG, SEARCH_MODES } from '@/types/ragToolConfig';
 import type { AgentBuilderFormData, LeftTabId, SubAgentCandidate } from '@/types/agentBuilder';
+import { MAX_SYSTEM_PROMPT_CHARS } from '@/types/agentBuilder';
 import CollapsibleSection from './CollapsibleSection';
 import ModelSettingsModal from './ModelSettingsModal';
 import ToolPickerModal from './ToolPickerModal';
@@ -327,7 +328,13 @@ const LeftConfigPanel = ({
           {systemPromptError ? (
             <p role="alert" className="mt-1 text-[11.5px] text-red-500">{systemPromptError}</p>
           ) : (
-            <p className="mt-1 text-right text-[11.5px] text-zinc-400">{form.systemPrompt.length}자</p>
+            <p
+              className={`mt-1 text-right text-[11.5px] ${
+                form.systemPrompt.length > MAX_SYSTEM_PROMPT_CHARS ? 'text-danger' : 'text-zinc-400'
+              }`}
+            >
+              {form.systemPrompt.length.toLocaleString()} / {MAX_SYSTEM_PROMPT_CHARS.toLocaleString()}자
+            </p>
           )}
         </CollapsibleSection>
 

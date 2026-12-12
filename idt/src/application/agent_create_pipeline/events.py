@@ -62,7 +62,7 @@ class PipelineOutcome:
     agent_id: str | None = None
     agent_name: str | None = None
     assembled_prompt: str | None = None
-    """에이전트에 실제 저장된 프롬프트 (4000자 clamp 반영값)."""
+    """에이전트에 실제 저장된 프롬프트 (PROMPT_MAX_CHARS clamp 반영값)."""
 
     bind_ok: bool | None = None
 
@@ -73,7 +73,7 @@ class PipelineOutcome:
     prompt_clamp_reason: str | None = None
     # agent-kb-quick-setup FR-12 — 요청 kb_id 에코백 (additive).
     kb_id: str | None = None
-    """prompt_ready 에서 4000자 절단이 일어났을 때의 사유 (D3).
+    """prompt_ready 에서 상한(PROMPT_MAX_CHARS) 절단이 일어났을 때의 사유 (D3).
 
     `assembled_prompt` 는 절단된 값이므로 "보이는 것 = 저장될 것"이 성립하고,
     절단 사실은 이 필드로만 알 수 있다.

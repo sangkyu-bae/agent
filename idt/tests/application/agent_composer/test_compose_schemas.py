@@ -79,3 +79,15 @@ class TestComposeAgentRequestExtension:
     def test_tool_ids_over_10_rejected(self):
         with pytest.raises(ValidationError):
             ComposeCurrentConfig(tool_ids=[f"t{i}" for i in range(11)])
+
+
+class TestComposeCurrentConfigPromptCap:
+    """builder-save-robustness SC-2 — Fix 탭이 4,000자 넘는 현재 지침을 받는다."""
+
+    def test_accepts_wizard_length_prompt(self):
+        cfg = ComposeCurrentConfig(system_prompt="가" * 4785)
+        assert len(cfg.system_prompt) == 4785
+
+    def test_rejects_over_8000(self):
+        with pytest.raises(ValidationError):
+            ComposeCurrentConfig(system_prompt="가" * 8001)

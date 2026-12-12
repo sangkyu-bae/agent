@@ -90,7 +90,10 @@ class AgentBuilderPolicy:
     MAX_SUB_AGENTS = 3
     MAX_WORKERS_TOTAL = 10
     MAX_NAME_LENGTH = 200
-    MAX_SYSTEM_PROMPT_LENGTH = 4000
+    # builder-save-robustness FR-01 — 지침 상한의 단일 출처. 생성·수정 요청 스키마
+    # (prompt-depth FR-20, 8000)·새 하위 에이전트·Fix 탭 요청/출력 절단이 이 값을 쓴다.
+    # 정합은 tests/domain/agent_create_pipeline/test_spec.py 가 강제한다.
+    MAX_SYSTEM_PROMPT_LENGTH = 8000
     MAX_USER_REQUEST_LENGTH = 1000
 
     @classmethod

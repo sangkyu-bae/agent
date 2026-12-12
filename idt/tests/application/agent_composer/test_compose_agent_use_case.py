@@ -400,3 +400,33 @@ class TestComposeAgentUseCase:
         assert len(result.workers) == AgentBuilderPolicy.MAX_TOOLS
         # 잘려나간 도구는 카탈로그 형식 그대로 안내된다.
         assert f"mcp:s{over - 1}:tool_{over - 1}" in result.notes
+
+
+class TestComposePromptClamp:
+    """builder-save-robustness SC-2 — Fix 출력은 저장 상한(8000)에서만 자른다."""
+
+    @staticmethod
+    def _output(prompt: str) -> _ComposeOutput:
+        return _make_output(
+            [_WorkerOutput(tool_id="tavily_search", worker_id="search_worker",
+                           description="검색", sort_order=0)],
+            system_prompt=prompt,
+        )
+
+    @pytest.mark.asyncio
+    async def test_prompt_over_4000_is_not_truncated(self):
+        use_case, _, _, _ = _make_use_case(self._output("가" * 5000))
+        result = await use_case.execute(
+            ComposeAgentRequest(user_request="검색 에이전트"), "req-1"
+        )
+        assert len(result.system_prompt) == 5000
+        assert "절단" not in (result.notes or "")
+
+    @pytest.mark.asyncio
+    async def test_prompt_over_8000_is_truncated_with_note(self):
+        use_case, _, _, _ = _make_use_case(self._output("가" * 8001))
+        result = await use_case.execute(
+            ComposeAgentRequest(user_request="검색 에이전트"), "req-1"
+        )
+        assert len(result.system_prompt) == 8000
+        assert "8000자로 절단" in (result.notes or "")

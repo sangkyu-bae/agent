@@ -3724,7 +3724,14 @@ def create_agent_builder_factories():
 
         return PromptRepository(session)
 
-    def create_uc_factory(session: AsyncSession = Depends(get_session)):
+    # builder-save-robustness §1.3 — 변경 API 는 응답 전에 커밋한다
+    # (scope="function").
+    # 기본 scope("request")는 응답을 보낸 뒤 커밋해, 200 직후 이어진 PATCH 가
+    # 옛 행을 보고 지운 뒤 같은 키로 넣어 중복 키 500, 생성 직후 GET 이 404 가
+    # 됐다(실서버 재현).
+    def create_uc_factory(
+        session: AsyncSession = Depends(get_session, scope="function"),
+    ):
         return CreateAgentUseCase(
             repository=_make_repo(session),
             llm_model_repository=_make_llm_model_repo(session),
@@ -3766,7 +3773,9 @@ def create_agent_builder_factories():
             extension_hooks=get_extension_hooks(),
         )
 
-    def update_uc_factory(session: AsyncSession = Depends(get_session)):
+    def update_uc_factory(
+        session: AsyncSession = Depends(get_session, scope="function"),
+    ):
         return UpdateAgentUseCase(
             repository=_make_repo(session),
             perm_repo=_make_perm_repo(session),
@@ -3906,7 +3915,9 @@ def create_agent_builder_factories():
     def _make_sub_repo(session: AsyncSession):
         return SubscriptionRepository(session=session, logger=app_logger)
 
-    def delete_uc_factory(session: AsyncSession = Depends(get_session)):
+    def delete_uc_factory(
+        session: AsyncSession = Depends(get_session, scope="function"),
+    ):
         # sidebar-agent-folders §2.3: 같은 세션 — 삭제·자동 포크·정리가 한 트랜잭션
         placement = make_agent_placement_service(session, app_logger)
         return DeleteAgentUseCase(

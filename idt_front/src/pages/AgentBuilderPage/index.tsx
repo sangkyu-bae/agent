@@ -18,7 +18,8 @@ import type { StagedSchedule } from '@/types/agentSchedule';
 import type { RagToolConfig } from '@/types/ragToolConfig';
 import { DEFAULT_RAG_CONFIG } from '@/types/ragToolConfig';
 import type { StoreAgentSummary } from '@/types/agentStore';
-import type { AgentBuilderFormData } from '@/types/agentBuilder';
+import type { AgentBuilderFormData, RightTabId } from '@/types/agentBuilder';
+import { MAX_SYSTEM_PROMPT_CHARS } from '@/types/agentBuilder';
 import type { ComposeAgentDraftResponse } from '@/types/agentComposer';
 import { MAX_ATTACHED_SKILLS } from '@/constants/agentSkill';
 import { MAX_ITERATIONS, TOKEN_LIMIT } from '@/constants/agentSettings';
@@ -154,7 +155,12 @@ const AgentBuilderPage = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AgentBuilderFormData>(DEFAULT_FORM);
   const [deleteTarget, setDeleteTarget] = useState<StoreAgentSummary | null>(null);
-  const [saveResult, setSaveResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // builder-save-robustness §5: 성공이면 저장된 agent_id 를 함께 둔다 ('테스트하기'·닫기에서 편집 화면을 연다)
+  const [saveResult, setSaveResult] = useState<
+    { type: 'success' | 'error'; message: string; agentId?: string } | null
+  >(null);
+  // builder-save-robustness §5: 우측 패널 탭 — 저장 후 '테스트하기'가 '테스트' 탭을 연다
+  const [rightTab, setRightTab] = useState<RightTabId>('test');
   // agent-instruction-required: 지침 미입력 시 저장 차단 + 인라인 에러
   const [promptError, setPromptError] = useState<string | null>(null);
   // agent-create-entry FR-11: 진입 화면(/agent-builder/new) 경유로 들어왔는지.
@@ -183,8 +189,24 @@ const AgentBuilderPage = () => {
   const { data: editDetail, isError: isEditDetailError } = useBuilderAgentDetail(
     editingId && view === 'edit' ? editingId : null,
   );
-  const { data: catalogTools, isLoading: isToolsLoading, isError: isToolsError, refetch: refetchTools } = useToolCatalog();
-  const { data: allModels, isLoading: isModelsLoading, isError: isModelsError, refetch: refetchModels } = useLlmModels();
+  const {
+    data: catalogTools,
+    isLoading: isToolsLoading,
+    isError: isToolsError,
+    errorUpdateCount: toolsErrorCount,
+    refetch: refetchTools,
+  } = useToolCatalog();
+  const {
+    data: allModels,
+    isLoading: isModelsLoading,
+    isError: isModelsError,
+    errorUpdateCount: modelsErrorCount,
+    refetch: refetchModels,
+  } = useLlmModels();
+  // builder-save-robustness §5: 한 번 실패했고 아직 데이터가 없는 목록.
+  // isError 만 보면 [다시 시도] 재조회 중(status pending) 잠깐 풀려 빈 목록으로 초안을 적용한다.
+  const toolsUnavailable = toolsErrorCount > 0 && !catalogTools;
+  const modelsUnavailable = modelsErrorCount > 0 && !allModels;
   // image-generation-tool Design §4.2 / D-05: 에이전트(채팅) 모델 후보는 chat 종류만.
   // 이미지 모델은 이미지 생성 설정 패널에서만 고른다.
   const models = useMemo(() => (allModels ? filterChatModels(allModels) : undefined), [allModels]);
@@ -194,6 +216,8 @@ const AgentBuilderPage = () => {
   const updateMutation = useUpdateBuilderAgent();
   const deleteMutation = useDeleteBuilderAgent();
   const createScheduleMutation = useCreateSchedule();
+  // builder-save-robustness §5: 목록 조회 실패로 보류 중인 초안이 있는지 (boolean 구독 — 소비 루프 없음)
+  const hasPendingIntent = useAgentDraftStore((s) => s.pendingIntent !== null);
 
   const agents = agentsData?.agents ?? [];
 
@@ -232,6 +256,9 @@ const AgentBuilderPage = () => {
   useEffect(() => {
     if (consumedIntentRef.current) return;
     if (isToolsLoading || isModelsLoading) return;
+    // builder-save-robustness §5: 목록 조회가 실패한 채 초안을 적용하면 도구·모델이
+    // 조용히 빠진다. 초안은 소비하지 않고 보류해 두고, [다시 시도] 성공 후 적용한다.
+    if ((toolsUnavailable || modelsUnavailable) && useAgentDraftStore.getState().pendingIntent) return;
     consumedIntentRef.current = true;
 
     const intent = useAgentDraftStore.getState().consumePendingIntent();
@@ -268,7 +295,16 @@ const AgentBuilderPage = () => {
     setFromEntry(true);
     setForm(prefillFromIntent(intent, { catalogTools, models }));
     setView('create');
-  }, [isToolsLoading, isModelsLoading, catalogTools, models, searchParams, clearEditParams]);
+  }, [
+    isToolsLoading,
+    isModelsLoading,
+    toolsUnavailable,
+    modelsUnavailable,
+    catalogTools,
+    models,
+    searchParams,
+    clearEditParams,
+  ]);
 
   // agent-edit-entry FR-03: 상세 실패 또는 can_edit=false 면 편집을 열지 않는다
   useEffect(() => {
@@ -298,6 +334,7 @@ const AgentBuilderPage = () => {
     setEditingId(null);
     setPromptError(null);
     primedAgentRef.current = null;
+    setRightTab('test');
     // 목록 헤더/빈 상태 경유 — [취소]는 기존대로 목록으로 (Design §5.4)
     setFromEntry(false);
     setView('create');
@@ -310,6 +347,7 @@ const AgentBuilderPage = () => {
     setFromEntry(false);
     // 재진입 시 최신 detail로 재프라임 허용 (react-query가 refetch)
     primedAgentRef.current = null;
+    setRightTab('test');
     setView('edit');
   };
 
@@ -330,6 +368,13 @@ const AgentBuilderPage = () => {
     // agent-instruction-required: 지침 필수 — 생성/수정 공통으로 빈 값 저장 차단
     if (!form.systemPrompt.trim()) {
       setPromptError('지침을 입력해주세요. Fix 에이전트 탭에서 초안을 생성할 수도 있습니다.');
+      return;
+    }
+    // builder-save-robustness §5: 서버 상한(8,000자)을 넘으면 422 전에 막는다
+    if (form.systemPrompt.length > MAX_SYSTEM_PROMPT_CHARS) {
+      setPromptError(
+        `지침은 ${MAX_SYSTEM_PROMPT_CHARS.toLocaleString()}자 이하로 입력해주세요 (현재 ${form.systemPrompt.length.toLocaleString()}자).`,
+      );
       return;
     }
     setPromptError(null);
@@ -420,6 +465,7 @@ const AgentBuilderPage = () => {
             setSaveResult({
               type: 'success',
               message: `에이전트가 성공적으로 수정되었습니다.${clampNotice}`,
+              agentId: editingId ?? undefined,
             });
           },
           onError: (error) => {
@@ -540,6 +586,7 @@ const AgentBuilderPage = () => {
             setSaveResult({
               type: 'success',
               message: `에이전트가 성공적으로 등록되었습니다.${suffix}${wizardSuffix}`,
+              agentId: response.agent_id,
             });
           },
           onError: (error) => {
@@ -727,16 +774,48 @@ const AgentBuilderPage = () => {
     setView('list');
   };
 
-  const handleSaveResultConfirm = () => {
-    if (saveResult?.type === 'success') {
-      setSaveResult(null);
-      if (goBackAfterEdit()) return;
-      setFromEntry(false);
-      clearEditParams();
-      setView('list');
-      return;
-    }
+  // builder-save-robustness §5: 저장 성공 대화상자 — [목록으로]·[테스트하기]·닫기(머무름)
+  /** [목록으로] — 기존 [확인] 동작 (returnTo > 목록) */
+  const handleSaveResultToList = () => {
     setSaveResult(null);
+    if (goBackAfterEdit()) return;
+    setFromEntry(false);
+    clearEditParams();
+    setView('list');
+  };
+
+  /** 저장된 에이전트의 편집 화면에 머문다. 생성 화면이었으면 그 에이전트의 편집으로 바꾼다. */
+  const openSavedAgent = (agentId: string | undefined) => {
+    if (!agentId) return;
+    if (agentId !== editingId) {
+      // 새로 만든 에이전트 — 서버 상세로 프라임해 이후 저장이 수정(PATCH)이 되게 한다
+      primedAgentRef.current = null;
+      setEditingId(agentId);
+    }
+    setFromEntry(false);
+    setPromptError(null);
+    setView('edit');
+  };
+
+  /** [테스트하기] — 그 자리에서 '테스트' 탭을 연다 */
+  const handleSaveResultTest = () => {
+    const agentId = saveResult?.agentId;
+    setSaveResult(null);
+    openSavedAgent(agentId);
+    setRightTab('test');
+  };
+
+  /** 닫기(ESC·바깥 클릭) — 성공이면 화면에 머물고, 실패면 대화상자만 닫는다 */
+  const handleSaveResultClose = () => {
+    const agentId = saveResult?.type === 'success' ? saveResult.agentId : undefined;
+    setSaveResult(null);
+    openSavedAgent(agentId);
+  };
+
+  /** 목록 조회 실패로 보류된 초안 — 실패한 쪽만 다시 불러온다 */
+  const handleRetryPendingLists = () => {
+    if (toolsUnavailable) void refetchTools();
+    if (modelsUnavailable) void refetchModels();
   };
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
@@ -757,6 +836,21 @@ const AgentBuilderPage = () => {
             </IconButton>
           </div>
           <p className="text-sm text-fg-subtle" role="status">에이전트를 불러오는 중…</p>
+        </div>
+      ) : view === 'list' && hasPendingIntent && (toolsUnavailable || modelsUnavailable) ? (
+        // builder-save-robustness §5: 초안 보류 안내 — 소비되지 않은 초안은 스토어에 남아 있다
+        <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center' }}>
+          <div role="status" className="max-w-md space-y-3 px-6 text-center">
+            <p className="text-sm text-zinc-700">모델·도구 목록을 불러오지 못해 초안을 아직 적용하지 않았습니다.</p>
+            <p className="text-sm text-fg-subtle">초안은 그대로 보관돼 있습니다.</p>
+            <button
+              type="button"
+              onClick={handleRetryPendingLists}
+              className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-[13px] font-medium text-zinc-700 transition-all hover:bg-zinc-50"
+            >
+              다시 시도
+            </button>
+          </div>
         </div>
       ) : view === 'list' ? (
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: '#fff' }}>
@@ -857,6 +951,8 @@ const AgentBuilderPage = () => {
           isModelsLoading={isModelsLoading}
           isModelsError={isModelsError}
           onRetryModels={refetchModels}
+          rightTab={rightTab}
+          onRightTabChange={setRightTab}
         />
       )}
 
@@ -888,10 +984,16 @@ const AgentBuilderPage = () => {
             : view === 'edit' ? '수정 실패' : '등록 실패'
         }
         description={saveResult?.message ?? ''}
-        confirmLabel="확인"
+        {...(saveResult?.type === 'success'
+          ? {
+              confirmLabel: '테스트하기',
+              cancelLabel: '목록으로',
+              onCancel: handleSaveResultToList,
+              onConfirm: handleSaveResultTest,
+            }
+          : { confirmLabel: '확인', onConfirm: handleSaveResultClose })}
         variant={saveResult?.type === 'success' ? 'info' : 'danger'}
-        onClose={handleSaveResultConfirm}
-        onConfirm={handleSaveResultConfirm}
+        onClose={handleSaveResultClose}
       />
     </>
   );

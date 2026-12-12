@@ -9,6 +9,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: 'danger' | 'warning' | 'info';
   onClose: () => void;
+  /** 취소 버튼 전용 동작. 없으면 onClose (ESC·바깥 클릭은 항상 onClose). */
+  onCancel?: () => void;
   onConfirm: () => void;
   isPending?: boolean;
   error?: string | null;
@@ -28,6 +30,7 @@ const ConfirmDialog = ({
   cancelLabel = '취소',
   variant = 'danger',
   onClose,
+  onCancel,
   onConfirm,
   isPending = false,
   error = null,
@@ -41,7 +44,7 @@ const ConfirmDialog = ({
       footer={
         <>
           <button
-            onClick={onClose}
+            onClick={onCancel ?? onClose}
             className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-[13.5px] font-medium text-zinc-600 transition-all hover:border-zinc-300 hover:bg-zinc-100"
           >
             {cancelLabel}

@@ -4,7 +4,7 @@
 Design Ref: stock-analysis-agents §7, §12 · ma-judgement-criteria §5.5.
 - 지침은 절차·해석 기준·출력 형식만 둔다. 기준 수치(최소 점수·모멘텀 하한·손익비·손절폭·
   신호 임계값)는 서버가 설정값으로 만든 [판단 기준] 블록이 참고 자료로 준다 — 지침과 진입 규칙이
-  어긋나지 않게 (SC-7), 지침 4000자 상한(AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH) 안에 들게.
+  어긋나지 않게 (SC-7), 지침 저장 상한(AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH) 안에 들게.
 - 문장은 이 프로젝트에서 새로 썼다 (AGPL 경계 — prism-insight 프롬프트를 옮기지 않음).
 - 운영자는 빌더에서 지침을 고친다. 기본값으로 되돌리기는 역할별 버튼(module-6).
 """

@@ -215,6 +215,48 @@ class TestAgentDefinitionRepositoryUpdate:
         tool_ids = {t.tool_id for t in mock_model.tools}
         assert tool_ids == {"tavily_search", "excel_export"}
 
+    @pytest.mark.asyncio
+    async def test_update_drops_duplicate_worker_id_with_warning(self):
+        """builder-save-robustness FR-04 — 같은 worker_id 는 첫 항목만 저장."""
+        repo, session = _make_repo()
+        mock_model = MagicMock()
+        mock_model.tools = []
+        mock_result = MagicMock()
+        mock_result.scalar_one.return_value = mock_model
+        session.execute.return_value = mock_result
+
+        agent = _make_agent()
+        dup = _make_worker("tavily_search", 2)
+        dup.description = "중복"
+        agent.workers.append(dup)
+        await repo.update(agent, "req-1")
+
+        assert [t.worker_id for t in mock_model.tools] == [
+            "tavily_search_worker", "excel_export_worker",
+        ]
+        assert mock_model.tools[0].description == "테스트 워커"
+        warned = [c for c in repo._logger.warning.call_args_list
+                  if "duplicate worker_id" in c.args[0]]
+        assert warned and warned[0].kwargs["worker_ids"] == ["tavily_search_worker"]
+
+    @pytest.mark.asyncio
+    async def test_save_drops_duplicate_worker_id(self):
+        repo, session = _make_repo()
+        agent = _make_agent()
+        agent.workers.append(_make_worker("excel_export", 2))
+        await repo.save(agent, "req-1")
+        added_model = session.add.call_args[0][0]
+        assert [t.worker_id for t in added_model.tools] == [
+            "tavily_search_worker", "excel_export_worker",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_no_warning_without_duplicates(self):
+        repo, session = _make_repo()
+        await repo.save(_make_agent(), "req-1")
+        assert not [c for c in repo._logger.warning.call_args_list
+                    if "duplicate worker_id" in c.args[0]]
+
 
 class TestMiddlewareSyncPreservesConfig:
     """approval-gate Check G3 — 에이전트 수정이 미들웨어 설정을 지우면 안 된다.

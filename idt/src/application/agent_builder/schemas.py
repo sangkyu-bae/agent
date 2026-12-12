@@ -7,6 +7,10 @@ from pydantic.json_schema import SkipJsonSchema
 
 from src.application.document_extractor.schemas import TemplateSlotDto
 from src.application.tool_access.schemas import ExcludedToolInfo, ToolAccessInfo
+from src.domain.agent_builder.policies import AgentBuilderPolicy
+
+# builder-save-robustness FR-01 — 요청 스키마의 지침 상한 = 저장 정책 상한
+_PROMPT_CAP = AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH
 
 # agent-reasoning-effort §4.2: 스키마 단계에서 받는 값 — 모델별 허용은 정책이 판정한다.
 # domain REASONING_EFFORT_VALUES 와 같은 집합(tests 가 대조).
@@ -139,7 +143,7 @@ class NewSubAgentRequest(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=40)
     description: str = Field("", max_length=500)
-    system_prompt: str = Field(..., min_length=1, max_length=4000)
+    system_prompt: str = Field(..., min_length=1, max_length=_PROMPT_CAP)
     tool_ids: list[str] = Field(..., min_length=1, max_length=10)
 
 
@@ -180,7 +184,7 @@ class CreateAgentRequest(BaseModel):
     # prompt-depth FR-20 — 4000 → 8000. 7섹션 마크다운 프롬프트가 4000자를 넘어
     # 저장 자체가 실패했다. DB 컬럼은 Text 라 마이그레이션이 없다.
     # 상한 정합은 `tests/domain/agent_create_pipeline/test_spec.py` 가 강제한다.
-    system_prompt: str | None = Field(None, max_length=8000)
+    system_prompt: str | None = Field(None, max_length=_PROMPT_CAP)
     # builtin-tools D5: 빌트인 도구 수동 opt-out (생성 폼 전용 — Fix 채팅 경로는
     # 이 필드를 만들 수 없어 빌트인이 항상 포함된다). 카탈로그/저장 형식 모두 수용.
     exclude_builtin_tool_ids: list[str] | None = None
@@ -219,7 +223,7 @@ class CreateAgentResponse(BaseModel):
 
 class UpdateAgentRequest(BaseModel):
     # prompt-depth FR-20 — CreateAgentRequest 와 같은 상한이어야 한다.
-    system_prompt: str | None = Field(None, max_length=8000)
+    system_prompt: str | None = Field(None, max_length=_PROMPT_CAP)
     name: str | None = Field(None, max_length=200)
     visibility: str | None = Field(None, pattern="^(private|department|public)$")
     department_id: str | None = None

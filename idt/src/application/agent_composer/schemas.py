@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from src.application.agent_builder.schemas import WorkerInfo
+from src.domain.agent_builder.policies import AgentBuilderPolicy
 
 
 class ComposeSubAgent(BaseModel):
@@ -17,7 +18,11 @@ class ComposeCurrentConfig(BaseModel):
     """증분 수정용 현재 폼 스냅샷 (fix-agent-composer). 모두 optional — 빈 폼 허용."""
 
     name: str | None = Field(None, max_length=200)
-    system_prompt: str | None = Field(None, max_length=4000)
+    # builder-save-robustness SC-2 — 저장 상한과 같다
+    # (4000 이던 시절 위저드 지침이 Fix 탭에서 422).
+    system_prompt: str | None = Field(
+        None, max_length=AgentBuilderPolicy.MAX_SYSTEM_PROMPT_LENGTH
+    )
     tool_ids: list[str] = Field(default_factory=list, max_length=10)
     llm_model_id: str | None = None
     temperature: float | None = Field(None, ge=0.0, le=2.0)
