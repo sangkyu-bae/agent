@@ -14,7 +14,11 @@ import EffortMenu from '@/components/chat/EffortMenu';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import Textarea from '@/components/ui/Textarea';
-import { IMAGE_ATTACHMENT_LIMITS, type PendingAttachment } from '@/types/agentAttachment';
+import {
+  EXCEL_ATTACHMENT_LIMITS,
+  IMAGE_ATTACHMENT_LIMITS,
+  type PendingAttachment,
+} from '@/types/agentAttachment';
 import type { ReasoningEffort } from '@/types/reasoningEffort';
 import { isImageFile } from '@/utils/imageAttachmentValidators';
 import { cn } from '@/utils/cn';
@@ -212,7 +216,8 @@ const ChatInput = ({
                     ref={excelInputRef}
                     data-testid="excel-file-input"
                     type="file"
-                    accept=".xlsx,.xls"
+                    accept={EXCEL_ATTACHMENT_LIMITS.accept}
+                    multiple
                     className="hidden"
                     onChange={handlePickFiles}
                   />
@@ -221,7 +226,7 @@ const ChatInput = ({
                     size="sm"
                     onClick={() => excelInputRef.current?.click()}
                     disabled={isLoading || attachmentUploading}
-                    title="엑셀 첨부 (데이터 분석)"
+                    title={`엑셀 첨부 (데이터 분석, 최대 ${EXCEL_ATTACHMENT_LIMITS.maxCount}개)`}
                     leadingIcon={<Paperclip className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />}
                   >
                     엑셀

@@ -509,3 +509,51 @@ class TestReasoningEffortSubscribe(TestAttachments):
             })
             err = ws.receive_json()
         assert err["type"] == "error"
+
+
+class TestExcelCountPrecheck:
+    """excel-multi-source-join Design §3.1: 엑셀 2개 이상이면 실행 전 개수 검사."""
+
+    def _resolver(self, n: int) -> MagicMock:
+        resolver = _make_attachment_resolver()
+        resolver.resolve_many = MagicMock(return_value=[
+            {"type": "excel", "file_path": f"/tmp/{i}.xlsx", "user_id": "1",
+             "file_name": f"{i}.xlsx"}
+            for i in range(n)
+        ])
+        return resolver
+
+    def _subscribe(self, app, n: int) -> dict:
+        client = TestClient(app)
+        with client.websocket_connect("/ws/agent/rid?token=t") as ws:
+            ws.send_json({
+                "type": "subscribe", "agent_id": "a", "query": "합쳐줘",
+                "attachments": [{"type": "excel", "file_id": f"{i}" * 32} for i in range(n)],
+            })
+            msg = ws.receive_json()
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        return msg
+
+    def test_too_many_excels_rejected(self) -> None:
+        from unittest.mock import AsyncMock
+
+        from src.domain.agent_attachment.exceptions import TooManyExcelsError
+
+        uc = MagicMock()
+        uc.precheck_attachments = AsyncMock(
+            side_effect=TooManyExcelsError("엑셀은 최대 5개까지 첨부할 수 있습니다")
+        )
+        uc.stream = MagicMock()
+        msg = self._subscribe(_make_app(use_case=uc, attachment_resolver=self._resolver(6)), 6)
+        assert msg["data"]["code"] == "ATTACHMENT_LIMIT_EXCEEDED"
+        assert "최대 5개" in msg["data"]["message"]
+        uc.stream.assert_not_called()
+
+    def test_single_excel_skips_precheck(self) -> None:
+        from src.api.routes.ws_router import _needs_precheck
+
+        assert _needs_precheck([{"type": "excel"}]) is False
+        assert _needs_precheck([{"type": "excel"}, {"type": "excel"}]) is True
+        assert _needs_precheck([{"type": "image"}]) is True
+        assert _needs_precheck(None) is False

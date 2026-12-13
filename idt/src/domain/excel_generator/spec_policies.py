@@ -12,10 +12,17 @@ from collections.abc import Callable
 from typing import Any
 
 from src.domain.excel_generator.expression_policy import compile_expression
+from src.domain.excel_generator.multi_source_policy import (
+    SourceContext,
+    validate_join,
+    validate_union,
+)
 
+# excel-multi-source-join Design §3.3·§3.4: union·join 은 다른 원천을 참조 — 별도 검증 경로
+_SOURCE_VALIDATORS = {"union": validate_union, "join": validate_join}
 ALLOWED_OPS = frozenset(
     {"select", "filter", "sort", "top", "groupby", "derive", "pivot"}
-)
+) | frozenset(_SOURCE_VALIDATORS)
 ALLOWED_CMPS = frozenset({"==", "!=", ">", ">=", "<", "<=", "contains", "in"})
 ALLOWED_AGG_FNS = frozenset({"sum", "mean", "count", "min", "max"})
 SEMANTIC_TYPES = frozenset(
@@ -55,20 +62,35 @@ _CURRENCY_MARKS = ("₩", "$")
 
 
 # ── ops 검증 (Design §3.2) ──────────────────────────────────────────────────
-def validate_ops(ops: Any, columns: list[str]) -> tuple[list[str], list[str]]:
+def validate_ops(
+    ops: Any,
+    columns: list[str],
+    catalog_columns: list[list[str]] | None = None,
+    self_idx: int | None = None,
+) -> tuple[list[str], list[str]]:
     """(위반 사유 목록, 연산 후 결과 컬럼).
 
     컬럼 집합을 연산 순서대로 추적한다 — select로 빠진 컬럼은 이후 참조 불가,
     groupby 결과 컬럼(by + 집계 이름)은 이후 참조 가능.
+
+    excel-multi-source-join Design §3.3: union 처럼 다른 원천을 참조하는 연산은
+    catalog_columns(원천별 컬럼)·self_idx(현재 원천 번호)로 검증한다.
     """
     if not isinstance(ops, list):
         return ["ops는 배열이어야 합니다"], list(columns)
     if len(ops) > MAX_OPS_PER_SHEET:
         return [f"ops 수가 상한({MAX_OPS_PER_SHEET}개)을 초과했습니다"], list(columns)
+    ctx = SourceContext(catalog_columns=catalog_columns, self_idx=self_idx)
     current = list(columns)
     violations: list[str] = []
     for i, op in enumerate(ops):
-        errors, current = _validate_one(op, current)
+        source_validator = (
+            _SOURCE_VALIDATORS.get(op.get("op")) if isinstance(op, dict) else None
+        )
+        if source_validator is not None:
+            errors, current = source_validator(op, current, ctx, i)
+        else:
+            errors, current = _validate_one(op, current)
         violations.extend(f"ops[{i}] {e}" for e in errors)
     return violations, current
 

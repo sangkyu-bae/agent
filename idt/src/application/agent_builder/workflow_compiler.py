@@ -174,6 +174,7 @@ from src.domain.hallucination.computed_values import (
 )
 from src.domain.agent_builder.table_compute_policy import is_table_compute
 from src.domain.agent_builder.tool_registry import get_tool_meta
+from src.domain.excel.services.excel_merge import skipped_notes
 from src.domain.excel_generator.policies import (
     TABLE_COMPUTE_MAX_COLS,
     TABLE_COMPUTE_MAX_ROWS,
@@ -2915,6 +2916,11 @@ class WorkflowCompiler:
             )
         # followup-reinjection-trim Act-1 (Check G-1): 작은 결과 시트의 계산된 값을
         # 답변 단계에 전달 — 값 질문을 엑셀로 계산했을 때 숫자를 답할 수 있게 한다.
+        # excel-multi-source-join Design §3.7: 제외 파일·join 짝 없음 등 — 답변이 감추지 않게
+        lines.extend(
+            n if n.startswith(_WARN_MARK) else f"{_WARN_MARK} {n}"
+            for n in getattr(result, "notes", ())
+        )
         lines.extend(_render_small_sheets(getattr(result, "small_sheets", ())))
         return "\n".join(lines)
 
@@ -3186,16 +3192,16 @@ class WorkflowCompiler:
             messages = state["messages"]
             question = latest_user_question(messages)
             attachments = state.get("attachments", [])
-            excel = next(
-                (a for a in attachments if a.get("type") == "excel"), None
-            )
+            # excel-multi-source-join Design §3.2: 엑셀 첨부 전부를 넘긴다
+            excels = [a for a in attachments if a.get("type") == "excel"]
+            excel = excels[0] if excels else None
 
             wf = get_excel_wf() if (excel and get_excel_wf is not None) else None
             source_items: list[dict] = []
             if wf is not None:
                 branch = "excel"
                 analysis_text, raw = await self._run_excel_analysis(
-                    wf, question, excel, logger,
+                    wf, question, excel, logger, excels=excels,
                 )
                 # analysis-source-preservation: 파싱 원천을 상태 채널로 노출.
                 if raw is not None:
@@ -3230,6 +3236,7 @@ class WorkflowCompiler:
 
     async def _run_excel_analysis(
         self, wf, question: str, excel: dict, logger,
+        excels: list[dict] | None = None,
     ) -> tuple[str, dict | None]:
         """기존 ExcelAnalysisWorkflow 래핑 호출.
 
@@ -3240,10 +3247,7 @@ class WorkflowCompiler:
         initial = {
             "request_id": "",
             "user_query": question,
-            "excel_data": {
-                "file_path": excel.get("file_path", ""),
-                "user_id": excel.get("user_id", ""),
-            },
+            "excel_data": _excel_input(excel, excels or []),
             "current_attempt": 0,
             "max_attempts": 3,
             "analysis_text": "",
@@ -3271,7 +3275,7 @@ class WorkflowCompiler:
         raw = final.get("excel_data")
         # 파싱 성공분만 원천으로 인정 (sheets = to_dict 결과). 미파싱 {file_path}는 제외.
         raw = raw if isinstance(raw, dict) and "sheets" in raw else None
-        return (text, raw)
+        return (_with_skipped_notes(text, raw), raw)
 
     async def _analyze_context(
         self, llm, system_prompt: str, question: str, messages: list
@@ -3711,3 +3715,33 @@ def _with_content(response, text: str):
     if isinstance(response, AIMessage):
         return response.model_copy(update={"content": text})
     return AIMessage(content=text)
+
+
+_WARN_MARK = "⚠️"
+
+
+def _excel_input(excel: dict, excels: list[dict]) -> dict:
+    """분석 워크플로 초기 excel_data — 2개 이상이면 files 로 전부 (Design §3.2).
+
+    1개면 기존 모양 그대로(FR-13).
+    """
+    data = {
+        "file_path": excel.get("file_path", ""),
+        "user_id": excel.get("user_id", ""),
+    }
+    if len(excels) > 1:
+        data["files"] = [
+            {
+                "file_path": e.get("file_path", ""),
+                "user_id": e.get("user_id", ""),
+                "file_name": e.get("file_name", ""),
+            }
+            for e in excels
+        ]
+    return data
+
+
+def _with_skipped_notes(text: str, raw: dict | None) -> str:
+    """분석 단계에서 읽지 못한 파일을 답변 끝에 알린다 (Design §3.7)."""
+    lines = skipped_notes(raw)
+    return "\n\n".join([text, "\n".join(lines)]) if lines else text

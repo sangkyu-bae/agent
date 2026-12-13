@@ -1,11 +1,10 @@
 // chat-image-attachment Design §5.4 — 이미지 첨부 사전 검증 (순수 함수, 서버 검증과 별개의 UX 가드)
 import {
+  EXCEL_ATTACHMENT_LIMITS,
   IMAGE_ATTACHMENT_LIMITS,
   IMAGE_REJECT_REASON,
   type ImageRejectReason,
 } from '@/types/agentAttachment';
-
-const EXCEL_EXTENSIONS = ['.xlsx', '.xls'] as const;
 
 const extensionOf = (name: string): string => {
   const idx = name.lastIndexOf('.');
@@ -19,7 +18,7 @@ export const isImageFile = (file: File): boolean => {
 };
 
 export const isExcelFile = (file: File): boolean => {
-  const exts: readonly string[] = EXCEL_EXTENSIONS;
+  const exts: readonly string[] = EXCEL_ATTACHMENT_LIMITS.extensions;
   return exts.includes(extensionOf(file.name));
 };
 

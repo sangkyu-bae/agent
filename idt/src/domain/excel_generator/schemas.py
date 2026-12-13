@@ -78,3 +78,5 @@ class ExcelGenerateResult:
     empty_columns: tuple[str, ...] = ()
     # followup-reinjection-trim Act-1: 작은 결과 시트의 계산된 값(없으면 빈 튜플)
     small_sheets: tuple[SmallSheet, ...] = ()
+    # excel-multi-source-join Design §3.7: 제외 파일·join 짝 없음 등 사용자 안내
+    notes: tuple[str, ...] = ()

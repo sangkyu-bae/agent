@@ -45,6 +45,7 @@ import {
   rejectReasonMessage,
   validateImageFiles,
 } from '@/utils/imageAttachmentValidators';
+import { excelRejectReasonMessage, validateExcelFiles } from '@/utils/excelAttachmentValidators';
 import type { AgentChatOutletContext, AgentSummary } from '@/types/agent';
 import type { ChatToolEvent } from '@/hooks/useChatStream';
 import type { ReasoningEffort } from '@/types/reasoningEffort';
@@ -405,13 +406,24 @@ const ChatPage = () => {
     setActiveStream(null);
   }, [view?.streamId, view?.isDone, view?.answer, view?.error, view?.sources, view?.charts, view?.toolTrace, view?.excludedTools, view?.limitReason, activeStream, agentId, userId, queryClient]);
 
-  // ws-agent-excel-attachment: 엑셀 업로드 → file_id 발급 후 대기 첨부로 보관 (턴당 1건, 교체).
-  const uploadExcel = async (file: File) => {
-    const res = await agentAttachmentService.uploadExcel(file);
-    setPendingAttachments((prev) => [
-      ...prev.filter((a) => a.ref.type !== 'excel'),
-      { id: res.file_id, ref: { type: res.type, file_id: res.file_id }, name: res.filename },
-    ]);
+  // excel-multi-source-join §5.2: 사전 검증(형식·크기·남은 개수) → 순차 업로드 → 칩 누적.
+  // 한 파일 업로드가 실패해도 나머지는 계속 올리고 첫 실패 사유만 안내한다.
+  const uploadExcels = async (files: File[]) => {
+    const excelCount = pendingAttachments.filter((a) => a.ref.type === 'excel').length;
+    const { accepted, rejected } = validateExcelFiles(files, excelCount);
+    let notice = rejected.length > 0 ? excelRejectReasonMessage(rejected[0].reason) : null;
+    for (const file of accepted) {
+      try {
+        const res = await agentAttachmentService.uploadExcel(file);
+        setPendingAttachments((prev) => [
+          ...prev,
+          { id: res.file_id, ref: { type: res.type, file_id: res.file_id }, name: res.filename },
+        ]);
+      } catch (e) {
+        notice = notice ?? uploadErrorMessage(e);
+      }
+    }
+    if (notice) setAttachmentNotice(notice);
   };
 
   // chat-image-attachment §5.2: 사전 검증 → 순차 업로드 → 썸네일 칩. 실패 항목은 안내만.
@@ -438,14 +450,14 @@ const ChatPage = () => {
     setAttachmentNotice(null);
     setAttachmentUploading(true);
     try {
-      const excel = files.find(isExcelFile);
+      const excels = files.filter(isExcelFile);
       const images = files.filter(isImageFile);
-      if (excel) await uploadExcel(excel);
+      if (excels.length > 0) await uploadExcels(excels);
       if (images.length > 0) {
         if (!visionSupported) setAttachmentNotice(VISION_DISABLED_REASON);
         else await uploadImages(images);
       }
-      if (!excel && images.length === 0) {
+      if (excels.length === 0 && images.length === 0) {
         setAttachmentNotice('엑셀(.xlsx/.xls) 또는 이미지(png/jpg/webp)만 첨부할 수 있습니다.');
       }
     } catch (e) {

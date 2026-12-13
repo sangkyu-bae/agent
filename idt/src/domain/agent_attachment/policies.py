@@ -8,6 +8,7 @@ from pathlib import PurePath
 from src.domain.agent_attachment.exceptions import (
     AttachmentTooLargeError,
     InvalidAttachmentError,
+    TooManyExcelsError,
     TooManyImagesError,
 )
 from src.domain.agent_attachment.value_objects import AttachmentType
@@ -88,6 +89,24 @@ class AttachmentPolicy:
     @staticmethod
     def _ext(filename: str) -> str:
         return PurePath(filename).suffix.lower()
+
+
+class ExcelAttachmentPolicy:
+    """턴 단위 엑셀 규칙 — excel-multi-source-join Design §4.2."""
+
+    @staticmethod
+    def count(attachments: list[dict] | None) -> int:
+        return sum(
+            1 for a in attachments or []
+            if a.get("type") == AttachmentType.EXCEL.value
+        )
+
+    @staticmethod
+    def validate_count(count: int, *, max_count: int) -> None:
+        if count > max_count:
+            raise TooManyExcelsError(
+                f"엑셀은 최대 {max_count}개까지 첨부할 수 있습니다"
+            )
 
 
 class ImageAttachmentPolicy:
