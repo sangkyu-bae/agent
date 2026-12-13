@@ -49,6 +49,7 @@ class TestResolver:
             "type": "excel",
             "file_path": saved.file_path,
             "user_id": "5",
+            "file_name": "a.xlsx",
         }
 
     def test_resolve_not_found_raises(self, tmp_path: Path) -> None:
@@ -162,11 +163,15 @@ class TestResolverImage:
             "height": 4,
         }
 
-    def test_excel_dict_unchanged(self, tmp_path: Path) -> None:
+    def test_excel_dict_has_file_name(self, tmp_path: Path) -> None:
+        # excel-multi-source-join Design §3.2: 여러 파일 병합 시 시트 키·안내문에 파일명이 쓰인다
         store = _store(tmp_path)
         saved = store.save(
             file_bytes=b"x", filename="a.xlsx",
             attachment_type=AttachmentType.EXCEL, owner_user_id="5",
         )
         out = AttachmentResolver(store, MagicMock()).resolve(saved.file_id, viewer_user_id="5")
-        assert out == {"type": "excel", "file_path": saved.file_path, "user_id": "5"}
+        assert out == {
+            "type": "excel", "file_path": saved.file_path, "user_id": "5",
+            "file_name": "a.xlsx",
+        }

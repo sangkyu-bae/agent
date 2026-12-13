@@ -25,6 +25,10 @@ class TooManyImagesError(AttachmentError):
     """턴당 이미지 장수 상한 초과 (chat-image-attachment Design §6.1)."""
 
 
+class TooManyExcelsError(AttachmentError):
+    """턴당 엑셀 첨부 개수 상한 초과 (excel-multi-source-join Design §4.2)."""
+
+
 class VisionNotSupportedError(AttachmentError):
     """에이전트 실효 모델이 이미지 입력을 지원하지 않음 (chat-image-attachment D-05)."""
 

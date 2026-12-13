@@ -50,6 +50,9 @@ class AttachmentResolver:
                 width=stored.width,
                 height=stored.height,
             )
+        elif stored.type == AttachmentType.EXCEL:
+            # excel-multi-source-join Design §3.2: 병합 시트 키·제외 안내에 파일명을 쓴다
+            out["file_name"] = stored.filename
         return out
 
     def resolve_many(

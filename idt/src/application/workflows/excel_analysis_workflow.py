@@ -27,6 +27,10 @@ from src.application.visualization.chart_router import (
     create_chart_router_node,
     route_after_chart_router,
 )
+from src.domain.excel.services.excel_merge import (
+    merge_excel_data,
+    select_prompt_view,
+)
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.visualization.analysis_output_policy import (
     ANALYSIS_OUTPUT_SANITIZER,
@@ -44,6 +48,10 @@ from src.domain.llm.exceptions import (
 )
 from src.domain.llm.interfaces import UtilityLLMProviderPort
 from src.domain.llm.message_content import coerce_message_text
+
+
+# excel-multi-source-join Design §6.2: 요약본에 싣는 시트별 앞 행 수
+_PROMPT_HEAD_ROWS = 20
 
 
 class ExcelAnalysisState(TypedDict):
@@ -98,7 +106,10 @@ class ExcelAnalysisWorkflow:
         *,
         agent_timezone: str | None = None,
         analysis_temperature: float = 0.3,
+        analysis_input_max_chars: int = 60_000,
     ) -> None:
+        # excel-multi-source-join Design §6.2: 병합 원천이 이 길이를 넘으면 요약본만 싣는다
+        self._analysis_input_max_chars = analysis_input_max_chars
         # runtime-datetime-context D3/D10: None이면 [현재 날짜] 블록 생략 — 무회귀.
         self._agent_timezone = agent_timezone
         self._excel_parser = excel_parser
@@ -184,16 +195,52 @@ class ExcelAnalysisWorkflow:
         request_id = state["request_id"]
         self._logger.info("Parsing excel file", request_id=request_id)
 
-        file_path = state["excel_data"].get("file_path", "")
-        user_id = state["excel_data"].get("user_id", "")
-
-        parsed_data = self._excel_parser.parse(file_path, user_id)
+        files = state["excel_data"].get("files")
+        if files:
+            excel_data = self._parse_files(files, request_id)
+        else:
+            file_path = state["excel_data"].get("file_path", "")
+            user_id = state["excel_data"].get("user_id", "")
+            excel_data = self._excel_parser.parse(file_path, user_id).to_dict()
 
         return {
-            "excel_data": parsed_data.to_dict(),
+            "excel_data": excel_data,
             "current_attempt": 0,
             "max_attempts": self._retry_policy.max_retries,
         }
+
+    def _parse_files(self, files: list[dict], request_id: str) -> dict:
+        """Design §3.2: 첨부 여러 개 → 파일별 파싱 → 원천 1건으로 병합.
+
+        읽지 못한 파일은 metadata.skipped 에 사유를 남기고 나머지로 계속한다.
+        전부 실패하면 마지막 예외를 그대로 올린다(파일 1개 실패와 같은 경로).
+        """
+        parts: list[tuple[str, dict]] = []
+        skipped: list[dict] = []
+        last_error: Exception | None = None
+        for f in files:
+            name = f.get("file_name") or f.get("file_path", "")
+            try:
+                parsed = self._excel_parser.parse(
+                    f.get("file_path", ""), f.get("user_id", "")
+                )
+            except Exception as e:  # noqa: BLE001 — 실패 파일만 빼고 계속
+                self._logger.warning(
+                    "Excel file skipped", request_id=request_id,
+                    exception=e, file_name=name,
+                )
+                skipped.append({"file": name, "reason": str(e)})
+                last_error = e
+                continue
+            parts.append((name, parsed.to_dict()))
+        if not parts and last_error is not None:
+            raise last_error
+        return merge_excel_data(parts, skipped)
+
+    def _prompt_view(self, excel_data: dict) -> dict:
+        return select_prompt_view(
+            excel_data, self._analysis_input_max_chars, _PROMPT_HEAD_ROWS
+        )
 
     async def _analyze_node(self, state: ExcelAnalysisState) -> dict:
         """LLM 분석 노드.
@@ -223,7 +270,7 @@ class ExcelAnalysisWorkflow:
         )
         prompt = self._build_analysis_prompt(
             state["user_query"],
-            state["excel_data"],
+            self._prompt_view(state["excel_data"]),
             web_results,
             user_block=datetime_block + user_block,
         )
@@ -284,7 +331,7 @@ class ExcelAnalysisWorkflow:
         request_id = state["request_id"]
         self._logger.info("Evaluating hallucination", request_id=request_id)
 
-        documents = [str(state["excel_data"])]
+        documents = [str(self._prompt_view(state["excel_data"]))]
         web_results = state.get("web_search_results", "")
         if web_results:
             documents.append(web_results)

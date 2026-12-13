@@ -451,7 +451,7 @@ class TestAct1Generator:
         def _boom(*args, **kwargs):
             raise KeyError("boom")
 
-        monkeypatch.setattr(generator_module, "apply_ops", _boom)
+        monkeypatch.setattr(generator_module, "run_ops", _boom)
         gen, _ = _generator(tmp_path)
         llm = _FakeLLM(_plan([{"source": "raw:0", "sheet_name": "상위",
                                "ops": [{"op": "top", "n": 1}]}]))
@@ -656,13 +656,13 @@ class TestDryRun:
         from src.infrastructure.excel_generator import generator as generator_module
 
         calls = []
-        real = generator_module.apply_ops
+        real = generator_module.run_ops
 
         def _spy(*args, **kwargs):
             calls.append(1)
             return real(*args, **kwargs)
 
-        monkeypatch.setattr(generator_module, "apply_ops", _spy)
+        monkeypatch.setattr(generator_module, "run_ops", _spy)
         gen, _ = _generator(tmp_path)
         llm = _FakeLLM(_plan([
             {"source": "raw:0", "sheet_name": "a", "ops": _REPORT_OPS},

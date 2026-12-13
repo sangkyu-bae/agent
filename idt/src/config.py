@@ -255,6 +255,10 @@ class Settings(BaseSettings):
     agent_attachment_image_jpeg_quality: int = 90    # jpeg/webp 재인코딩 품질
     agent_attachment_image_max_pixels: int = 40_000_000  # 디코딩 폭탄 차단(PIL)
     agent_attachment_image_detail: str = "high"      # openai image detail (high|low|auto)
+    # excel-multi-source-join Design §10.3: 엑셀 여러 개 첨부·합치기·연결
+    agent_attachment_excel_max_count: int = 5        # 턴당 엑셀 첨부 개수 상한
+    excel_join_max_row_ratio: int = 2                # join 결과 행 상한 = 왼쪽 행 × 배수
+    excel_analysis_input_max_chars: int = 60_000     # 병합 원천이 넘으면 분석 프롬프트 요약
     # image-generation-tool Design §10.3: 이미지 생성 도구
     image_generation_max_per_turn: int = 4          # 턴당 생성 상한 (서브 그래프는 절반)
     image_generation_default_size: str = "1024x1024"

@@ -2,6 +2,9 @@
 
 llm 구조화 시트 행 상한·시트 수 상한·시트 계획 검증. 순수 로직만.
 """
+# excel-multi-source-join Design §3.3: 원천 참조 해석은 multi_source_policy 한 곳 —
+# 기존 호출처(generator·테스트)를 위해 이 모듈 이름으로도 다시 내보낸다.
+from src.domain.excel_generator.multi_source_policy import parse_raw_index  # noqa: F401
 from src.domain.excel_generator.schemas import SheetPlanItem
 from src.domain.excel_generator.spec_policies import (
     validate_column_types,
@@ -20,19 +23,6 @@ SMALL_SHEET_MAX_COLS = 10
 # table-compute-worker §3.1: 파일 없는 표 계산 결과 상한 기본값(설정으로 주입)
 TABLE_COMPUTE_MAX_ROWS = 50
 TABLE_COMPUTE_MAX_COLS = 10
-
-_RAW_PREFIX = "raw:"
-
-
-def parse_raw_index(source: str) -> int | None:
-    """'raw:<idx>' → idx. raw 형식이 아니거나 숫자가 아니면 None."""
-    if not source.startswith(_RAW_PREFIX):
-        return None
-    try:
-        return int(source[len(_RAW_PREFIX):])
-    except ValueError:
-        return None
-
 
 def validate_plan(
     items: list[SheetPlanItem],
@@ -101,7 +91,9 @@ def _validate_raw_specs(
     errors: list[str] = []
     columns = list(catalog_columns[idx])
     if item.ops is not None:
-        errors, columns = validate_ops(item.ops, columns)
+        errors, columns = validate_ops(
+            item.ops, columns, catalog_columns=catalog_columns, self_idx=idx,
+        )
     if item.column_types is not None:
         errors = errors + validate_column_types(item.column_types, columns)
     return _with_sheet(item.sheet_name, errors)

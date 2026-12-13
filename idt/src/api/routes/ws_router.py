@@ -23,6 +23,7 @@ from src.api.routes.ws_schemas import SubscribeAgentRunPayload, SubscribeChatPay
 from src.domain.agent_attachment.exceptions import (
     AttachmentAccessDeniedError,
     AttachmentNotFoundError,
+    TooManyExcelsError,
     TooManyImagesError,
     VisionNotSupportedError,
 )
@@ -136,9 +137,15 @@ def _resolve_ws_attachments(
     return resolved, [a.file_id for a in sub.attachments]
 
 
-def _has_image_attachment(attachments: list[dict] | None) -> bool:
-    """이미지가 없는 턴은 사전 검사를 호출하지 않는다 (기존 경로 바이트 동일)."""
-    return any(a.get("type") == "image" for a in attachments or [])
+def _needs_precheck(attachments: list[dict] | None) -> bool:
+    """이미지가 있거나 엑셀이 2개 이상인 턴만 사전 검사한다.
+
+    엑셀 1개·첨부 없음은 기존 경로 그대로 (excel-multi-source-join Design §3.1).
+    """
+    items = attachments or []
+    if any(a.get("type") == "image" for a in items):
+        return True
+    return sum(1 for a in items if a.get("type") == "excel") > 1
 
 
 async def _reject_subscribe(
@@ -258,7 +265,7 @@ async def ws_agent_run(
         # chat-image-attachment Design §4.2 / D-05: 이미지 첨부는 실행 전에
         # 장수·비전 지원을 검사해 거절한다 (RUN_STARTED 미발생, finally 가 파일 정리).
         try:
-            if _has_image_attachment(attachments):
+            if _needs_precheck(attachments):
                 await use_case.precheck_attachments(
                     agent_id=sub.agent_id,
                     attachments=attachments,
@@ -266,7 +273,7 @@ async def ws_agent_run(
                     viewer_user_id=str(user.id),
                     viewer_department_ids=list(auth_ctx.department_ids),
                 )
-        except TooManyImagesError as e:
+        except (TooManyImagesError, TooManyExcelsError) as e:
             await _reject_subscribe(
                 manager, websocket, user.id, run_id,
                 "ATTACHMENT_LIMIT_EXCEEDED", str(e),

@@ -13,11 +13,13 @@ import re
 from pathlib import PurePath
 
 from src.domain.agent_attachment.value_objects import AttachmentType
+from src.domain.excel.services.excel_merge import skipped_note, skipped_notes
 from src.domain.excel_export.schemas import ExcelExportRequest, ExcelSheetData
 from src.domain.excel_generator.exceptions import (
     ExcelGenerateError,
     NoExcelDataError,
 )
+from src.domain.excel_generator.join_key_policy import JOIN_MAX_ROW_RATIO
 from src.domain.excel_generator.policies import (
     MAX_LLM_STRUCTURED_ROWS,
     SMALL_SHEET_MAX_COLS,
@@ -36,9 +38,9 @@ from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.tabular_source.table_extract_policy import TOOL_TABLE_SOURCE_TYPE
-from src.infrastructure.excel_generator.ops_executor import apply_ops
+from src.infrastructure.excel_generator.ops_executor import OpsOutcome, run_ops
 
-_SAMPLE_ROWS = 5          # 카탈로그에 노출할 원천 샘플 행 수 (Design §2.2)
+_SAMPLE_ROWS = 5         # 카탈로그에 노출할 원천 샘플 행 수 (Design §2.2)
 _INVALID_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 _MAX_SHEET_NAME_LEN = 31  # Excel 시트명 하드 리밋
 _RETRY_ECHO_MAX_CHARS = 4000  # 재요청 시 되돌려 보내는 1차 응답 길이 상한 (Design §6.2)
@@ -95,8 +97,20 @@ _PLAN_GUIDELINES = (
     "row는 맨 아래 합계 행, column은 맨 오른쪽 합계 열이고 둘 중 하나만 써도 된다. "
     "숫자 컬럼(integer·number·currency)만 엑셀 SUM 수식으로 합산된다. "
     "합계 행·열을 rows나 ops로 직접 만들지 마라.\n"
+    # excel-multi-source-join Design §10.4: 여러 원천 합치기·연결
+    '   - {"op": "union", "sources": ["raw:<번호>", ...], '
+    '"label_column": "<출처 컬럼>", "labels": ["<이 시트>", "<sources 순서>"...]} '
+    "— 같은 모양의 다른 원천을 아래로 이어 붙인다. ops의 맨 앞에만 쓴다. "
+    "컬럼은 모두 남고 없는 칸은 비운다. label_column·labels는 생략할 수 있다.\n"
+    '   - {"op": "join", "source": "raw:<번호>", "on": ["<키 컬럼>"], '
+    '"how": "left | inner", "columns": ["<가져올 컬럼>"]} '
+    "— 키가 같은 행끼리 다른 원천의 컬럼을 붙인다. 키 이름이 다르면 "
+    '"left_on"·"right_on"을 쓴다. 키는 최대 3개이고 "001"·1·"1.0"은 같은 키로 본다. '
+    "가져올 쪽 키가 중복되면 행이 불어나므로 키를 충분히 지정하라.\n"
     '7. 정리할 데이터가 전혀 없으면 {"filename": "", "sheets": []} 를 출력하라.\n'
-    "8. JSON 외 다른 텍스트를 출력하지 마라."
+    "8. JSON 외 다른 텍스트를 출력하지 마라.\n"
+    "9. 여러 원천을 합치거나 연결할 때는 union·join을 써라. "
+    "원천 데이터를 llm 시트로 옮겨 적지 마라."
 )
 
 
@@ -111,8 +125,11 @@ class ExcelGenerator:
         excel_parser=None,
         llm_input_max_chars: int = 20000,
         preview_reader=None,
+        join_max_row_ratio: int = JOIN_MAX_ROW_RATIO,
     ) -> None:
         self._exporter = exporter
+        # excel-multi-source-join Design §3.4: join 결과 행 상한 배수
+        self._join_max_row_ratio = join_max_row_ratio
         self._store = attachment_store
         self._logger = logger
         # P2 (Design §2.2): 첨부 엑셀 직접 파싱용 — 미주입 시 첨부 경로 비활성.
@@ -138,7 +155,7 @@ class ExcelGenerator:
             llm, analysis_source, attachments, evidence_block,
             conversation_block, owner_user_id, request_id, worker_context_block,
         )
-        filename, items, retried, sheets, truncated, used_raw = prep
+        filename, items, retried, sheets, truncated, used_raw, notes = prep
         stored, excel_bytes = self._export_and_save(
             filename, sheets, owner_user_id, request_id
         )
@@ -151,6 +168,7 @@ class ExcelGenerator:
             used_raw_source=used_raw,
             empty_columns=_empty_columns(sheets),
             small_sheets=self._small_sheets(excel_bytes, request_id),
+            notes=notes,
         )
         self._log_done(result, request_id, retried, items)
         return result
@@ -180,7 +198,7 @@ class ExcelGenerator:
             llm, analysis_source, attachments, evidence_block,
             conversation_block, owner_user_id, request_id, worker_context_block,
         )
-        filename, _items, _retried, sheets, _truncated, _used_raw = prep
+        filename, _items, _retried, sheets, _truncated, _used_raw, _notes = prep
         excel_bytes = self._export_bytes(filename, sheets, owner_user_id, request_id)
         result = self._read_compute_result(excel_bytes, sheets, max_rows, max_cols)
         self._logger.info(
@@ -203,10 +221,12 @@ class ExcelGenerator:
         )
         if not items:
             raise NoExcelDataError("엑셀로 정리할 데이터가 없습니다")
-        sheets, truncated, used_raw = self._materialize(
+        sheets, truncated, used_raw, notes = self._materialize(
             items, sheet_store, request_id, computed
         )
-        return filename, items, retried, sheets, truncated, used_raw
+        # Design §3.7: 제외된 파일 안내가 먼저, 시트별 실행 메모가 뒤
+        notes = tuple(sheet_store.notes) + notes
+        return filename, items, retried, sheets, truncated, used_raw, notes
 
     def _read_compute_result(
         self, excel_bytes: bytes, sheets, max_rows: int, max_cols: int,
@@ -250,9 +270,9 @@ class ExcelGenerator:
     # ── 소스 카탈로그 (Design §2.2 P1 > P2) ─────────────────────────────────
     def _build_catalog(
         self, analysis_source, attachments, owner_user_id, request_id,
-    ) -> tuple[list[RawSourceRef], list[tuple[list[str], list[list]]]]:
+    ) -> tuple[list[RawSourceRef], "_SheetStore"]:
         catalog: list[RawSourceRef] = []
-        store: list[tuple[list[str], list[list]]] = []
+        store = _SheetStore()
         has_attachment_analysis = False
         for entry in analysis_source or []:
             if not isinstance(entry, dict) or entry.get("kind") != "raw_source":
@@ -264,6 +284,8 @@ class ExcelGenerator:
                 catalog, store, excel.get("sheets") or {},
                 origin=_source_label(entry, excel, is_tool),
             )
+            # Design §3.7: 분석 단계에서 읽지 못한 파일도 결과에 알린다
+            store.notes.extend(skipped_notes(excel))
         # excel-report-pivot-sources Design §3.9: 첨부 분석 원천이 없으면 첨부를 직접
         # 파싱한다 — 도구 표만 있다고 첨부를 건너뛰지 않는다 (P1 > P2 유지).
         if not has_attachment_analysis:
@@ -273,8 +295,14 @@ class ExcelGenerator:
         return catalog, store
 
     @staticmethod
-    def _append_sheets(catalog, store, sheets: dict, *, origin: str) -> None:
-        """ExcelData.to_dict()의 sheets 동형 dict → 카탈로그 항목 추가."""
+    def _append_sheets(
+        catalog, store, sheets: dict, *, origin: str, label_prefix: str = "",
+    ) -> None:
+        """ExcelData.to_dict()의 sheets 동형 dict → 카탈로그 항목 추가.
+
+        라벨(union 기본 출처값·join 메모)은 "파일 / 시트" — 병합 원천은 시트 키가
+        이미 그 모양이라 접두 없이 쓴다 (Design §3.3).
+        """
         for name, sheet in sheets.items():
             columns = list(sheet.get("columns") or [])
             if not columns:
@@ -288,15 +316,19 @@ class ExcelGenerator:
                 truncated=sheet.get("truncated") is True,
             ))
             store.append((columns, rows))
+            store.labels.append(f"{label_prefix}{name}")
 
     def _append_attachments(
         self, catalog, store, attachments, owner_user_id, request_id,
     ) -> None:
         if self._excel_parser is None:
             return
-        for att in attachments or []:
-            if att.get("type") != "excel":
-                continue
+        excels = [a for a in attachments or [] if a.get("type") == "excel"]
+        multi = len(excels) > 1  # FR-13: 1개면 기존 출처 표기 그대로
+        for att in excels:
+            file_name = att.get("file_name") or PurePath(
+                str(att.get("file_path", "")).replace("\\", "/")
+            ).name
             try:
                 excel_data = self._excel_parser.parse(
                     att.get("file_path", ""),
@@ -308,11 +340,13 @@ class ExcelGenerator:
                     request_id=request_id, exception=e,
                     file_path=att.get("file_path", ""),
                 )
+                store.notes.append(skipped_note(file_name, str(e)))
                 continue
             self._append_sheets(
                 catalog, store,
                 excel_data.to_dict().get("sheets") or {},
-                origin="첨부",
+                origin=f"첨부 {file_name}" if multi else "첨부",
+                label_prefix=f"{file_name} / " if multi else "",
             )
 
     # ── 시트 계획 (LLM 1회, Design §2.2) ────────────────────────────────────
@@ -429,9 +463,8 @@ class ExcelGenerator:
             idx = parse_raw_index(item.source)
             if idx is None or not item.ops:
                 continue
-            columns, rows = sheet_store[idx]
             try:
-                computed[pos] = apply_ops(columns, rows, item.ops)
+                computed[pos] = self._run_item_ops(idx, item, sheet_store)
             except Exception as e:  # noqa: BLE001 — 실행 오류는 재시도 사유 (§6.1 #3)
                 self._logger.error(
                     "ExcelGenerator ops failed", request_id=request_id,
@@ -518,17 +551,24 @@ class ExcelGenerator:
         sheet_store,
         request_id: str,
         computed: dict[int, tuple] | None = None,
-    ) -> tuple[list[ExcelSheetData], bool, bool]:
+    ) -> tuple[list[ExcelSheetData], bool, bool, tuple[str, ...]]:
         sheets: list[ExcelSheetData] = []
         truncated = False
         used_raw = False
         used_names: set[str] = set()
+        notes: list[str] = []
         for pos, item in enumerate(items):
-            precomputed = (computed or {}).get(pos)
-            columns, rows, cut = precomputed or self._sheet_rows(
+            outcome = (computed or {}).get(pos) or self._sheet_rows(
                 item, sheet_store, request_id
             )
-            truncated = truncated or cut
+            columns, rows = outcome.columns, outcome.rows
+            truncated = truncated or outcome.truncated
+            # Design §3.7: 실행 메모는 어느 시트 얘기인지 접두로 밝힌다
+            # 경고 표시는 답변 렌더링이 한 번만 붙인다
+            notes.extend(
+                f"시트 '{item.sheet_name}': {n.removeprefix('⚠️ ')}"
+                for n in outcome.notes
+            )
             used_raw = used_raw or parse_raw_index(item.source) is not None
             name = ExcelGenerator._unique_sheet_name(
                 item.sheet_name, used_names
@@ -537,22 +577,24 @@ class ExcelGenerator:
                 sheet_name=name, columns=columns, rows=rows,
                 column_types=item.column_types, totals=item.totals,
             ))
-        return sheets, truncated, used_raw
+        return sheets, truncated, used_raw, tuple(notes)
 
     def _sheet_rows(
         self, item: SheetPlanItem, sheet_store, request_id: str,
-    ) -> tuple[list[str], list[list], bool]:
-        """(컬럼, 행, 절단 여부). Plan SC-1: raw+ops 결과에는 300행 상한 미적용."""
+    ) -> OpsOutcome:
+        """(컬럼, 행, 절단 여부, 메모). Plan SC-1: raw+ops 결과에는 300행 상한 미적용."""
         idx = parse_raw_index(item.source)
         if idx is None:
             rows = list(item.rows or [])
             cut = len(rows) > MAX_LLM_STRUCTURED_ROWS
-            return list(item.columns or []), rows[:MAX_LLM_STRUCTURED_ROWS], cut
+            return OpsOutcome(
+                list(item.columns or []), rows[:MAX_LLM_STRUCTURED_ROWS], cut,
+            )
         columns, rows = sheet_store[idx]
         if not item.ops:
-            return columns, rows, False
+            return OpsOutcome(columns, rows, False)
         try:
-            return apply_ops(columns, rows, item.ops)
+            return self._run_item_ops(idx, item, sheet_store)
         except Exception as e:  # noqa: BLE001 — Design §6.1 #6: 안내 노옵
             self._logger.error(
                 "ExcelGenerator ops failed",
@@ -561,6 +603,20 @@ class ExcelGenerator:
             raise ExcelGenerateError(
                 f"시트 '{item.sheet_name}' 연산 실패: {e}"
             ) from e
+
+    def _run_item_ops(self, idx: int, item: SheetPlanItem, sheet_store) -> OpsOutcome:
+        """Design §3.3: union·join 이 다른 원천을 번호로 조회한다."""
+        columns, rows = sheet_store[idx]
+
+        def lookup(i: int) -> tuple[list[str], list[list], str]:
+            other_columns, other_rows = sheet_store[i]
+            return other_columns, other_rows, _store_label(sheet_store, i)
+
+        return run_ops(
+            columns, rows, item.ops, lookup=lookup,
+            source_label=_store_label(sheet_store, idx),
+            join_max_row_ratio=self._join_max_row_ratio,
+        )
 
     @staticmethod
     def _unique_sheet_name(name: str, used: set[str]) -> str:
@@ -635,6 +691,20 @@ class ExcelGenerator:
         if not name:
             return "output.xlsx"
         return name if name.lower().endswith(".xlsx") else f"{name}.xlsx"
+
+
+class _SheetStore(list):
+    """원천 (컬럼, 행) 목록 + 원천별 표시 라벨 + 결과에 알릴 메모 (Design §3.3·§3.7)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.labels: list[str] = []
+        self.notes: list[str] = []
+
+
+def _store_label(store, idx: int) -> str:
+    labels = getattr(store, "labels", None) or []
+    return labels[idx] if idx < len(labels) else f"raw:{idx}"
 
 
 def _is_blank(value) -> bool:

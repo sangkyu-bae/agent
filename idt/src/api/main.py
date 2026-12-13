@@ -1526,6 +1526,8 @@ def create_analyze_excel_use_case() -> AnalyzeExcelUseCase:
         enable_visualization=True,
         # ★ runtime-datetime-context D3: [현재 날짜] 블록 기준 타임존
         agent_timezone=settings.agent_timezone,
+        # excel-multi-source-join Design §6.2: 병합 원천 분석 프롬프트 예산
+        analysis_input_max_chars=settings.excel_analysis_input_max_chars,
     )
 
     # excel-chart-routing-dedup: Supervisor 재사용 경로 — 차트 OFF.
@@ -1543,6 +1545,7 @@ def create_analyze_excel_use_case() -> AnalyzeExcelUseCase:
         chart_builder=None,
         enable_visualization=False,
         agent_timezone=settings.agent_timezone,
+        analysis_input_max_chars=settings.excel_analysis_input_max_chars,
     )
 
     return AnalyzeExcelUseCase(
@@ -3508,6 +3511,8 @@ def create_agent_builder_factories():
         llm_input_max_chars=settings.document_generator_llm_input_max_chars,
         # followup-reinjection-trim Act-1: 작은 결과 시트 값(수식 계산 포함)을 답변으로
         preview_reader=ExcelPreviewReader(),
+        # excel-multi-source-join Design §3.4: join 결과 행 상한 배수
+        join_max_row_ratio=settings.excel_join_max_row_ratio,
     )
 
     # golden-sample-blueprint §2.1: 발표자료 생성 노드 의존 (문서생성기와 어댑터·저장소 공유)
@@ -3853,6 +3858,8 @@ def create_agent_builder_factories():
             # chat-image-attachment D-05: 이미지 사전 검사·블록 조립
             image_block_builder=_image_block_builder,
             image_max_count=settings.agent_attachment_image_max_count,
+            # excel-multi-source-join Design §3.1: 엑셀 첨부 개수 사전 검사
+            excel_max_count=settings.agent_attachment_excel_max_count,
             image_detail=settings.agent_attachment_image_detail,
             # agent-memory-injection D10: General Chat과 같은 조립기 싱글톤 공유 —
             # 에이전트 대화 런 supervisor 프롬프트에 개인∪부서 메모리 상주 주입.

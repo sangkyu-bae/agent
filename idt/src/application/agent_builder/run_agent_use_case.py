@@ -57,7 +57,10 @@ from src.application.agent_builder.answer_file_links import (
 from src.application.image_generation.answer_links import append_generated_images
 from src.domain.agent_attachment.exceptions import VisionNotSupportedError
 from src.domain.agent_attachment.interfaces import ImageBlockBuilderPort
-from src.domain.agent_attachment.policies import ImageAttachmentPolicy
+from src.domain.agent_attachment.policies import (
+    ExcelAttachmentPolicy,
+    ImageAttachmentPolicy,
+)
 from src.domain.llm_model.entity import LlmModel
 from src.domain.agent_run.auth_context import AuthContext
 from src.domain.extension_hooks import SupplementalGrant
@@ -325,6 +328,8 @@ class RunAgentUseCase:
         image_block_builder: Optional[ImageBlockBuilderPort] = None,
         image_max_count: int = 5,
         image_detail: str = "high",
+        # excel-multi-source-join Design §3.1: 한 번에 받는 엑셀 첨부 개수 상한
+        excel_max_count: int = 5,
         # pii-masking-integration §2.1 / D-03: 외부 LLM 경계 PII 마스킹. None 이면
         # 해제 — compile 에 scope 를 넘기지 않고 토큰도 그대로 흘린다(무회귀).
         pii_masker: Optional[PiiMessageMasker] = None,
@@ -347,6 +352,7 @@ class RunAgentUseCase:
         self._run_tool_trace = run_tool_trace
         self._image_block_builder = image_block_builder
         self._image_max_count = image_max_count
+        self._excel_max_count = excel_max_count
         self._image_detail = image_detail
         self._prompt_guard = prompt_guard
         self._memory_assembler = memory_assembler
@@ -909,19 +915,18 @@ class RunAgentUseCase:
         viewer_department_ids: list[str] | None,
         llm_model_id_override: str | None = None,
     ) -> None:
-        """이미지 첨부 사전 검사 — chat-image-attachment Design §4.3 / D-05.
+        """첨부 사전 검사 — chat-image-attachment Design §4.3 / D-05.
 
-        실행(RUN_STARTED) 전에 호출자가 부른다. 이미지가 없으면 즉시 반환.
+        실행(RUN_STARTED) 전에 호출자가 부른다. 엑셀 개수(excel-multi-source-join
+        Design §3.1)를 먼저 보고, 이미지가 없으면 그 뒤 검사 없이 반환.
         Raises:
+            TooManyExcelsError: 엑셀 개수 상한 초과
             TooManyImagesError: 장수 상한 초과
             VisionNotSupportedError: 실효 모델 비전 미지원 / provider 미지원 / 빌더 미주입
         """
-        images = _image_attachments(attachments)
+        images = self._validate_attachment_counts(attachments)
         if not images:
             return
-        ImageAttachmentPolicy.validate_count(
-            len(images), max_count=self._image_max_count
-        )
         agent = await self._authorize_and_load(
             agent_id, request_id, viewer_user_id, viewer_department_ids,
         )
@@ -939,6 +944,19 @@ class RunAgentUseCase:
             or not builder.supports(llm_model.provider)
         ):
             raise VisionNotSupportedError(llm_model.display_name)
+
+    def _validate_attachment_counts(self, attachments: list[dict] | None) -> list[dict]:
+        """엑셀·이미지 개수 상한 검사 후 이미지 첨부만 돌려준다 (Design §3.1)."""
+        ExcelAttachmentPolicy.validate_count(
+            ExcelAttachmentPolicy.count(attachments or []),
+            max_count=self._excel_max_count,
+        )
+        images = _image_attachments(attachments)
+        if images:
+            ImageAttachmentPolicy.validate_count(
+                len(images), max_count=self._image_max_count
+            )
+        return images
 
     def _attach_turn_images(
         self, messages: list, request: RunAgentRequest, llm_model: LlmModel,

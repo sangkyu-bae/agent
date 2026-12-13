@@ -266,3 +266,26 @@ class TestRepeatLimitWiring:
                 patch("src.application.agent_builder.workflow_compiler.create_agent"):
             await compiler.compile(workflow, _llm_model(), "req")
         assert sup.call_args.kwargs["max_consecutive_worker_calls"] == limit
+
+
+class TestExcelSummaryNotes:
+    """excel-multi-source-join Design §3.7: 제외 파일·join 짝 없음 메모를 답변에 싣는다."""
+
+    def _summary(self, notes) -> str:
+        result = ExcelGenerateResult(
+            file_id="f", filename="합본.xlsx", sheet_count=1, total_rows=3,
+            truncated=False, used_raw_source=True, notes=notes,
+        )
+        return WorkflowCompiler._render_excel_summary(result)
+
+    def test_notes_listed_with_warning_mark(self):
+        text = self._summary((
+            "⚠️ 「b.xlsx」은 읽지 못해 제외했습니다: 손상",
+            "시트 '연결': '기준.xlsx / S' 연결 — 왼쪽 2행 중 1행은 짝이 없어 가져온 컬럼이 비어 있습니다",
+        ))
+        lines = text.splitlines()
+        assert "⚠️ 「b.xlsx」은 읽지 못해 제외했습니다: 손상" in lines
+        assert "⚠️ 시트 '연결': '기준.xlsx / S' 연결 — 왼쪽 2행 중 1행은 짝이 없어 가져온 컬럼이 비어 있습니다" in lines
+
+    def test_no_notes_no_extra_lines(self):
+        assert len(self._summary(()).splitlines()) == 2
