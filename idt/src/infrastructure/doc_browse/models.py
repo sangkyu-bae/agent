@@ -16,7 +16,12 @@ class DocumentMetadataModel(Base):
     chunk_count = Column(Integer, nullable=False, default=0)
     chunk_strategy = Column(String(64), nullable=False, default="unknown")
     # kb-management-ui D1 (V047): 논리 KB 문서 목록 필터 키. NULL = 일반 업로드.
-    kb_id = Column(String(64), nullable=True)
+    #   V121: 콜레이션을 knowledge_base.id 와 맞춤 (조인 errno 1267 방지).
+    kb_id = Column(
+        String(64),
+        nullable=True,
+        comment="knowledge_base.id 소프트 참조. NULL 은 일반 업로드",
+    )
     # document-revision Design §3.3 (V095): 개정 계보·상태. 상태의 원본(MySQL 진실).
     #   lineage_id NULL = 자기 document_id 가 계보 ID. 기존 행은 v1·active (백필 없음).
     file_hash = Column(String(64), nullable=True)
