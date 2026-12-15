@@ -6,6 +6,9 @@ analysis-data-continuity Design §3.1 (D1):
 - 복원은 최근 윈도우가 아니라 세션 전체 히스토리 역순 스캔 (compact 공존).
 - 재주입분은 REINJECTED_MARKER로 식별해 다음 턴 수집에서 제외한다.
 """
+import math
+from datetime import datetime, time
+
 from src.domain.conversation.entities import ConversationMessage
 from src.domain.conversation.value_objects import MessageRole
 
@@ -268,8 +271,9 @@ class AnalysisSnapshotPolicy:
         cells = self.count_cells(sources)
         if cells > self._source_max_cells:
             return {**snapshot, "sources_omitted": {"cells": cells}}
+        # analysis-snapshot-json-safe: 파서가 남긴 날짜·NaN 값을 JSON 컬럼에 맞춘다.
         cleaned = [
-            {k: v for k, v in src.items() if k != CARRIED_FROM_KEY}
+            json_safe({k: v for k, v in src.items() if k != CARRIED_FROM_KEY})
             for src in sources if isinstance(src, dict)
         ]
         return {**snapshot, "sources": cleaned}
@@ -312,6 +316,41 @@ def _sheet_cells(sheet) -> int:
     if not isinstance(sheet, dict):
         return 0
     return len(sheet.get("data") or []) * len(sheet.get("columns") or [])
+
+
+def json_safe(value):
+    """JSON 컬럼에 그대로 저장할 수 있는 값으로 바꾼다 (새 객체 반환, 입력 불변).
+
+    - 날짜·시각: ISO 문자열(자정이면 날짜만), NaT·NaN·inf: None
+    - 넘파이 같은 스칼라: .item() 으로 기본 타입, 그 밖의 객체: str()
+    """
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {_json_key(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(v) for v in value]
+    if hasattr(value, "isoformat"):
+        return _iso(value)
+    if hasattr(value, "item"):
+        return json_safe(value.item())
+    return str(value)
+
+
+def _json_key(key):
+    if key is None or isinstance(key, (str, bool, int, float)):
+        return key
+    return str(json_safe(key))
+
+
+def _iso(value) -> str | None:
+    if value != value:  # NaT
+        return None
+    if isinstance(value, datetime) and value.time() == time(0) and value.tzinfo is None:
+        return value.date().isoformat()
+    return value.isoformat()
 
 
 def _is_source_entry(src) -> bool:
