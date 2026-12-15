@@ -134,6 +134,28 @@ class TestSaveAtTurnEnd:  # T-8
         assert "sources_omitted" not in data
 
     @pytest.mark.asyncio
+    async def test_date_and_nan_cells_saved_as_json(self):
+        # analysis-snapshot-json-safe: 원천의 Timestamp·NaN 이 JSON 저장을 깨지 않는다
+        import json
+
+        import pandas as pd
+
+        parsed = {"filename": "거래.xlsx", "sheets": {"거래": {
+            "columns": ["거래일", "채널"],
+            "data": [{"거래일": pd.Timestamp("2026-10-01"), "채널": float("nan")}],
+            "row_count": 1,
+        }}}
+        uc, agent, message_repo, _ = _make_use_case(
+            final_messages=[AIMessage(content="답변")],
+            analysis_source=[_src(parsed=parsed)],
+        )
+        await uc.execute(agent.id, RunAgentRequest(query="q", user_id="user-1"), "r")
+        data = _saved_analysis_data(message_repo)
+        json.dumps(data, ensure_ascii=False, allow_nan=False)
+        rows = data["sources"][0]["excel"]["sheets"]["거래"]["data"]
+        assert rows == [{"거래일": "2026-10-01", "채널": None}]
+
+    @pytest.mark.asyncio
     async def test_over_limit_records_omitted(self):
         uc, agent, message_repo, _ = _make_use_case(
             final_messages=[AIMessage(content="답변")],
