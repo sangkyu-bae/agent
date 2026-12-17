@@ -16,7 +16,7 @@ def _api_key() -> str:
     """LangSmith API 키 (LANGCHAIN_/LANGSMITH_ 둘 다 허용). 없으면 빈 문자열.
 
     Design Ref: pipeline-langsmith-tracing §3-1 — `_make_project_tracer` 와
-    `pipeline_tracing` 이 같은 판별 규칙을 써야 한 쪽만 추적되는 일이 없다.
+    `PipelineTrace` 가 같은 판별 규칙을 써야 한 쪽만 추적되는 일이 없다.
     """
     return (
         os.environ.get("LANGCHAIN_API_KEY", "")
@@ -210,55 +210,6 @@ def scoped_tracing(
         ctx = nullcontext()
     with ctx:
         yield
-
-
-def _pipeline_tags(
-    stage: str, request_id: str, round_: int, stop_after: Optional[str]
-) -> list[str]:
-    """단계 run 을 식별·묶기 위한 태그 (Design §3-2).
-
-    `tracing_v2_enabled` 는 run_name/metadata 를 받지 않으므로 Plan 의
-    run_name·metadata 요구를 태그로 대체한다 (Design §7-3).
-    """
-    return [
-        PIPELINE_COMMON_TAG,
-        f"stage:{stage}",
-        f"request:{request_id}",
-        f"round:{round_}",
-        f"stop:{stop_after or 'none'}",
-    ]
-
-
-@contextmanager
-def pipeline_tracing(
-    stage: str,
-    *,
-    request_id: str,
-    round_: int = 0,
-    stop_after: Optional[str] = None,
-) -> Iterator[None]:
-    """에이전트 생성 파이프라인 한 단계의 추적 스코프.
-
-    Design Ref: pipeline-langsmith-tracing §4-1 — `_stage()` 한 곳에서 열고 닫아
-    5단계 전부를 덮는다. LLM 을 호출하지 않는 create/bind 단계는 컨텍스트만
-    열렸다 닫히고 run 이 생기지 않는다(무해).
-
-    Args:
-        stage: `PipelineStage` 값 (StrEnum 이라 문자열로 그대로 쓴다)
-        request_id: 한 요청의 단계들을 묶어 조회하기 위한 키 (Plan SC-02)
-        round_: 되묻기 라운드
-        stop_after: `PipelineStop` 값 또는 None(논스톱)
-    """
-    with scoped_tracing(
-        PIPELINE_PROJECT_NAME,
-        tags=_pipeline_tags(str(stage), request_id, round_, _as_str(stop_after)),
-    ):
-        yield
-
-
-def _as_str(value: Optional[object]) -> Optional[str]:
-    """StrEnum/None 을 태그용 문자열로. None 은 그대로 None."""
-    return None if value is None else str(value)
 
 
 # ── 트리 추적 (market-analysis 회차처럼 여러 에이전트 실행을 한 트리로) ────────

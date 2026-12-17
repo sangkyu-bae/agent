@@ -197,6 +197,8 @@ const AgentCreateEntryPage = () => {
   const [step, setStep] = useState<WizardStep>('description');
   const [input, setInput] = useState('');
   const [state, setState] = useState<WizardState>(EMPTY);
+  // pipeline-trace-tree §5.1 — 이 위저드의 요청들을 LangSmith 에서 묶는 ID.
+  const [wizardId, setWizardId] = useState(() => crypto.randomUUID());
 
   /**
    * 모드 파생 (wizard-chat-layout Design §3.2) — 전송 순간 userRequest 를 즉시
@@ -337,7 +339,7 @@ const AgentCreateEntryPage = () => {
     const cleared = { ...next, intentFailed: false };
     lastDispatch.current = { body, next: cleared };
     setPendingState(cleared);
-    void pipeline.send(body);
+    void pipeline.send({ ...body, wizard_id: wizardId });
   };
 
   const handleRetryIntent = () => {
@@ -578,6 +580,7 @@ const AgentCreateEntryPage = () => {
   const handleRestart = () => {
     pipeline.clearError();
     setState(EMPTY);
+    setWizardId(crypto.randomUUID());
     setInput('');
     setStep('description');
   };

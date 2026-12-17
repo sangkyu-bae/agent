@@ -219,6 +219,8 @@ export interface AgentPipelineRequest {
   tools_confirmed?: boolean;
   /** 확정된 의도 재사용 (D2). 서버가 spec 으로 재검증한다. */
   intent?: PipelineIntentEcho | null;
+  /** pipeline-trace-tree §4.2: 위저드 1회를 묶는 추적용 ID(UUID). 결과에 영향 없음. */
+  wizard_id?: string | null;
   /** agent-kb-quick-setup FR-11/12: 문서 단계에서 만든 KB — CREATE 가 RAG 도구를 주입한다. */
   kb_id?: string | null;
   /**

@@ -14,6 +14,7 @@ Design Ref: §2.1/§2.2 — async generator 하나가 단계 이벤트와 최종
 import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -74,7 +75,10 @@ from src.domain.intent.schemas import (
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.tool_catalog.policies import ToolCategoryPolicy
 from src.domain.tool_selection.schemas import SelectionResult
-from src.infrastructure.langsmith.langsmith import pipeline_tracing
+from src.infrastructure.langsmith.pipeline_trace import (
+    PipelineTrace,
+    exception_status,
+)
 
 _NEED_INPUT = "need_input"
 _NOT_REACHED = "not_reached"
@@ -124,6 +128,8 @@ class _Run:
     compose: ComposeResult | None = None
     agent: CreateAgentResponse | None = None
     bind_ok: bool | None = None
+    # pipeline-trace-tree §11.1 — 추적 루트. 기본값은 빈 동작.
+    trace: PipelineTrace = field(default_factory=PipelineTrace)
 
 
 class AgentCreatePipelineUseCase:
@@ -187,12 +193,14 @@ class AgentCreatePipelineUseCase:
         roles_decided: bool = False,
         roles: Sequence[RoleDraft] = (),
         existing_sub_agents: Sequence[ExistingSubAgentEcho] = (),
+        wizard_id: str | None = None,
     ) -> AsyncIterator[StageEvent | PipelineOutcome]:
         """파이프라인 실행 — StageEvent* 를 yield 하고 PipelineOutcome 으로 끝난다.
 
         agent-create-wizard §2.2 — `stop_after` 가 주어지면 해당 단계 직후
         멈추고 `tools_proposed`/`prompt_ready` 로 끝난다. 미지정이면 기존
         논스톱 실행(intent→…→bind)과 완전히 동일하다.
+        `wizard_id` 는 LangSmith 묶음 용도이며 실행 결과에 영향이 없다.
         """
         ctx = _Run(
             user_id=user_id,
@@ -220,30 +228,49 @@ class AgentCreatePipelineUseCase:
             round=ctx.round,
             stop_after=stop_after.value if stop_after else None,
         )
+        ctx.trace = _open_trace(ctx, wizard_id)
+        async with aclosing(self._traced(ctx)) as events:
+            async for event in events:
+                yield event
+
+    async def _traced(
+        self, ctx: _Run
+    ) -> AsyncIterator[StageEvent | PipelineOutcome]:
+        """추적 루트의 수명 관리 — 어떻게 끝나도 루트를 닫는다.
+
+        Design Ref: pipeline-trace-tree §11.1 — 여기의 `yield` 는 추적 컨텍스트
+        밖이다. 루트는 객체로만 들고 있고 부모 지정은 `_stage` 안에서만 한다.
+        """
+        status: str | None = None
+        error: BaseException | None = None
+        try:
+            async with aclosing(self._execute(ctx)) as events:
+                async for event in events:
+                    if isinstance(event, PipelineOutcome):
+                        status = event.status
+                    yield event
+        except BaseException as e:
+            error = e
+            raise
+        finally:
+            try:
+                _close_trace(ctx, status, error)
+            except Exception as e:  # 추적 정리가 원래 결과·예외를 가리지 않게
+                self._logger.warning(
+                    "pipeline trace close failed",
+                    request_id=ctx.request_id,
+                    error_type=type(e).__name__,
+                )
+
+    async def _execute(
+        self, ctx: _Run
+    ) -> AsyncIterator[StageEvent | PipelineOutcome]:
+        """단계 진행과 정지 분기."""
         async for event in self._stage(PipelineStage.INTENT, ctx, self._run_intent):
             yield event
-        assert ctx.intent is not None  # _run_intent 가 항상 채운다
-        # 사용자 A안: 위저드는 의도 판정 실패(LLM 장애)에서 멈춘다. 재사용 의도는
-        # 판정을 하지 않았으므로 기록이 OK 다 — 기록 기준으로 판단한다.
-        intent_degraded = any(
-            r.stage is PipelineStage.INTENT and r.status is StageStatus.DEGRADED
-            for r in ctx.records
-        )
-        if PipelinePolicy.halts_on_intent_failure(
-            degraded=intent_degraded, stop=ctx.stop
-        ):
-            yield self._intent_failed_outcome(ctx)
-            return
-        # 되묻기가 정지 지점보다 우선한다 — 물을 것이 남았는데 도구를
-        # 추천하면 근거 없는 추천이 된다.
-        # prompt-depth G-01 — round/max_rounds 를 넘겨야 "required 는 찼지만
-        # optional 축이 남은" 상태에서 한 번 더 물을 수 있다. 상한은 IntentConfig
-        # 단일 출처(FR-17)를 그대로 쓴다.
-        decision = PipelinePolicy.decide_after_intent(
-            ctx.intent, round_=ctx.round, max_rounds=self._limits.max_rounds
-        )
-        if decision == "ask":
-            yield self._need_input_outcome(ctx)
+        halted = self._intent_halt(ctx)
+        if halted is not None:
+            yield halted
             return
         # 실행 단계 목록은 domain Policy 가 계산한다 — 분기가 흐름 코드에
         # 흩어지면 후속 R1 수렴에서 재사용할 수 없다 (Design Option C).
@@ -265,6 +292,31 @@ class AgentCreatePipelineUseCase:
                 return
         yield self._created_outcome(ctx)
 
+    def _intent_halt(self, ctx: _Run) -> PipelineOutcome | None:
+        """의도 단계 직후 멈춰야 하면 그 결과, 아니면 None."""
+        assert ctx.intent is not None  # _run_intent 가 항상 채운다
+        # 사용자 A안: 위저드는 의도 판정 실패(LLM 장애)에서 멈춘다. 재사용 의도는
+        # 판정을 하지 않았으므로 기록이 OK 다 — 기록 기준으로 판단한다.
+        intent_degraded = any(
+            r.stage is PipelineStage.INTENT and r.status is StageStatus.DEGRADED
+            for r in ctx.records
+        )
+        if PipelinePolicy.halts_on_intent_failure(
+            degraded=intent_degraded, stop=ctx.stop
+        ):
+            return self._intent_failed_outcome(ctx)
+        # 되묻기가 정지 지점보다 우선한다 — 물을 것이 남았는데 도구를
+        # 추천하면 근거 없는 추천이 된다.
+        # prompt-depth G-01 — round/max_rounds 를 넘겨야 "required 는 찼지만
+        # optional 축이 남은" 상태에서 한 번 더 물을 수 있다. 상한은 IntentConfig
+        # 단일 출처(FR-17)를 그대로 쓴다.
+        decision = PipelinePolicy.decide_after_intent(
+            ctx.intent, round_=ctx.round, max_rounds=self._limits.max_rounds
+        )
+        if decision == "ask":
+            return self._need_input_outcome(ctx)
+        return None
+
     # ── 단계 공통 실행기 ────────────────────────────────────────────────────
 
     async def _stage(
@@ -276,20 +328,20 @@ class AgentCreatePipelineUseCase:
         """started 이벤트 → 실행 → elapsed 채워 completed 이벤트."""
         yield StageEvent("stage_started", StageRecord(stage, StageStatus.OK))
         start = time.monotonic()
-        # Design Ref: pipeline-langsmith-tracing §4-1 — 이 한 곳이 5단계를 모두
-        # 덮는다(`run()` 이 INTENT 와 runners 루프 양쪽에서 `_stage` 를 쓴다).
-        # §7-2: `with` 는 `await` 만 감싼다. 위아래 `yield` 를 가로지르면
+        # Design Ref: pipeline-trace-tree §11.1 — 이 한 곳이 모든 단계를 덮는다
+        # (`_execute()` 가 INTENT 와 runners 루프 양쪽에서 `_stage` 를 쓴다).
+        # `with` 는 `await` 만 감싼다. 위아래 `yield` 를 가로지르면
         # contextvar 가 소비자 컨텍스트로 샌다.
-        with pipeline_tracing(
-            stage,
-            request_id=ctx.request_id,
-            round_=ctx.round,
-            stop_after=ctx.stop,
-        ):
+        with ctx.trace.stage(stage.value) as span:
             record = await stage_fn(ctx)
-        record = replace(
-            record, elapsed_ms=int((time.monotonic() - start) * 1000)
-        )
+            record = replace(
+                record, elapsed_ms=int((time.monotonic() - start) * 1000)
+            )
+            span.finish(
+                status=record.status.value,
+                reason=record.reason,
+                elapsed_ms=record.elapsed_ms,
+            )
         ctx.records.append(record)
         yield StageEvent("stage_completed", record)
 
@@ -802,3 +854,48 @@ def _delegation_extra(ctx: _Run) -> dict:
 def _roles_record(status: StageStatus, reason: str) -> StageRecord:
     """ROLES 단계 기록 — 생략·강하 사유는 화면 툴팁에 그대로 쓰인다 (FR-10)."""
     return StageRecord(PipelineStage.ROLES, status, reason)
+
+
+# ── 추적 (pipeline-trace-tree §3.1) ─────────────────────────────────────────
+
+
+def _open_trace(ctx: _Run, wizard_id: str | None) -> PipelineTrace:
+    """루트 입력은 메타 정보만 — 요청 원문·답변·이름은 싣지 않는다 (§7)."""
+    stop = ctx.stop.value if ctx.stop else None
+    return PipelineTrace.open(
+        request_id=ctx.request_id,
+        round_=ctx.round,
+        stop_after=stop,
+        wizard_id=wizard_id,
+        inputs={
+            "round": ctx.round,
+            "stop_after": stop,
+            "request_length": len(ctx.user_request),
+            "history_count": len(ctx.history),
+            "answer_count": len(ctx.answers or []),
+            "tool_count": len(ctx.tool_ids),
+            "tools_confirmed": ctx.tools_confirmed,
+            "intent_reused": ctx.intent_echo is not None,
+            "roles_decided": ctx.roles_decided,
+        },
+    )
+
+
+def _close_trace(
+    ctx: _Run, status: str | None, error: BaseException | None
+) -> None:
+    """결과가 이미 나갔으면 그 뒤의 연결 종료는 중단으로 보지 않는다."""
+    if status is not None:
+        error = None
+    ctx.trace.close(
+        status=status or exception_status(error),
+        steps=[
+            {
+                "stage": r.stage.value,
+                "status": r.status.value,
+                "elapsed_ms": r.elapsed_ms,
+            }
+            for r in ctx.records
+        ],
+        error=type(error).__name__ if error else None,
+    )

@@ -1455,3 +1455,67 @@ describe('기존 에이전트 하위 추천', () => {
     expect(screen.getByText('기존 에이전트: 여신규정 담당')).toBeInTheDocument();
   });
 });
+
+// ── 위저드 묶음 ID (pipeline-trace-tree Design §8.3) ─────────────────────────
+
+describe('위저드 묶음 ID', () => {
+  const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  const idsOf = (stub: ReturnType<typeof stubStream>) =>
+    stub.requests.map((r) => (r as { wizard_id?: string }).wizard_id);
+
+  it('한 위저드의 요청은 모두 같은 wizard_id 를 싣는다 (F-01)', async () => {
+    stubToolCatalog();
+    const stub = stubStream([
+      sseBody(NEED_INPUT),
+      sseBody(TOOLS_PROPOSED, ['intent', 'tools']),
+      sseBody(PROMPT_READY, ['intent', 'tools', 'prompt']),
+    ]);
+    renderPage();
+    const user = await submitDescription();
+    await user.click(await screen.findByRole('button', { name: '건너뛰고 계속하기' }));
+    await user.click(await screen.findByRole('button', { name: '이 도구로 진행' }));
+    await user.click(await screen.findByRole('button', { name: '건너뛰기' }));
+    await waitFor(() => expect(stub.requests).toHaveLength(3));
+
+    const ids = idsOf(stub);
+    expect(ids[0]).toMatch(UUID);
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it('[처음부터] 이후에는 새 wizard_id 를 쓴다 (F-02)', async () => {
+    stubToolCatalog();
+    const stub = stubStream([sseBody(TOOLS_PROPOSED, ['intent', 'tools'])]);
+    renderPage();
+    const user = await submitDescription();
+    await screen.findByText('이 도구들을 사용할까요?');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(screen.getByRole('button', { name: '처음부터' }));
+    confirm.mockRestore();
+    await user.type(screen.getByRole('textbox'), '다른 에이전트{Enter}');
+    await waitFor(() => expect(stub.requests).toHaveLength(2));
+
+    const [first, second] = idsOf(stub);
+    expect(second).toMatch(UUID);
+    expect(second).not.toBe(first);
+  });
+
+  it('의도 판정 재시도는 같은 wizard_id 를 쓴다 (F-03)', async () => {
+    stubToolCatalog();
+    const failed = baseResult({
+      status: 'intent_failed',
+      steps: steps({ intent: 'degraded' }, { intent: 'LLM 호출 실패' }),
+    });
+    const stub = stubStream([
+      sseBody(failed),
+      sseBody(TOOLS_PROPOSED, ['intent', 'tools']),
+    ]);
+    renderPage();
+    const user = await submitDescription();
+    await user.click(await screen.findByRole('button', { name: '다시 시도' }));
+    await screen.findByText('이 도구들을 사용할까요?');
+
+    const [first, second] = idsOf(stub);
+    expect(first).toMatch(UUID);
+    expect(second).toBe(first);
+  });
+});
