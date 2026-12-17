@@ -4,6 +4,7 @@ steps 는 항상 5단계 전체(고정 순서)로 직렬화된다 — 화면이 
 렌더하는 계약 (§5). degraded_stages 는 steps 에서 파생되는 편의 필드다.
 """
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -121,6 +122,9 @@ class AgentPipelineRequest(BaseModel):
         default_factory=list, max_length=3
     )
     """도구 카드에서 체크한 기존 에이전트. 하위 합계 상한 3."""
+
+    wizard_id: UUID | None = None
+    """pipeline-trace-tree §4.2 — 위저드 1회를 묶는 추적용 ID. 결과에 영향 없음."""
 
     document_template: DocumentTemplateRequest | None = None
     """wizard-template-request §4.2 — 위저드 양식 카드가 확정한 템플릿.

@@ -179,6 +179,10 @@ async def _sse_stream(use_case: AgentCreatePipelineUseCase, kwargs: dict):
     finally:
         if not task.done():
             task.cancel()
+        else:
+            # 제너레이터가 yield 에 멈춘 채 끊긴 경우 — GC 를 기다리지 않고
+            # 닫아 추적 루트를 바로 종료한다 (pipeline-trace-tree §6)
+            await generator.aclose()
 
 
 def _serialize_item(
@@ -224,6 +228,8 @@ def _run_kwargs(
         "intent_echo": _to_intent_echo(request.intent),
         # agent-kb-quick-setup FR-12 — 미지정이면 None 이라 기존 호출 동작 불변
         "kb_id": request.kb_id,
+        # pipeline-trace-tree §4.2 — LangSmith 묶음 전용
+        "wizard_id": str(request.wizard_id) if request.wizard_id else None,
         # wizard-template-request FR-04 — 스키마 객체 그대로 전달 (변환 없음)
         "document_template": request.document_template,
         # wizard-role-subagents §3.3 — 검증은 domain(RoleSplitPolicy)의 몫
