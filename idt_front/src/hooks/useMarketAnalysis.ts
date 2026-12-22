@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
 import { marketAnalysisService } from '@/services/marketAnalysisService';
@@ -6,9 +7,11 @@ import {
   INDEX_CHART_STALE_MS,
   MARKET_ANALYSIS_PAGE_SIZE,
   MARKET_ANALYSIS_ROUNDS_REFETCH_MS,
+  OUTCOME_REFETCH_MS,
   type GateStatsParams,
   type MarketAnalysisAccessResponse,
   type MarketAnalysisSettingsUpdate,
+  type OutcomeStatsParams,
   type PrinciplePatchRequest,
 } from '@/types/marketAnalysis';
 
@@ -101,6 +104,39 @@ export const useMarketGateStats = (params: GateStatsParams) =>
     placeholderData: keepPreviousData,
     retry: false,
   });
+
+/** ma-outcome-tracking §4.2 — 판단 후 성과 집계. 갱신이 도는 동안만 주기적으로 다시 묻는다 */
+export const useMarketOutcomeStats = (params: OutcomeStatsParams) =>
+  useQuery({
+    queryKey: queryKeys.marketAnalysis.outcomeStats(params),
+    queryFn: () => marketAnalysisService.getOutcomeStats(params),
+    placeholderData: keepPreviousData,
+    retry: false,
+    refetchInterval: (query) => (query.state.data?.run.running ? OUTCOME_REFETCH_MS : false),
+  });
+
+/** ma-outcome-tracking §4.3 — 수동 갱신 시작. 집계의 run 으로 진행을 본다 */
+export const useOutcomeRunNow = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => marketAnalysisService.runOutcomesNow(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.marketAnalysis.outcomeStatsAll() });
+    },
+  });
+};
+
+/** 갱신이 끝나면(실행 중 → 아님) 관심종목 목록의 '판단 후' 값도 다시 받는다 */
+export const useRefreshDecisionsAfterOutcomeRun = (running: boolean) => {
+  const queryClient = useQueryClient();
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.marketAnalysis.decisionsAll() });
+    }
+    wasRunning.current = running;
+  }, [running, queryClient]);
+};
 
 export const useMarketReports = (params: { symbol?: string; date?: string; page: number }) =>
   useQuery({

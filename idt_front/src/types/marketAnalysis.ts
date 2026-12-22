@@ -238,6 +238,8 @@ export interface MarketDecision {
   position_id: number | null;
   run_id: string | null;
   created_at: string | null;
+  // ma-outcome-tracking §4.4 — 매수 판단의 사후 결과 (결과 행이 없거나 매도면 null)
+  outcome?: DecisionOutcome | null;
 }
 
 export interface MarketJournal {
@@ -1117,3 +1119,159 @@ export const BRIEF_STATUS_LABELS: Record<string, string> = {
   NOT_IN_INPUT: '데이터 부족',
   PROVISIONAL: '미확정',
 };
+
+// ── ma-outcome-tracking §4 — 매수 판단 사후 성과 ────────────────────────────
+
+export const OUTCOME_PERIODS = ['30d', '90d', 'all'] as const;
+export type OutcomePeriod = (typeof OUTCOME_PERIODS)[number];
+// 탭의 기간 버튼(오늘·7일·30일)과 이름이 겹치지 않게 한다
+export const OUTCOME_PERIOD_LABELS: Record<OutcomePeriod, string> = {
+  '30d': '최근 30일',
+  '90d': '최근 90일',
+  all: '전체 기간',
+};
+export const OUTCOME_HORIZONS = [5, 10, 20] as const;
+export type OutcomeHorizon = (typeof OUTCOME_HORIZONS)[number];
+export const OUTCOME_AXES = ['reason', 'signal', 'rr', 'score', 'regime'] as const;
+export type OutcomeAxis = (typeof OUTCOME_AXES)[number];
+export const OUTCOME_AXIS_LABELS: Record<OutcomeAxis, string> = {
+  reason: '보류 사유',
+  signal: '신호',
+  rr: '손익비',
+  score: '점수',
+  regime: '체제',
+};
+export const OUTCOME_RR_LABELS: Record<string, string> = {
+  none: '값 없음',
+  lt_1: '1 미만',
+  '1_1.5': '1 이상 1.5 미만',
+  '1.5_2': '1.5 이상 2 미만',
+  '2_3': '2 이상 3 미만',
+  gte_3: '3 이상',
+};
+export const OUTCOME_DECISION_LABELS: Record<string, string> = { enter: '진입', skip: '보류' };
+export const OUTCOME_RUN_STATUS_LABELS: Record<string, string> = {
+  done: '완료',
+  partial: '일부 실패',
+  failed: '실패',
+  abandoned: '중단',
+};
+export const OUTCOME_RUN_ERROR_LABELS: Record<string, string> = {
+  KIS_NOT_CONFIGURED: 'KIS 서버 또는 실행 사용자가 설정되지 않음',
+  INDEX_UNAVAILABLE: '지수 일봉을 받지 못함',
+  RUN_TIMEOUT: '시간 상한 초과',
+  UNEXPECTED: '알 수 없는 오류',
+};
+export const OUTCOME_REFETCH_MS = 5_000;
+export const OUTCOME_NOTE =
+  '판단가 대비 종가 기준입니다. 지수 대비는 판단일 지수 종가로 계산한 근사치입니다. 측정 기간이 겹치는 판단이 많으니 중앙값과 건수를 함께 보십시오.';
+
+export interface OutcomeGroup {
+  key: string;
+  /** 같은 종목·같은 기준일을 1건으로 묶은 수 */
+  n: number;
+  raw_n: number;
+  avg: number | null;
+  median: number | null;
+  up_rate: number | null;
+  excess_n: number;
+  excess_avg: number | null;
+  excess_median: number | null;
+  sample_short: boolean;
+  /** 보류 사유 표에만 있다 — 그 사유 하나로 막힌 건수 */
+  only_n?: number;
+}
+
+export interface OutcomeDevice {
+  id: string;
+  mode: string;
+  blocked: OutcomeGroup;
+  clear: OutcomeGroup;
+}
+
+export interface OutcomeExtreme {
+  decision_id: number;
+  symbol: string;
+  name: string | null;
+  base_date: string | null;
+  horizon: number;
+  return_pct: number | null;
+  excess_pct: number | null;
+  reasons: string[];
+}
+
+export interface OutcomeRun {
+  running: boolean;
+  last: {
+    status: string;
+    trigger: string;
+    last_day: string | null;
+    targets: number;
+    saved: number;
+    failed: number;
+    error: string | null;
+    finished_at: string | null;
+  } | null;
+  /** 저장된 결과가 반영한 가장 최근 거래일 — 마지막 실행의 성패와 무관하다 */
+  as_of: string | null;
+}
+
+export interface OutcomeStats {
+  period: OutcomePeriod;
+  since: string | null;
+  horizon: number;
+  filters: { regime: string | null; include_provisional: boolean };
+  sample_min: number;
+  coverage: {
+    decisions: number;
+    no_price: number;
+    deduped: number;
+    measured: number;
+    waiting: number;
+    halted: number;
+    excluded: number;
+  };
+  overall: OutcomeGroup;
+  by_decision: OutcomeGroup[];
+  by_reason: OutcomeGroup[];
+  by_signal: OutcomeGroup[];
+  by_rr: OutcomeGroup[];
+  by_score: OutcomeGroup[];
+  by_regime: OutcomeGroup[];
+  devices: OutcomeDevice[];
+  reach: {
+    target: number;
+    stop: number;
+    both: number;
+    none: number;
+    waiting: number;
+    no_levels: number;
+  };
+  missed: OutcomeExtreme[];
+  avoided: OutcomeExtreme[];
+  run: OutcomeRun;
+}
+
+export interface OutcomeStatsParams {
+  period: OutcomePeriod;
+  horizon: OutcomeHorizon;
+  regime?: string;
+}
+
+export interface OutcomeRunNowResponse {
+  run_id: number;
+}
+
+export interface DecisionOutcome {
+  status: 'tracking' | 'done' | 'excluded';
+  /** 값이 확정된 가장 긴 기간 (없으면 null) */
+  horizon: number | null;
+  return_pct: number | null;
+  excess_pct: number | null;
+  high_pct: number | null;
+  low_pct: number | null;
+  reach: 'target' | 'stop' | 'both' | 'none' | null;
+  base_date: string;
+  adjusted: boolean;
+  halted: boolean;
+}

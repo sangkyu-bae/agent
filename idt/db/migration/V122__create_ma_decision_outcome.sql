@@ -1,0 +1,55 @@
+-- ma-outcome-tracking Design §3.3: 매수 판단 사후 성과 (5·10·20거래일)와 갱신 실행 기록
+-- 판단 기록(ma_decision)은 고치지 않고 결과만 따로 둔다. 확정 일봉으로만 계산한다.
+-- 플랫폼 테이블 FK 없음 (market_analysis 모듈 경계).
+CREATE TABLE ma_decision_outcome (
+    decision_id BIGINT NOT NULL COMMENT '판단 ID (ma_decision.id)',
+    symbol VARCHAR(16) NOT NULL COMMENT '종목 코드',
+    base_date DATE NOT NULL COMMENT '기준 거래일 D0 (KST)',
+    base_price DECIMAL(14,2) NOT NULL COMMENT '판단가 (보정 전)',
+    board VARCHAR(8) NULL COMMENT '시장 kospi|kosdaq (모르면 NULL)',
+    raw_close DECIMAL(14,2) NULL COMMENT 'D0 원주가 종가 (첫 측정 때 고정)',
+    adjust_factor DECIMAL(18,8) NOT NULL DEFAULT 1 COMMENT '수정주가 보정 비율',
+    last_day DATE NULL COMMENT '반영한 마지막 확정 거래일',
+    state_5 VARCHAR(8) NULL COMMENT '5거래일 상태 ok|halted (NULL 은 대기)',
+    ret_5 DECIMAL(12,4) NULL COMMENT '5거래일 수익률 (%)',
+    excess_5 DECIMAL(12,4) NULL COMMENT '5거래일 지수 대비 (%p)',
+    high_5 DECIMAL(12,4) NULL COMMENT '5거래일 기간 최고 (%)',
+    low_5 DECIMAL(12,4) NULL COMMENT '5거래일 기간 최저 (%)',
+    state_10 VARCHAR(8) NULL COMMENT '10거래일 상태 ok|halted (NULL 은 대기)',
+    ret_10 DECIMAL(12,4) NULL COMMENT '10거래일 수익률 (%)',
+    excess_10 DECIMAL(12,4) NULL COMMENT '10거래일 지수 대비 (%p)',
+    high_10 DECIMAL(12,4) NULL COMMENT '10거래일 기간 최고 (%)',
+    low_10 DECIMAL(12,4) NULL COMMENT '10거래일 기간 최저 (%)',
+    state_20 VARCHAR(8) NULL COMMENT '20거래일 상태 ok|halted (NULL 은 대기)',
+    ret_20 DECIMAL(12,4) NULL COMMENT '20거래일 수익률 (%)',
+    excess_20 DECIMAL(12,4) NULL COMMENT '20거래일 지수 대비 (%p)',
+    high_20 DECIMAL(12,4) NULL COMMENT '20거래일 기간 최고 (%)',
+    low_20 DECIMAL(12,4) NULL COMMENT '20거래일 기간 최저 (%)',
+    reach VARCHAR(8) NULL COMMENT '먼저 닿은 쪽 target|stop|both|none',
+    reach_date DATE NULL COMMENT '닿은 거래일',
+    status VARCHAR(16) NOT NULL COMMENT 'tracking|done|excluded',
+    status_reason VARCHAR(32) NULL COMMENT '제외 사유 코드',
+    created_at DATETIME NOT NULL COMMENT '생성 시각 (UTC)',
+    updated_at DATETIME NOT NULL COMMENT '갱신 시각 (UTC)',
+    PRIMARY KEY (decision_id),
+    KEY ix_ma_outcome_status (status),
+    KEY ix_ma_outcome_symbol (symbol, base_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='시장 분석 매수 판단 사후 성과';
+
+CREATE TABLE ma_outcome_run (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '실행 ID',
+    run_trigger VARCHAR(16) NOT NULL COMMENT 'auto|manual',
+    auto_date DATE NULL COMMENT '자동 실행 날짜 (KST · 하루 1회 보장)',
+    active_key VARCHAR(8) NULL COMMENT '실행 중이면 active (동시 실행 차단)',
+    status VARCHAR(16) NOT NULL COMMENT 'running|done|partial|failed|abandoned',
+    last_day DATE NULL COMMENT '반영한 마지막 확정 거래일',
+    targets INT NOT NULL DEFAULT 0 COMMENT '대상 판단 수',
+    saved INT NOT NULL DEFAULT 0 COMMENT '저장한 판단 수',
+    failures JSON NULL COMMENT '실패 종목과 사유 코드',
+    error VARCHAR(64) NULL COMMENT '실행 전체 실패 코드',
+    started_at DATETIME NOT NULL COMMENT '시작 시각 (UTC)',
+    finished_at DATETIME NULL COMMENT '종료 시각 (UTC)',
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_ma_outcome_run_auto (auto_date),
+    UNIQUE KEY uq_ma_outcome_run_active (active_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='시장 분석 사후 성과 갱신 실행 기록';

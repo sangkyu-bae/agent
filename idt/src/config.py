@@ -538,6 +538,10 @@ class Settings(BaseSettings):
     ma_stock_grace_s: float = 15.0
     ma_round_grace_s: float = 30.0
 
+    # ma-outcome-tracking §10: 매수 판단 사후 성과 갱신 상한(초)
+    ma_outcome_max_s: float = 900.0
+    ma_outcome_stock_max_s: float = 60.0
+
     # ma-round-stall-guard §3.6: 이벤트 루프 멈춤 감지 (로그만 남긴다)
     loop_lag_monitor_enabled: bool = True
     loop_lag_warn_s: float = 10.0

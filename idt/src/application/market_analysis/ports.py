@@ -10,6 +10,7 @@ Design Ref: stock-analysis-agents §4 — 플랫폼과 닿는 곳은 이 Protoco
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from datetime import date, datetime
 from decimal import Decimal
@@ -29,6 +30,13 @@ from src.domain.market_analysis.entry_diagnostics import GateRow
 from src.domain.market_analysis.index_chart import IndexBar
 from src.domain.market_analysis.journal_recall import JournalCase
 from src.domain.market_analysis.macro_brief import MarketBrief
+from src.domain.market_analysis.outcome_run import (
+    OutcomeDraft,
+    RunResult,
+    RunTrigger,
+    TrackTarget,
+)
+from src.domain.market_analysis.outcome_stats import OutcomeRow
 from src.domain.market_analysis.principle import (
     ClosedPosition,
     DecisionSummary,
@@ -593,3 +601,69 @@ class IndexDailyStore(Protocol):
     async def regimes(
         self, start: date, end: date, request_id: str
     ) -> list[tuple[date, str]]: ...
+
+
+class IndexBars(Protocol):
+    """ma-outcome-tracking §2.1 — 지수 확정 일봉 (IndexChartService 가 구현)."""
+
+    async def ensure_confirmed(
+        self, since: date, request_id: str
+    ) -> dict[str, list[IndexBar]] | None:
+        """since 부터 오늘까지 꼬리를 채운 확정 봉(오래된 순). 실패면 None."""
+        ...
+
+
+class OutcomeStore(Protocol):
+    """ma-outcome-tracking §3.3 · §3.4 — 사후 성과와 갱신 실행 기록."""
+
+    async def try_start(
+        self,
+        *,
+        trigger: RunTrigger,
+        auto_date: date | None,
+        now: datetime,
+        stale_before: datetime,
+        request_id: str,
+    ) -> int | None:
+        """실행 선점. 이미 실행 중이거나 그날 자동 실행이 있었으면 None."""
+        ...
+
+    async def has_auto(
+        self, day: date, stale_before: datetime, request_id: str
+    ) -> bool: ...
+
+    async def finish(
+        self, *, run_id: int, result: RunResult, now: datetime, request_id: str
+    ) -> bool:
+        """running 인 실행만 닫는다."""
+        ...
+
+    async def targets(self, request_id: str) -> list[TrackTarget]: ...
+
+    async def save(
+        self, drafts: list[OutcomeDraft], now: datetime, request_id: str
+    ) -> int:
+        """한 종목의 결과를 한 트랜잭션으로 저장한 수."""
+        ...
+
+
+class OutcomeReader(Protocol):
+    """ma-outcome-tracking §4.2 · §4.4 — 사후 성과 조회 (OutcomeRepository 가 구현)."""
+
+    async def outcome_rows(
+        self, *, since: datetime | None, include_provisional: bool, request_id: str
+    ) -> list[OutcomeRow]:
+        """since(UTC, None 이면 전체) 이후 매수 판단과 결과. 결과가 없어도 돌려준다."""
+        ...
+
+    async def outcome_views(
+        self, decision_ids: Sequence[int], request_id: str
+    ) -> dict[int, dict[str, Any]]:
+        """판단 ID → 목록에 붙일 결과. 결과 행이 없는 ID 는 빠진다."""
+        ...
+
+    async def run_state(
+        self, stale_before: datetime, request_id: str
+    ) -> dict[str, Any]:
+        """{running, last} — last 는 끝난 실행 중 가장 최근 것."""
+        ...

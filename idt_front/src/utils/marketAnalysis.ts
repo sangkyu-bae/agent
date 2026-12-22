@@ -122,6 +122,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   MA_FORBIDDEN: '시장 분석 권한이 없습니다.',
   MA_NOT_FOUND: '대상을 찾을 수 없습니다.',
   MA_ROUND_RUNNING: '실행 중인 회차가 있습니다. 끝난 뒤 다시 시도하세요.',
+  MA_OUTCOME_RUNNING: '성과 갱신이 이미 실행 중입니다.',
   MA_INVALID_SETTING: '설정 값을 확인하세요.',
   MA_ROLE_AGENT_INVALID: '에이전트가 없거나 삭제되었습니다.',
   MA_UNAVAILABLE: '시장 분석 실행기를 준비하지 못했습니다. 서버 로그를 확인하세요.',
@@ -408,3 +409,23 @@ export const hasDecisionEvidence = (
   decisionCorrelationNote(d.gate) !== null ||
   decisionDistributionNote(d.gate) !== null ||
   decisionExtraConfirmationNote(d.gate) !== null;
+
+// ── ma-outcome-tracking §5.4 — 관심종목 표의 손익비 · 판단 후 ────────────────
+
+/** 게이트가 남긴 손익비(문자열) — 소수 2자리, 없으면 '-' */
+export const formatRr = (rr: string | number | null | undefined): string => {
+  const n = rr === null || rr === undefined || rr === '' ? NaN : Number(rr);
+  return Number.isFinite(n) ? n.toFixed(2) : '-';
+};
+
+/** 판단 후 결과 한 칸 — `-3.2% (10거래일)` / 대기 / 거래정지 / '-'(판단가 없음·제외) */
+export const formatDecisionOutcome = (
+  d: Pick<MarketDecision, 'price_at_decision' | 'outcome'>,
+): string => {
+  if (d.price_at_decision === null || d.price_at_decision === undefined) return '-';
+  const o = d.outcome;
+  if (!o) return '대기';
+  if (o.status === 'excluded') return '-';
+  if (o.horizon !== null) return `${formatRate(o.return_pct, 1)} (${o.horizon}거래일)`;
+  return o.halted ? '거래정지' : '대기';
+};

@@ -17,6 +17,7 @@ _DDLS = (
     _MIGRATION / "V100__create_market_analysis_tables.sql",
     _MIGRATION / "V102__create_ma_index_daily.sql",
     _MIGRATION / "V108__ma_market_brief.sql",
+    _MIGRATION / "V122__create_ma_decision_outcome.sql",
 )
 _ALTERS = (
     _MIGRATION / "V106__ma_judgement_criteria.sql",
@@ -50,6 +51,8 @@ EXPECTED_TABLES = {
     "ma_journal",
     "ma_principle",
     "ma_market_brief",
+    "ma_decision_outcome",
+    "ma_outcome_run",
 }
 
 

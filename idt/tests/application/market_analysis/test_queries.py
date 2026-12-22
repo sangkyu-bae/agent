@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from src.application.market_analysis.queries import MarketAnalysisQueries
 from src.domain.market_analysis.setting import MarketAnalysisSetting
@@ -410,3 +410,66 @@ async def test_g4_regime_overrides_flow_into_gate_stats():
         "max_stop_pct": {},
     }
     assert out["rr"]["at_or_above_min"] == 1
+
+
+# ── ma-outcome-tracking §4.4 — 목록의 outcome (A4 · A5) ────────────────────
+
+
+class FakeOutcomes:
+    def __init__(self, views=None, error=None):
+        self.views, self.error, self.calls = views or {}, error, []
+
+    async def outcome_views(self, decision_ids, request_id):
+        self.calls.append(list(decision_ids))
+        if self.error:
+            raise self.error
+        return self.views
+
+
+def _decision_queries(outcomes, items):
+    store = AsyncMock()
+    store.list_decisions.return_value = (items, len(items))
+    logger = MagicMock()
+    q = MarketAnalysisQueries(
+        store=store,
+        settings=FakeSettings(MarketAnalysisSetting.defaults()),
+        now_utc=lambda: NOW,
+        logger=logger,
+        outcomes=outcomes,
+    )
+    return q, logger
+
+
+async def _decisions(q, kind="buy"):
+    return await q.decisions(
+        kind=kind, decision="skip", page=1, size=20, request_id="r"
+    )
+
+
+async def test_a4_decisions_keep_their_keys_and_gain_outcome():
+    items = [{"id": 1, "symbol": "005930"}, {"id": 2, "symbol": "000660"}]
+    outcomes = FakeOutcomes({1: {"status": "tracking", "horizon": 5}})
+    q, _ = _decision_queries(outcomes, items)
+    page = await _decisions(q)
+    assert outcomes.calls == [[1, 2]]
+    assert page["items"] == [
+        {"id": 1, "symbol": "005930", "outcome": {"status": "tracking", "horizon": 5}},
+        {"id": 2, "symbol": "000660", "outcome": None},
+    ]
+    assert (page["total"], page["page"], page["size"]) == (2, 1, 20)
+
+
+async def test_a4_sell_decisions_and_missing_store_have_null_outcome():
+    outcomes = FakeOutcomes({1: {"status": "done"}})
+    q, _ = _decision_queries(outcomes, [{"id": 1}])
+    assert (await _decisions(q, "sell"))["items"] == [{"id": 1, "outcome": None}]
+    assert outcomes.calls == []
+    q, _ = _decision_queries(None, [{"id": 1}])
+    assert (await _decisions(q))["items"] == [{"id": 1, "outcome": None}]
+
+
+async def test_a5_outcome_lookup_failure_keeps_the_list():
+    q, logger = _decision_queries(FakeOutcomes(error=RuntimeError("db")), [{"id": 1}])
+    page = await _decisions(q)
+    assert page["items"] == [{"id": 1, "outcome": None}] and page["total"] == 1
+    assert logger.warning.called

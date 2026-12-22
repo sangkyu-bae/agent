@@ -31,8 +31,11 @@ class MarketAnalysisTicker:
         interval_sec: float,
         logger: LoggerInterface,
         recover_every: int = RECOVER_EVERY_TICKS,
+        outcomes: Any | None = None,
     ) -> None:
         self._scheduler = scheduler
+        # ma-outcome-tracking §2.1 — 사후 성과 갱신 (tick 을 가진 객체, 없으면 안 부름)
+        self._outcomes = outcomes
         self._interval = interval_sec
         self._logger = logger
         self._recover_every = max(1, recover_every)
@@ -63,6 +66,14 @@ class MarketAnalysisTicker:
         except Exception as e:  # noqa: BLE001 — 회수 실패가 루프를 막지 않는다
             self._logger.error("market_analysis recover failed", exception=e)
 
+    async def _tick(self, job: Any, label: str, request_id: str) -> None:
+        try:
+            await job.tick(request_id)
+        except Exception as e:  # noqa: BLE001 — 틱 하나의 실패가 루프를 멈추면 안 된다
+            self._logger.error(
+                f"market_analysis {label} failed", exception=e, request_id=request_id
+            )
+
     async def _loop(self) -> None:
         await self._recover()
         ticks = 0
@@ -73,10 +84,7 @@ class MarketAnalysisTicker:
                 # 오래된 것이 되면 여기서 정리된다 (기동 1회로는 못 잡는다)
                 await self._recover()
             request_id = f"ma-tick-{uuid.uuid4().hex[:8]}"
-            try:
-                await self._scheduler.tick(request_id)
-            except Exception as e:  # noqa: BLE001 — 틱 하나의 실패가 루프를 멈추면 안 된다
-                self._logger.error(
-                    "market_analysis tick failed", exception=e, request_id=request_id
-                )
+            await self._tick(self._scheduler, "tick", request_id)
+            if self._outcomes is not None:
+                await self._tick(self._outcomes, "outcome tick", request_id)
             await asyncio.sleep(self._interval)

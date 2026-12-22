@@ -17,6 +17,8 @@ import type {
   MarketReportDetail,
   MarketRound,
   MarketRoundDetail,
+  OutcomeGroup,
+  OutcomeStats,
   RoleAgentsResponse,
 } from '@/types/marketAnalysis';
 
@@ -410,6 +412,99 @@ export const MA_GATE_STATS: GateStats = {
 };
 
 /** 페이지 전체를 그릴 때 쓰는 기본 핸들러 묶음 — 테스트가 필요한 것만 server.use 로 덮어쓴다 */
+// ── ma-outcome-tracking §4.2 ──────────────────────────────────────────────
+
+export const outcomeGroup = (key: string, over: Partial<OutcomeGroup> = {}): OutcomeGroup => ({
+  key,
+  n: 30,
+  raw_n: 33,
+  avg: 1.2,
+  median: -0.8,
+  up_rate: 44.7,
+  excess_n: 28,
+  excess_avg: 0.4,
+  excess_median: -0.5,
+  sample_short: false,
+  ...over,
+});
+
+export const MA_OUTCOME_STATS: OutcomeStats = {
+  period: '90d',
+  since: '2026-09-18T10:00:00+00:00',
+  horizon: 5,
+  filters: { regime: null, include_provisional: true },
+  sample_min: 20,
+  coverage: {
+    decisions: 113,
+    no_price: 4,
+    deduped: 100,
+    measured: 85,
+    waiting: 14,
+    halted: 1,
+    excluded: 0,
+  },
+  overall: outcomeGroup('all', { n: 85, raw_n: 91 }),
+  by_decision: [
+    outcomeGroup('skip', { n: 82, median: -1.1 }),
+    outcomeGroup('enter', { n: 3, median: 2.5, sample_short: true }),
+  ],
+  by_reason: [
+    outcomeGroup('SCORE_BELOW_MIN', { n: 70, median: -1.4, only_n: 41 }),
+    outcomeGroup('RR_BELOW_MIN', { n: 12, median: 3.1, only_n: 3, sample_short: true }),
+  ],
+  by_signal: [outcomeGroup('gap', { n: 44, median: 0.6 })],
+  by_rr: [outcomeGroup('none', { n: 40 }), outcomeGroup('gte_3', { n: 6, sample_short: true })],
+  by_score: [outcomeGroup('none', { n: 2, sample_short: true }), outcomeGroup('5', { n: 50 })],
+  by_regime: [outcomeGroup('bear', { n: 60 }), outcomeGroup('strong_bear', { n: 25 })],
+  devices: [
+    {
+      id: 'distribution',
+      mode: 'shadow',
+      blocked: outcomeGroup('blocked', { n: 22, median: -2.6 }),
+      clear: outcomeGroup('clear', { n: 51, median: 0.3 }),
+    },
+  ],
+  reach: { target: 5, stop: 9, both: 0, none: 0, waiting: 40, no_levels: 31 },
+  missed: [
+    {
+      decision_id: 1,
+      symbol: '000660',
+      name: 'SK하이닉스',
+      base_date: '2026-11-26',
+      horizon: 10,
+      return_pct: 18.4,
+      excess_pct: 15.1,
+      reasons: ['SCORE_BELOW_MIN'],
+    },
+  ],
+  avoided: [
+    {
+      decision_id: 2,
+      symbol: '035720',
+      name: null,
+      base_date: '2026-11-27',
+      horizon: 5,
+      return_pct: -12.3,
+      excess_pct: null,
+      reasons: ['RR_BELOW_MIN', 'DECISION_SKIP'],
+    },
+  ],
+  run: {
+    running: false,
+    last: {
+      status: 'done',
+      trigger: 'auto',
+      last_day: '2026-12-16',
+      targets: 109,
+      saved: 109,
+      failed: 0,
+      error: null,
+      finished_at: '2026-12-16T10:03:00+00:00',
+    },
+    as_of: '2026-12-16',
+  },
+};
+
 export const marketAnalysisHandlers = (access: MarketAnalysisAccessResponse = MA_ACCESS_MANAGER) => [
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_ACCESS}`, () => HttpResponse.json(access)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_DASHBOARD}`, () => HttpResponse.json(MA_DASHBOARD)),
@@ -424,6 +519,9 @@ export const marketAnalysisHandlers = (access: MarketAnalysisAccessResponse = MA
   http.get(`*/api/v1/market-analysis/positions/:id`, () => HttpResponse.json(MA_POSITION_DETAIL)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_DECISIONS}`, () => HttpResponse.json(MA_WATCHLIST)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_GATE_STATS}`, () => HttpResponse.json(MA_GATE_STATS)),
+  http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_OUTCOME_STATS}`, () =>
+    HttpResponse.json(MA_OUTCOME_STATS),
+  ),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_REPORTS}`, () => HttpResponse.json(MA_REPORTS)),
   http.get(`*/api/v1/market-analysis/reports/:id`, () => HttpResponse.json(MA_REPORT_DETAIL)),
   http.get(`*${API_ENDPOINTS.MARKET_ANALYSIS_INSIGHTS}`, () => HttpResponse.json(MA_INSIGHTS)),

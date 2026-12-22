@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
+from enum import IntEnum
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -26,6 +27,7 @@ from src.application.market_analysis.commands import (
     RoundBusyError,
 )
 from src.application.market_analysis.default_prompts import ROLE_NAMES
+from src.application.market_analysis.outcome_scheduler import OutcomeBusyError
 from src.application.market_analysis.principles import (
     InvalidPriorityError,
     PrincipleNotFoundError,
@@ -138,6 +140,14 @@ def _found(value: dict[str, Any] | None, what: str) -> dict[str, Any]:
 
 
 _DEFAULTS = MarketAnalysisSetting.defaults()
+
+
+class _Horizon(IntEnum):
+    """ma-outcome-tracking §3.1 HORIZONS — 쿼리 문자열을 숫자로 받아 검증한다."""
+
+    D5 = 5
+    D10 = 10
+    D20 = 20
 
 
 class SettingsBody(BaseModel):
@@ -426,6 +436,46 @@ async def entry_gate_stats(
         max_stop_pct=max_stop_pct,
         request_id=_rid(),
     )
+
+
+@router.get("/decisions/outcome-stats")
+async def outcome_stats(
+    period: Literal["30d", "90d", "all"] = "90d",
+    horizon: _Horizon = _Horizon.D5,
+    regime: str | None = None,
+    include_provisional: bool = True,
+    _user: User = Depends(require_view),
+    api: Any = Depends(get_market_analysis_api),
+) -> dict[str, Any]:
+    """ma-outcome-tracking §4.2 — 매수 판단 뒤 5·10·20거래일 결과 집계."""
+    return await _api(api).outcome_queries.stats(
+        period=period,
+        horizon=int(horizon),
+        regime=regime or None,
+        include_provisional=include_provisional,
+        request_id=_rid(),
+    )
+
+
+@router.post("/outcomes/run-now", status_code=status.HTTP_202_ACCEPTED)
+async def post_outcome_run_now(
+    _user: User = Depends(require_manage),
+    api: Any = Depends(get_market_analysis_api),
+) -> dict[str, Any]:
+    """ma-outcome-tracking §4.3 — 사후 성과 갱신을 지금 시작한다 (스위치·시각 무관)."""
+    try:
+        run_id = await _api(api).outcomes.run_now(_rid())
+    except RoundBusyError:
+        raise _error(
+            409,
+            "MA_ROUND_RUNNING",
+            "실행 중인 회차가 있습니다. 끝난 뒤 다시 시도하세요.",
+        ) from None
+    except OutcomeBusyError:
+        raise _error(
+            409, "MA_OUTCOME_RUNNING", "성과 갱신이 이미 실행 중입니다."
+        ) from None
+    return {"run_id": run_id}
 
 
 @router.get("/reports")
