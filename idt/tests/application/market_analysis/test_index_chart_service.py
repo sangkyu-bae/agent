@@ -503,3 +503,56 @@ async def test_weekend_after_friday_close_does_not_call_kis():
     await svc.settle()
     assert kis.calls == []
     assert res["series"]["KOSPI"]["points"][-1]["date"] == "2026-11-27"
+
+
+# ── ma-outcome-tracking §11.1 — 사후 성과 갱신용 확정 일봉 ─────────────────
+
+
+async def test_ensure_confirmed_ignores_cache_and_returns_confirmed_only():
+    svc, kis, _, clock, _ = _service()
+    await svc.chart("r")  # 장중 조회가 캐시에 남아 있다
+    clock.now = AFTER_CLOSE_UTC
+    kis.calls.clear()
+    since = date(2026, 11, 16)
+    got = await svc.ensure_confirmed(since, "r")
+    assert _calls_by_index(kis) == {
+        "KOSPI": [("2026-11-27", "2026-11-27")],
+        "KOSDAQ": [("2026-11-27", "2026-11-27")],
+    }
+    expected = [d for d in DAYS if d >= since]
+    assert [b.day for b in got["KOSPI"]] == expected
+    assert [b.day for b in got["KOSDAQ"]] == expected
+
+
+async def test_ensure_confirmed_drops_todays_open_bar():
+    svc, *_ = _service()
+    got = await svc.ensure_confirmed(date(2026, 11, 16), "r")
+    assert got["KOSPI"][-1].day == date(2026, 11, 26)
+
+
+async def test_ensure_confirmed_fills_a_gap_before_the_stored_bars():
+    """연초에 지난해 판단을 측정할 때 — 저장분이 올해부터면 앞쪽도 받는다."""
+    svc, kis, store, _, _ = _service(now=AFTER_CLOSE_UTC)
+    for index in BASE:
+        c = _close(index, TODAY)
+        store.rows[(index, TODAY)] = IndexBar(index, TODAY, c, c, c, c)
+    got = await svc.ensure_confirmed(date(2026, 10, 1), "r")
+    assert got["KOSPI"][0].day == date(2026, 10, 1)
+    assert len(got["KOSPI"]) == len([d for d in DAYS if d >= date(2026, 10, 1)])
+
+
+async def test_ensure_confirmed_is_none_when_any_index_fails():
+    svc, kis, _, _, _ = _service(now=AFTER_CLOSE_UTC)
+    kis.fail_on = {("KOSDAQ", "2026-11-16")}
+    assert await svc.ensure_confirmed(date(2026, 11, 16), "r") is None
+    unset, *_ = _service(setting=MarketAnalysisSetting.defaults())
+    assert await unset.ensure_confirmed(date(2026, 11, 16), "r") is None
+
+
+async def test_ensure_confirmed_does_not_disturb_the_chart_cache():
+    svc, kis, *_ = _service()
+    await svc.chart("r")
+    await svc.ensure_confirmed(date(2026, 11, 16), "r")
+    kis.calls.clear()
+    res = await svc.chart("r")
+    assert kis.calls == [] and res["series"]["KOSPI"]["points"][-1]["provisional"]

@@ -12,6 +12,9 @@ import type {
   MarketAnalysisSettings,
   MarketAnalysisSettingsUpdate,
   MarketDecision,
+  OutcomeRunNowResponse,
+  OutcomeStats,
+  OutcomeStatsParams,
   MarketInsightsResponse,
   MarketPosition,
   MarketPositionDetail,
@@ -59,6 +62,15 @@ export const marketAnalysisService = {
   getGateStats: (params: GateStatsParams) =>
     authApiClient
       .get<GateStats>(API_ENDPOINTS.MARKET_ANALYSIS_GATE_STATS, { params })
+      .then((r) => r.data),
+  // ma-outcome-tracking §4.2 — 빈 체제는 키를 보내지 않는다
+  getOutcomeStats: (params: OutcomeStatsParams) =>
+    authApiClient
+      .get<OutcomeStats>(API_ENDPOINTS.MARKET_ANALYSIS_OUTCOME_STATS, { params })
+      .then((r) => r.data),
+  runOutcomesNow: () =>
+    authApiClient
+      .post<OutcomeRunNowResponse>(API_ENDPOINTS.MARKET_ANALYSIS_OUTCOME_RUN_NOW)
       .then((r) => r.data),
   listReports: (params: { symbol?: string; date?: string; page: number; size: number }) =>
     authApiClient

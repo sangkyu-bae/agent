@@ -25,6 +25,7 @@ from src.application.market_analysis.commands import (
     RoleAgentNotFoundError,
     RoundBusyError,
 )
+from src.application.market_analysis.outcome_scheduler import OutcomeBusyError
 from src.application.market_analysis.principles import (
     InvalidPriorityError,
     PrincipleNotFoundError,
@@ -44,6 +45,7 @@ VIEW_GETS = [
     "/positions/1",
     "/decisions",
     "/decisions/gate-stats",
+    "/decisions/outcome-stats",
     "/reports",
     "/reports/1",
     "/insights",
@@ -107,6 +109,7 @@ MANAGE_CALLS = [
     ("post", "/bootstrap-agents", None),
     ("post", "/rounds/run-now", {"kind": "close"}),
     ("post", "/role-agents/buy_judge/reset-prompt", None),
+    ("post", "/outcomes/run-now", None),
 ]
 
 
@@ -157,6 +160,8 @@ def _api():
         ),
         run_now=SimpleNamespace(execute=AsyncMock(return_value=41)),
         index_chart=SimpleNamespace(chart=AsyncMock(return_value=INDEX_CHART)),
+        outcome_queries=SimpleNamespace(stats=AsyncMock(return_value={"horizon": 5})),
+        outcomes=SimpleNamespace(run_now=AsyncMock(return_value=12)),
         reset_role_prompt=SimpleNamespace(execute=AsyncMock(return_value=("a1", 2033))),
     )
 
@@ -631,3 +636,49 @@ def test_extra_confirmation_in_settings():
         f"{BASE}/settings", json={**SETTINGS_BODY, "extra_confirmation_mode": "on"}
     )
     assert res.status_code == 422
+
+
+# ── ma-outcome-tracking §4.2 · §4.3 (A1~A3) ────────────────────────────────
+
+
+def test_outcome_stats_args_and_defaults_a1():
+    client, api = _client()
+    res = client.get(f"{BASE}/decisions/outcome-stats")
+    assert res.status_code == 200 and res.json() == {"horizon": 5}
+    kw = api.outcome_queries.stats.call_args.kwargs
+    assert (kw["period"], kw["horizon"]) == ("90d", 5)
+    assert (kw["regime"], kw["include_provisional"]) == (None, True)
+    client.get(
+        f"{BASE}/decisions/outcome-stats?period=all&horizon=20&regime=bear"
+        "&include_provisional=false"
+    )
+    kw = api.outcome_queries.stats.call_args.kwargs
+    assert (kw["period"], kw["horizon"]) == ("all", 20)
+    assert (kw["regime"], kw["include_provisional"]) == ("bear", False)
+
+
+@pytest.mark.parametrize("query", ["horizon=7", "horizon=x", "period=7d"])
+def test_outcome_stats_rejects_unknown_values_a1(query):
+    client, api = _client()
+    assert client.get(f"{BASE}/decisions/outcome-stats?{query}").status_code == 422
+    assert not api.outcome_queries.stats.called
+
+
+def test_outcome_run_now_a2():
+    client, api = _client()
+    res = client.post(f"{BASE}/outcomes/run-now")
+    assert res.status_code == 202 and res.json() == {"run_id": 12}
+    for error, code in (
+        (OutcomeBusyError(), "MA_OUTCOME_RUNNING"),
+        (RoundBusyError(), "MA_ROUND_RUNNING"),
+    ):
+        api.outcomes.run_now = AsyncMock(side_effect=error)
+        res = client.post(f"{BASE}/outcomes/run-now")
+        assert res.status_code == 409 and res.json()["detail"]["code"] == code
+
+
+def test_viewers_can_read_outcome_stats_but_not_run_a3():
+    client, api = _client(codes=frozenset({VIEW_CODE}))
+    assert client.get(f"{BASE}/decisions/outcome-stats").status_code == 200
+    assert client.post(f"{BASE}/outcomes/run-now").status_code == 403
+    assert not api.outcomes.run_now.called

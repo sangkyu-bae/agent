@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM 모델: ma_* (V100·V102·V106·V108).
+"""SQLAlchemy ORM 모델: ma_* (V100·V102·V106·V108·V122).
 
 Design Ref: stock-analysis-agents §3.3. 컬럼·COMMENT 는 마이그레이션과 같게 둔다
 (tests/infrastructure/market_analysis/test_models_match_migration.py 가 대조한다).
@@ -38,6 +38,10 @@ _COST = Numeric(12, 6)
 
 def _pk(comment: str) -> Any:
     return mapped_column(_ID, primary_key=True, autoincrement=True, comment=comment)
+
+
+def _pct(comment: str) -> Any:
+    return mapped_column(Numeric(12, 4), nullable=True, comment=comment)
 
 
 class MaSettingModel(Base):
@@ -919,4 +923,129 @@ class MaMarketBriefModel(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, comment="생성 시각 (UTC)"
+    )
+
+
+class MaDecisionOutcomeModel(Base):
+    """ma-outcome-tracking §3.3 (V122) — 매수 판단 1건당 1행, 확정 일봉 기준."""
+
+    __tablename__ = "ma_decision_outcome"
+    __table_args__ = (
+        Index("ix_ma_outcome_status", "status"),
+        Index("ix_ma_outcome_symbol", "symbol", "base_date"),
+        {"comment": "시장 분석 매수 판단 사후 성과"},
+    )
+
+    decision_id: Mapped[int] = mapped_column(
+        _ID,
+        primary_key=True,
+        autoincrement=False,
+        comment="판단 ID (ma_decision.id)",
+    )
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False, comment="종목 코드")
+    base_date: Mapped[date] = mapped_column(
+        Date, nullable=False, comment="기준 거래일 D0 (KST)"
+    )
+    base_price: Mapped[Decimal] = mapped_column(
+        _PRICE, nullable=False, comment="판단가 (보정 전)"
+    )
+    board: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="시장 kospi|kosdaq (모르면 NULL)"
+    )
+    raw_close: Mapped[Decimal | None] = mapped_column(
+        _PRICE, nullable=True, comment="D0 원주가 종가 (첫 측정 때 고정)"
+    )
+    adjust_factor: Mapped[Decimal] = mapped_column(
+        Numeric(18, 8),
+        nullable=False,
+        default=Decimal("1"),
+        comment="수정주가 보정 비율",
+    )
+    last_day: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="반영한 마지막 확정 거래일"
+    )
+    state_5: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="5거래일 상태 ok|halted (NULL 은 대기)"
+    )
+    ret_5: Mapped[Decimal | None] = _pct("5거래일 수익률 (%)")
+    excess_5: Mapped[Decimal | None] = _pct("5거래일 지수 대비 (%p)")
+    high_5: Mapped[Decimal | None] = _pct("5거래일 기간 최고 (%)")
+    low_5: Mapped[Decimal | None] = _pct("5거래일 기간 최저 (%)")
+    state_10: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="10거래일 상태 ok|halted (NULL 은 대기)"
+    )
+    ret_10: Mapped[Decimal | None] = _pct("10거래일 수익률 (%)")
+    excess_10: Mapped[Decimal | None] = _pct("10거래일 지수 대비 (%p)")
+    high_10: Mapped[Decimal | None] = _pct("10거래일 기간 최고 (%)")
+    low_10: Mapped[Decimal | None] = _pct("10거래일 기간 최저 (%)")
+    state_20: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="20거래일 상태 ok|halted (NULL 은 대기)"
+    )
+    ret_20: Mapped[Decimal | None] = _pct("20거래일 수익률 (%)")
+    excess_20: Mapped[Decimal | None] = _pct("20거래일 지수 대비 (%p)")
+    high_20: Mapped[Decimal | None] = _pct("20거래일 기간 최고 (%)")
+    low_20: Mapped[Decimal | None] = _pct("20거래일 기간 최저 (%)")
+    reach: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="먼저 닿은 쪽 target|stop|both|none"
+    )
+    reach_date: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="닿은 거래일"
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, comment="tracking|done|excluded"
+    )
+    status_reason: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, comment="제외 사유 코드"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, comment="생성 시각 (UTC)"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, comment="갱신 시각 (UTC)"
+    )
+
+
+class MaOutcomeRunModel(Base):
+    """ma-outcome-tracking §3.4 (V122) — 갱신 실행 기록과 선점."""
+
+    __tablename__ = "ma_outcome_run"
+    __table_args__ = (
+        UniqueConstraint("auto_date", name="uq_ma_outcome_run_auto"),
+        UniqueConstraint("active_key", name="uq_ma_outcome_run_active"),
+        {"comment": "시장 분석 사후 성과 갱신 실행 기록"},
+    )
+
+    id: Mapped[int] = _pk("실행 ID")
+    run_trigger: Mapped[str] = mapped_column(
+        String(16), nullable=False, comment="auto|manual"
+    )
+    auto_date: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="자동 실행 날짜 (KST · 하루 1회 보장)"
+    )
+    active_key: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="실행 중이면 active (동시 실행 차단)"
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, comment="running|done|partial|failed|abandoned"
+    )
+    last_day: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="반영한 마지막 확정 거래일"
+    )
+    targets: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, comment="대상 판단 수"
+    )
+    saved: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, comment="저장한 판단 수"
+    )
+    failures: Mapped[list | None] = mapped_column(
+        JSON, nullable=True, comment="실패 종목과 사유 코드"
+    )
+    error: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, comment="실행 전체 실패 코드"
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, comment="시작 시각 (UTC)"
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="종료 시각 (UTC)"
     )

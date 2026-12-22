@@ -40,6 +40,9 @@ from src.application.market_analysis.index_chart import IndexChartService
 from src.application.market_analysis.journal import JournalWriter
 from src.application.market_analysis.judgement import BuyJudgement
 from src.application.market_analysis.macro_brief import MacroBriefService
+from src.application.market_analysis.outcome_queries import OutcomeQueries
+from src.application.market_analysis.outcome_scheduler import OutcomeScheduler
+from src.application.market_analysis.outcome_updater import OutcomeUpdater
 from src.application.market_analysis.performance import PerformanceRecorder
 from src.application.market_analysis.pipeline import StockAnalysisPipeline
 from src.application.market_analysis.positions import PositionManager
@@ -82,6 +85,7 @@ from src.infrastructure.market_analysis.journal_repository import (
     JournalRepository,
     PrincipleRepository,
 )
+from src.infrastructure.market_analysis.outcome_repository import OutcomeRepository
 from src.infrastructure.market_analysis.query_repository import QueryRepository
 from src.infrastructure.market_analysis.report_repository import (
     ReportRepository,
@@ -140,6 +144,8 @@ class MarketAnalysisRuntime:
     set_role_agents: SetRoleAgentsUseCase
     run_now: RunNowUseCase
     index_chart: IndexChartService
+    outcomes: OutcomeScheduler
+    outcome_queries: OutcomeQueries
     reset_role_prompt: ResetRolePromptUseCase | None = None
 
 
@@ -191,6 +197,44 @@ def _configured_budget() -> StallBudget:
     from src.config import settings
 
     return stall_budget_from(settings)
+
+
+def _build_outcomes(
+    store: OutcomeRepository,
+    *,
+    index: IndexChartService,
+    tools: PlatformMarketTools,
+    settings_reader: SessionSettingReader,
+    rounds: RoundRepository,
+    logger: LoggerInterface,
+) -> OutcomeScheduler:
+    """ma-outcome-tracking §2.1 — 매수 판단 사후 성과 갱신 (상한은 §10)."""
+    from src.config import settings
+
+    updater = OutcomeUpdater(
+        store=store,
+        index=index,
+        tools=tools,
+        settings=settings_reader,
+        logger=logger,
+        now_utc=_utcnow,
+        max_s=settings.ma_outcome_max_s,
+        stock_max_s=settings.ma_outcome_stock_max_s,
+    )
+    return OutcomeScheduler(
+        store=store,
+        updater=updater,
+        rounds=rounds,
+        logger=logger,
+        now_utc=_utcnow,
+        max_s=settings.ma_outcome_max_s,
+    )
+
+
+def _outcome_max_s() -> float:
+    from src.config import settings
+
+    return settings.ma_outcome_max_s
 
 
 def build_runtime(
@@ -308,11 +352,30 @@ def build_runtime(
         now_utc=_utcnow,
         budget=budget,
     )
+    # market-index-ytd-chart §2.1 — 조회 때 꼬리 적재
+    index_chart = IndexChartService(
+        settings=settings_reader,
+        store=IndexDailyRepository(sf, logger),
+        tools=tools,
+        logger=logger,
+        now_utc=_utcnow,
+    )
+    outcome_store = OutcomeRepository(sf, logger)
+    outcomes = _build_outcomes(
+        outcome_store,
+        index=index_chart,
+        tools=tools,
+        settings_reader=settings_reader,
+        rounds=rounds,
+        logger=logger,
+    )
     return MarketAnalysisRuntime(
         pipeline=pipeline,
         round_runner=round_runner,
         scheduler=scheduler,
-        ticker=MarketAnalysisTicker(scheduler, interval_sec=TICK_SEC, logger=logger),
+        ticker=MarketAnalysisTicker(
+            scheduler, interval_sec=TICK_SEC, logger=logger, outcomes=outcomes
+        ),
         bootstrap=BootstrapAgentsUseCase(
             roles=roles,
             creator=PlatformAgentCreator(
@@ -337,6 +400,7 @@ def build_runtime(
             tools=tools,
             logger=logger,
             briefs=briefs,
+            outcomes=outcome_store,
         ),
         settings=settings_reader,
         roles=roles,
@@ -353,13 +417,13 @@ def build_runtime(
             roles=roles, checker=checker, logger=logger
         ),
         run_now=RunNowUseCase(scheduler=scheduler, logger=logger),
-        # market-index-ytd-chart §2.1 — 조회 때 꼬리 적재
-        index_chart=IndexChartService(
+        index_chart=index_chart,
+        outcomes=outcomes,
+        outcome_queries=OutcomeQueries(
+            store=outcome_store,
             settings=settings_reader,
-            store=IndexDailyRepository(sf, logger),
-            tools=tools,
-            logger=logger,
             now_utc=_utcnow,
+            max_s=_outcome_max_s(),
         ),
         reset_role_prompt=(
             ResetRolePromptUseCase(
@@ -440,6 +504,8 @@ async def close_market_analysis() -> None:
     회차는 취소되고 다음 기동의 recover 가 회수한다."""
     if _runtime is not None:
         await _runtime.ticker.stop()
+        # 틱이 꺼진 서버에서도 수동 갱신은 돌 수 있어 따로 멈춘다
+        await _runtime.outcomes.stop()
 
 
 def _access_factory(logger: LoggerInterface):

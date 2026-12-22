@@ -20,6 +20,7 @@ from src.application.market_analysis.macro_brief import brief_view
 from src.application.market_analysis.ports import (
     BriefStore,
     MarketTools,
+    OutcomeReader,
     QueryStore,
     SettingReader,
 )
@@ -60,9 +61,11 @@ class MarketAnalysisQueries:
         tools: MarketTools | None = None,
         logger: LoggerInterface | None = None,
         briefs: BriefStore | None = None,
+        outcomes: OutcomeReader | None = None,
     ) -> None:
         self._store = store
         self._briefs = briefs
+        self._outcomes = outcomes
         self._settings = settings
         self._now_utc = now_utc
         self._tools = tools
@@ -202,7 +205,33 @@ class MarketAnalysisQueries:
         items, total = await self._store.list_decisions(
             kind=kind, decision=decision, page=page, size=size, request_id=request_id
         )
+        items = await self._with_outcomes(items, kind, request_id)
         return {"items": items, "total": total, "page": page, "size": size}
+
+    async def _with_outcomes(
+        self, items: list[dict[str, Any]], kind: str, request_id: str
+    ) -> list[dict[str, Any]]:
+        """ma-outcome-tracking §4.4 — 매수 판단에 사후 결과를 붙인다.
+
+        조회가 실패해도 목록은 그대로 낸다(outcome 만 null).
+        """
+        views: dict[int, dict[str, Any]] = {}
+        if kind == "buy" and items and self._outcomes is not None:
+            try:
+                views = await self._outcomes.outcome_views(
+                    [int(i["id"]) for i in items], request_id
+                )
+            except Exception as e:  # noqa: BLE001 — 결과 칸만 비운다
+                self._warn_outcomes(e, request_id)
+        return [{**i, "outcome": views.get(int(i["id"]))} for i in items]
+
+    def _warn_outcomes(self, error: Exception, request_id: str) -> None:
+        if self._logger is not None:
+            self._logger.warning(
+                "market_analysis outcome lookup failed",
+                exception=error,
+                request_id=request_id,
+            )
 
     async def entry_gate_stats(
         self,

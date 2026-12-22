@@ -458,6 +458,9 @@ export const API_ENDPOINTS = {
   MARKET_ANALYSIS_POSITION: (id: number) => `/api/v1/market-analysis/positions/${id}`,
   MARKET_ANALYSIS_DECISIONS: '/api/v1/market-analysis/decisions',
   MARKET_ANALYSIS_GATE_STATS: '/api/v1/market-analysis/decisions/gate-stats',
+  // ma-outcome-tracking §4 — 매수 판단 사후 성과 집계 · 수동 갱신
+  MARKET_ANALYSIS_OUTCOME_STATS: '/api/v1/market-analysis/decisions/outcome-stats',
+  MARKET_ANALYSIS_OUTCOME_RUN_NOW: '/api/v1/market-analysis/outcomes/run-now',
   MARKET_ANALYSIS_REPORTS: '/api/v1/market-analysis/reports',
   MARKET_ANALYSIS_REPORT: (id: number) => `/api/v1/market-analysis/reports/${id}`,
   MARKET_ANALYSIS_INSIGHTS: '/api/v1/market-analysis/insights',

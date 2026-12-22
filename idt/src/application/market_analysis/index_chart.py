@@ -43,6 +43,8 @@ from src.domain.market_analysis.runtime import ToolSource
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
 CACHE_TTL_SEC = 300
+HOLIDAY_SLACK = timedelta(days=12)
+"""시작일과 첫 거래일 사이에 있을 수 있는 휴장 — 명절 연휴와 주말을 합친 길이."""
 NOT_CONFIGURED = "KIS_NOT_CONFIGURED"
 STORE_FAILED = "STORE_FAILED"
 _STATUS_RANK = {"ok": 0, "stale": 1, "unavailable": 2}
@@ -157,6 +159,44 @@ class IndexChartService:
             "as_of": now.replace(microsecond=0).isoformat() + "Z",
         }
 
+    async def ensure_confirmed(
+        self, since: date, request_id: str
+    ) -> dict[str, list[IndexBar]] | None:
+        """ma-outcome-tracking §11.1 — since 부터의 확정 봉. 한 지수라도 실패면 None.
+
+        차트 캐시를 보지도 바꾸지도 않는다 — 장중에 남은 캐시로 마감 뒤 봉을
+        놓치지 않기 위해서다. 적재 잠금은 차트와 같이 쓴다.
+        """
+        setting = await self._settings.get(request_id)
+        if not setting.kis_server_id or not setting.run_as_user_id:
+            return None
+        today = RoundSchedulePolicy.to_kst(self._now_utc()).date()
+        out: dict[str, list[IndexBar]] = {}
+        async with self._lock:
+            for index in INDEXES:
+                bars = await self._confirmed(index, setting, since, today, request_id)
+                if bars is None:
+                    return None
+                out[index] = bars
+        return out
+
+    async def _confirmed(
+        self,
+        index: str,
+        setting: MarketAnalysisSetting,
+        since: date,
+        today: date,
+        request_id: str,
+    ) -> list[IndexBar] | None:
+        stored = await self._store.bars(index, since, today, request_id)
+        # 저장분이 since 보다 한참 뒤에서 시작하면(해가 바뀐 직후) 앞쪽부터 다시 받는다
+        covered = bool(stored) and stored[0].day - since <= HOLIDAY_SLACK
+        rng = tail_range(stored[-1].day if covered else None, since, today)
+        _, error = await self._load(index, setting, rng, today, request_id)
+        if error is not None:
+            return None
+        return await self._store.bars(index, since, today, request_id)
+
     async def settle(self) -> None:
         """진행 중인 백그라운드 갱신이 끝날 때까지 기다린다 (테스트·종료용)."""
         task = self._background
@@ -259,9 +299,22 @@ class IndexChartService:
                 index=index,
             )
             return STORE_FAILED
+        rng = tail_range(last, year_start, today)
+        provisional, error = await self._load(index, setting, rng, today, request_id)
+        self._fetched[index] = _Fetched(at=now, provisional=provisional, error=error)
+        return error
+
+    async def _load(
+        self,
+        index: str,
+        setting: MarketAnalysisSetting,
+        rng: tuple[date, date] | None,
+        today: date,
+        request_id: str,
+    ) -> tuple[IndexBar | None, str | None]:
+        """구간을 오래된 순으로 받아 저장 — (오늘 장중 봉, 오류 코드)."""
         provisional: IndexBar | None = None
         error: str | None = None
-        rng = tail_range(last, year_start, today)
         for start, end in split_ranges(*rng) if rng else []:
             outcome = await self._tools.call(
                 source=ToolSource.KIS,
@@ -311,8 +364,7 @@ class IndexChartService:
             live = [b for b in bars if b.provisional and b.day == today]
             if live:
                 provisional = live[-1]
-        self._fetched[index] = _Fetched(at=now, provisional=provisional, error=error)
-        return error
+        return provisional, error
 
     async def _points(
         self, index: str, year_start: date, today: date, request_id: str

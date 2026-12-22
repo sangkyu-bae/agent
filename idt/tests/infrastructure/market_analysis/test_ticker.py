@@ -77,3 +77,36 @@ async def test_start_twice_keeps_one_loop_and_stop_is_idempotent():
     await t.stop()
     await t.stop()
     assert s.recovered == 1
+
+
+# ── ma-outcome-tracking §2.1 — 사후 성과 갱신도 같은 틱에서 (C5) ──────────
+
+
+class FakeOutcomes:
+    def __init__(self, fail: bool = False):
+        self.ticks = 0
+        self.fail = fail
+
+    async def tick(self, request_id):
+        self.ticks += 1
+        if self.fail:
+            raise RuntimeError("outcome down")
+
+
+async def test_outcome_error_does_not_stop_rounds_c5():
+    s, o = FakeScheduler(), FakeOutcomes(fail=True)
+    logger = MagicMock()
+    t = MarketAnalysisTicker(s, interval_sec=0.01, logger=logger, outcomes=o)
+    t.start()
+    await _spin(t, lambda: s.ticks >= 3)
+    await t.stop()
+    assert s.ticks >= 3 and o.ticks >= 2 and logger.error.called
+
+
+async def test_round_error_does_not_stop_outcomes_c5():
+    s, o = FakeScheduler(fail_first=True), FakeOutcomes()
+    t = MarketAnalysisTicker(s, interval_sec=10, logger=MagicMock(), outcomes=o)
+    t.start()
+    await _spin(t, lambda: o.ticks >= 1)
+    await t.stop()
+    assert (s.ticks, o.ticks) == (1, 1)  # 같은 틱에서 이어서 부른다

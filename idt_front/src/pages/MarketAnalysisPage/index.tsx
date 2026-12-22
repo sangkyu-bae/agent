@@ -120,7 +120,7 @@ const MarketAnalysisPage = () => {
         {tab === 'dashboard' && <DashboardTab onOpenRounds={() => setTab('rounds')} />}
         {tab === 'positions' && <PositionsTab status="open" onOpenReport={openReport} />}
         {tab === 'history' && <PositionsTab status="closed" onOpenReport={openReport} />}
-        {tab === 'watchlist' && <WatchlistTab onOpenReport={openReport} />}
+        {tab === 'watchlist' && <WatchlistTab canManage={canManage} onOpenReport={openReport} />}
         {tab === 'reports' && (
           <ReportsTab selectedId={reportId} onSelect={setReportId} />
         )}

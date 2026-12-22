@@ -10,8 +10,10 @@ import {
   type WatchlistPeriod,
 } from '@/types/marketAnalysis';
 import {
+  formatDecisionOutcome,
   formatKst,
   formatPrice,
+  formatRr,
   translateSkipReason,
   decisionGateNotes,
   hasDecisionEvidence,
@@ -20,9 +22,11 @@ import {
 import { cn } from '@/utils/cn';
 import DecisionEvidence from './DecisionEvidence';
 import GateStatsCard from './GateStatsCard';
+import OutcomeCard from './OutcomeCard';
 import { Empty, ErrorBox, Loading, Pager, Table, Td, Th } from './parts';
 
 interface WatchlistTabProps {
+  canManage: boolean;
   onOpenReport: (id: number) => void;
 }
 
@@ -32,7 +36,7 @@ const minScore = (reason: string | null): string | null => {
   return m ? m[1] : null;
 };
 
-const WatchlistTab = ({ onOpenReport }: WatchlistTabProps) => {
+const WatchlistTab = ({ canManage, onOpenReport }: WatchlistTabProps) => {
   const [page, setPage] = useState(1);
   const [period, setPeriod] = useState<WatchlistPeriod>('7d');
   const query = useMarketWatchlist(page);
@@ -66,6 +70,8 @@ const WatchlistTab = ({ onOpenReport }: WatchlistTabProps) => {
 
       {/* ma-entry-gate-diagnostics §5 — 같은 기간의 미진입 사유 집계 */}
       <GateStatsCard period={period} />
+      {/* ma-outcome-tracking §5 — 판단 뒤 5·10·20거래일 결과 (자기 기간을 가진다) */}
+      <OutcomeCard canManage={canManage} />
 
       {items.length === 0 ? (
         <Empty>이 기간에 보류한 종목이 없습니다.</Empty>
@@ -79,6 +85,8 @@ const WatchlistTab = ({ onOpenReport }: WatchlistTabProps) => {
               <Th>보류 사유</Th>
               <Th right>목표가</Th>
               <Th right>손절가</Th>
+              <Th right>손익비</Th>
+              <Th right>판단 후</Th>
               <Th>체제</Th>
               <Th>리포트</Th>
             </tr>
@@ -123,6 +131,8 @@ const WatchlistTab = ({ onOpenReport }: WatchlistTabProps) => {
                 </Td>
                 <Td right>{formatPrice(d.target_price)}</Td>
                 <Td right>{formatPrice(d.stop_loss)}</Td>
+                <Td right>{formatRr(d.gate?.rr)}</Td>
+                <Td right>{formatDecisionOutcome(d)}</Td>
                 <Td>{d.regime ? (REGIME_LABELS[d.regime] ?? d.regime) : '-'}</Td>
                 <Td>
                   {d.report_id !== null ? (
