@@ -413,3 +413,45 @@ async def test_extra_confirmation_round_trip_and_default(factory):
         got = await SettingRepository(session, MagicMock()).get("r")
     assert got.extra_confirmation_mode == "live"
     assert got.extra_confirmation_by_regime == {"bear": 2, "strong_bear": 0}
+
+
+async def test_level_candidates_mode_round_trip_and_default(factory):
+    """ma-missing-price-levels §3.4 — V123 모드 저장·조회, 기본 shadow (A4)."""
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    writer = SessionSettingWriter(factory, MagicMock())
+    await writer.save(MarketAnalysisSetting.defaults(), updated_by="7", request_id="r")
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.level_candidates_mode == "shadow"
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(), level_candidates_mode="live"
+    )
+    await writer.save(setting, updated_by="7", request_id="r")
+    async with factory() as session:
+        got = await SettingRepository(session, MagicMock()).get("r")
+    assert got.level_candidates_mode == "live"
+
+
+async def test_level_candidates_mode_empty_column_falls_back_to_shadow(factory):
+    """A4 — 열이 비어 있으면 도메인 기본값(shadow)."""
+    import dataclasses
+
+    from sqlalchemy import select
+    from src.infrastructure.market_analysis.models import MaSettingModel
+    from src.infrastructure.market_analysis.repositories import (
+        SessionSettingWriter,
+        _to_setting,
+    )
+
+    writer = SessionSettingWriter(factory, MagicMock())
+    setting = dataclasses.replace(
+        MarketAnalysisSetting.defaults(), level_candidates_mode="live"
+    )
+    await writer.save(setting, updated_by="7", request_id="r")
+    async with factory() as session:
+        row = (await session.execute(select(MaSettingModel))).scalars().one()
+        row.level_candidates_mode = None  # 저장하지 않고 변환만 본다
+        assert _to_setting(row).level_candidates_mode == "shadow"

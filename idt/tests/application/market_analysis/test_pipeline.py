@@ -400,3 +400,38 @@ async def test_result_daily_closes_empty_when_bars_fail():
     slots = asyncio.Semaphore(4)
     result = await p.run(TARGET, SETTING, run_slots=slots, request_id="r")
     assert result.daily_closes == ()
+
+
+# ── ma-missing-price-levels §3.5 — 매수 판단이 다시 쓸 대상 일봉 고가·저가 ──
+
+
+async def test_result_carries_confirmed_level_bars():
+    tools = _with_kis_facts(FakeTools())
+    tools.payloads["get_price_history"] = {
+        "bars": [
+            {"ts": "2026-11-24T00:00:00", "high": "110", "low": "90", "close": "100"},
+            {"ts": "2026-11-25T00:00:00", "high": "0", "low": "0", "close": "100"},
+            {
+                "ts": "2026-11-26T00:00:00",
+                "high": "120",
+                "low": "95",
+                "close": "99",
+                "provisional": True,
+            },
+        ]
+    }
+    p, *_ = _pipeline(tools=tools)
+    slots = asyncio.Semaphore(4)
+    result = await p.run(TARGET, SETTING, run_slots=slots, request_id="r")
+    assert [(b.day, int(b.high), int(b.low)) for b in result.level_bars] == [
+        ("2026-11-24", 110, 90)
+    ]
+
+
+async def test_result_level_bars_empty_when_bars_fail():
+    tools = _with_kis_facts(FakeTools())
+    tools.fail.add("get_price_history")
+    p, *_ = _pipeline(tools=tools)
+    slots = asyncio.Semaphore(4)
+    result = await p.run(TARGET, SETTING, run_slots=slots, request_id="r")
+    assert result.level_bars == ()

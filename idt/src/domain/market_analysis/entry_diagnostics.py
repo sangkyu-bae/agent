@@ -128,6 +128,7 @@ def summarize_gates(
         "reasons": _reason_counts(gated),
         **_after_score(gated),
         **_missing_counts(gated),
+        "level_candidates": _candidate_counts(rows),
         "rr": _rr_stats(
             [(_dec(r.gate.get("rr")), limits(r.regime).min_rr) for r, _ in gated]
         ),
@@ -247,6 +248,29 @@ def _missing_counts(gated: list[tuple[GateRow, frozenset[str]]]) -> dict:
         if kind == "both":
             cause[_both_cause(levels)] += 1
     return {"missing": missing, "missing_both_cause": cause}
+
+
+def _candidate_counts(rows: Sequence[GateRow]) -> dict[str, int]:
+    """ma-missing-price-levels §4.2 — gate.level_candidates 기록 집계."""
+    recs = [
+        r
+        for row in rows
+        if isinstance(r := (row.gate or {}).get("level_candidates"), dict)
+    ]
+
+    def lacks(code: str) -> int:
+        return sum(code in (r.get("no_candidate") or []) for r in recs)
+
+    return {
+        "recorded": len(recs),
+        "fillable": sum(r.get("fill") is not None for r in recs),
+        "applied": sum(r.get("applied") is True for r in recs),
+        "price_ok": sum(r.get("price_ok") is True for r in recs),
+        "would_pass": sum(r.get("would_pass") is True for r in recs),
+        "no_resistance": lacks("NO_RESISTANCE_ABOVE"),
+        "no_support": lacks("NO_SUPPORT_BELOW"),
+        "errors": sum("error" in r for r in recs),
+    }
 
 
 def _both_cause(levels: dict | None) -> str:

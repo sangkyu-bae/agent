@@ -29,6 +29,7 @@ class DeviceKind(StrEnum):
     RECALL = "recall"
     DISCLOSURE = "disclosure"
     SIZING = "sizing"
+    LEVELS = "levels"
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,14 @@ DEVICES: tuple[Device, ...] = (
     # ma-position-sizing §4.2 — 진입 크기 장치라 추가 차단은 없다
     Device(
         "position_sizing", "buy", "sizing", DeviceKind.SIZING, "position_sizing_mode"
+    ),
+    # ma-missing-price-levels §4.2 — 비운 가격을 채우는 장치라 추가 차단은 없다
+    Device(
+        "level_candidates",
+        "buy",
+        "level_candidates",
+        DeviceKind.LEVELS,
+        "level_candidates_mode",
     ),
 )
 
@@ -165,6 +174,11 @@ def _reduced(r: dict[str, Any], g: dict[str, Any]) -> bool:
         return False
 
 
+def _fillable(r: dict[str, Any], g: dict[str, Any]) -> bool:
+    """서버 후보로 채울 수 있었던(채운) 판단."""
+    return r.get("fill") is not None
+
+
 def _never(r: dict[str, Any], g: dict[str, Any]) -> bool:
     return False
 
@@ -186,6 +200,7 @@ _RULES: dict[DeviceKind, tuple[_Rule, _Rule | None, _Rule]] = {
     DeviceKind.RECALL: (_listed("picked"), None, _has_error_key),
     DeviceKind.DISCLOSURE: (_listed("critical"), None, _has_error_value),
     DeviceKind.SIZING: (_reduced, None, _has_error_key),
+    DeviceKind.LEVELS: (_fillable, None, _has_error_key),
 }
 
 
@@ -250,7 +265,21 @@ def _detail(kind: DeviceKind, pairs: list[tuple[dict, dict]]) -> dict[str, int]:
             key: sum(_has_reason(r, code) for r, _ in pairs)
             for key, code in _SIZING_REASONS
         }
+    if kind is DeviceKind.LEVELS:
+        return _levels_detail([r for r, _ in pairs])
     return {}
+
+
+def _levels_detail(recs: list[dict[str, Any]]) -> dict[str, int]:
+    def lacks(code: str) -> int:
+        return sum(code in (r.get("no_candidate") or []) for r in recs)
+
+    return {
+        "price_ok": sum(r.get("price_ok") is True for r in recs),
+        "would_pass": sum(r.get("would_pass") is True for r in recs),
+        "no_resistance": lacks("NO_RESISTANCE_ABOVE"),
+        "no_support": lacks("NO_SUPPORT_BELOW"),
+    }
 
 
 _SIZING_REASONS = (("regime_weak", "REGIME_WEAK"), ("score_boundary", "SCORE_BOUNDARY"))

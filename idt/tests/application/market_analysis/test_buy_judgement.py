@@ -1758,3 +1758,118 @@ def test_unrefined_sector_record_has_no_refinement_keys():
         SectorInfo("전기·전자", "0013", "kis", "mid", "kospi"), [], SETTING
     )
     assert "refined_from" not in record and "rule" not in record
+
+
+# ── ma-missing-price-levels §8.3 — 서버 가격 후보 (J1~J9) ──
+
+from src.domain.market_analysis.level_candidates import LevelBar  # noqa: E402
+
+NO_TARGET = ENTER_V2.replace('"target_price": 12000', '"target_price": null')
+
+
+def _lc_bars(peak: int | None) -> tuple[LevelBar, ...]:
+    """현재가 10,000 기준 — peak 가 있으면 01-04 가 고점. 저점은 없다(저가 동일)."""
+    highs = [9700, 9800, 9900, peak or 9950, 9900, 9800, 9700, 9600, 9500]
+    return tuple(
+        LevelBar(f"2026-01-{i + 1:02d}", D(h), D(9400)) for i, h in enumerate(highs)
+    )
+
+
+async def _run_lc(mode, peak=11000, answer=NO_TARGET, quote_fail=False):
+    setting = dataclasses.replace(SETTING, level_candidates_mode=mode)
+    judge, runner, positions, decisions, tools = _judge(answer=answer)
+    if quote_fail:
+        tools.fail.add("get_quote")
+    result = dataclasses.replace(_v2_result(), level_bars=_lc_bars(peak))
+    await judge(_v2_target(), result, setting, "r")
+    return decisions.rows[0], positions, runner
+
+
+async def test_lc_j1_off_records_nothing():
+    d, positions, _ = await _run_lc("off")
+    assert "level_candidates" not in d.gate
+    assert "PRICE_LEVELS_MISSING" in d.gate["reasons"]
+    assert d.target_price is None and positions.rows == {}
+
+
+async def test_lc_j2_shadow_records_without_changing_the_decision():
+    off_d, _, _ = await _run_lc("off")
+    d, positions, _ = await _run_lc("shadow")
+    rec = d.gate["level_candidates"]
+    assert rec["mode"] == "shadow" and rec["missing"] == "target_only"
+    assert rec["resistances"] == [
+        {"price": "11000", "date": "2026-01-04", "pct": "10.00"}
+    ]
+    assert rec["fill"] == {"target": "11000", "stop": None}
+    assert (rec["rr"], rec["stop_pct"]) == ("2.00", "5.00")
+    assert (rec["reasons"], rec["price_ok"], rec["would_pass"]) == ([], True, True)
+    assert rec["applied"] is False and rec["no_candidate"] == []
+    assert (d.decision, d.gate["passed"], d.gate["reasons"], d.target_price) == (
+        off_d.decision,
+        off_d.gate["passed"],
+        off_d.gate["reasons"],
+        None,
+    )
+    assert positions.rows == {}
+
+
+async def test_lc_j3_live_fill_below_min_rr_changes_the_reason():
+    d, positions, _ = await _run_lc("live", peak=10500)
+    reasons = d.gate["reasons"]
+    assert any(r.startswith("RR_BELOW_MIN") for r in reasons)
+    assert "PRICE_LEVELS_MISSING" not in reasons
+    assert d.target_price == D("10500") and d.decision != "enter"
+    rec = d.gate["level_candidates"]
+    assert rec["applied"] is True and rec["reasons"] == ["RR_BELOW_MIN"]
+    assert rec["price_ok"] is False and positions.rows == {}
+    assert d.gate["levels"]["missing"] == "target_only"  # 진단은 판단의 원래 값
+
+
+async def test_lc_j4_live_fill_that_passes_opens_the_position():
+    d, positions, _ = await _run_lc("live")
+    assert d.decision == "enter" and d.target_price == D("11000")
+    (pos,) = positions.rows.values()
+    assert pos["target_price"] == D("11000") and pos["stop_loss"] == D("9500")
+
+
+async def test_lc_j5_live_keeps_the_values_the_judge_chose():
+    d, _, _ = await _run_lc("live", answer=ENTER_V2)
+    rec = d.gate["level_candidates"]
+    assert (d.target_price, d.stop_loss) == (D("12000"), D("9500"))
+    assert rec["fill"] is None and rec["applied"] is False
+    assert rec["missing"] == "none" and rec["would_pass"] is None
+
+
+async def test_lc_j6_live_without_a_candidate_adds_the_reason():
+    d, _, _ = await _run_lc("live", peak=None)
+    reasons = d.gate["reasons"]
+    assert "PRICE_LEVELS_MISSING" in reasons and "NO_RESISTANCE_ABOVE" in reasons
+    assert d.gate["level_candidates"]["no_candidate"] == ["NO_RESISTANCE_ABOVE"]
+    shadow_d, _, _ = await _run_lc("shadow", peak=None)
+    assert "NO_RESISTANCE_ABOVE" not in shadow_d.gate["reasons"]
+
+
+async def test_lc_j7_check_error_is_recorded_and_the_judgement_stays(monkeypatch):
+    import src.application.market_analysis.judgement as judgement_module
+
+    def boom(*_a, **_k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(judgement_module, "check_level_candidates", boom)
+    d, _, _ = await _run_lc("live")
+    assert d.gate["level_candidates"] == {"mode": "live", "error": "판정 실패"}
+    assert "PRICE_LEVELS_MISSING" in d.gate["reasons"] and d.target_price is None
+
+
+async def test_lc_j8_quote_failure_records_nothing():
+    d, _, _ = await _run_lc("shadow", quote_fail=True)
+    assert "level_candidates" not in d.gate
+    assert "QUOTE_UNAVAILABLE" in d.skip_reason
+
+
+async def test_lc_j9_the_judge_input_is_the_same_in_every_mode():
+    contexts = [
+        (await _run_lc(mode))[2].runs[0]["reference_context"]
+        for mode in ("off", "shadow", "live")
+    ]
+    assert contexts[0] == contexts[1] == contexts[2]

@@ -118,6 +118,8 @@ class MarketAnalysisSetting:
     extra_confirmation_by_regime: dict[str, int] = field(
         default_factory=_default_extra_confirmation
     )
+    # ma-missing-price-levels §3.4 (V123) — 서버 가격 후보 off|shadow|live
+    level_candidates_mode: str = "shadow"
     # ma-server-f1-f3 §3.3 (V117) — 재무 확인 F1·F3 서버 판정 off|shadow|live
     fundamental_server_mode: str = "shadow"
     # ma-position-sizing §3.2 (V118) — 진입 비중 축소 off|shadow|live

@@ -351,3 +351,41 @@ def test_m3_agent_skip_alone_is_its_own_after_score_combo():
     ]
     after = {tuple(a["codes"]): a["count"] for a in _summary(rows)["after_score"]}
     assert after == {(): 1, ("DECISION_SKIP",): 1, ("RR_BELOW_MIN",): 1}
+
+
+# ma-missing-price-levels §4.2 — gate.level_candidates 집계 (A1)
+
+
+def _with_lc(record):
+    row = _row(["PRICE_LEVELS_MISSING"])
+    row.gate["level_candidates"] = record
+    return row
+
+
+def test_level_candidates_counts():
+    fill = {"target": "11000", "stop": None}
+    rows = [
+        _with_lc({"fill": fill, "price_ok": True, "would_pass": False}),
+        _with_lc({"fill": fill, "price_ok": True, "would_pass": True, "applied": True}),
+        _with_lc({"fill": None, "no_candidate": ["NO_RESISTANCE_ABOVE"]}),
+        _with_lc({"fill": None, "no_candidate": ["NO_SUPPORT_BELOW"]}),
+        _with_lc({"fill": None, "no_candidate": []}),
+        _with_lc({"mode": "shadow", "error": "판정 실패"}),
+        _row(["RR_BELOW_MIN"]),  # 기록 없음
+        _row(gate=False),
+    ]
+    assert _summary(rows)["level_candidates"] == {
+        "recorded": 6,
+        "fillable": 2,
+        "applied": 1,
+        "price_ok": 2,
+        "would_pass": 1,
+        "no_resistance": 1,
+        "no_support": 1,
+        "errors": 1,
+    }
+
+
+def test_level_candidates_counts_are_zero_without_records():
+    out = _summary([_row(["RR_BELOW_MIN"])])["level_candidates"]
+    assert set(out.values()) == {0}

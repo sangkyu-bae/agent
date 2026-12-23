@@ -231,3 +231,36 @@ def test_extra_confirmation_device_uses_gate_rules():
     d = device(out, key)
     assert (d["records"], d["hits"], d["extra"], d["errors"]) == (4, 2, 1, 1)
     assert d["kind"] == "gate" and d["mode"] == "shadow"
+
+
+# ma-missing-price-levels §4.2 — 서버 가격 후보 (A2)
+
+
+def _lc(**kw) -> dict:
+    return {"level_candidates": {"mode": "shadow", "fill": None, **kw}}
+
+
+def test_level_candidates_device_counts_fills_and_detail():
+    fill = {"target": "11000", "stop": None}
+    out = buy(
+        _lc(fill=fill, price_ok=True, would_pass=False),
+        _lc(fill=fill, price_ok=False, would_pass=False),
+        _lc(no_candidate=["NO_RESISTANCE_ABOVE"]),
+        _lc(),
+        {"level_candidates": {"mode": "shadow", "error": "판정 실패"}},
+        {"passed": False},
+    )
+    d = device(out, "level_candidates")
+    assert (d["kind"], d["mode"], d["side"]) == ("levels", "shadow", "buy")
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (5, 2, None, 1)
+    assert d["detail"] == {
+        "price_ok": 1,
+        "would_pass": 0,
+        "no_resistance": 1,
+        "no_support": 0,
+    }
+
+
+def test_level_candidates_mode_comes_from_settings():
+    s = dataclasses.replace(SETTING, level_candidates_mode="off")
+    assert device(summarize_devices([], [], s), "level_candidates")["mode"] == "off"

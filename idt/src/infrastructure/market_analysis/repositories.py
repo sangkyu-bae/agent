@@ -105,6 +105,9 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         or defaults.extra_confirmation_mode,
         "extra_confirmation_by_regime": _int_map(row.extra_confirmation_by_regime)
         or dict(defaults.extra_confirmation_by_regime),
+        # ma-missing-price-levels §3.4 (V123)
+        "level_candidates_mode": row.level_candidates_mode
+        or defaults.level_candidates_mode,
         # ma-regime-price-limits §3.2 (V116) — NULL 은 덮어쓰기 없음
         "min_rr_by_regime": _decimal_map(row.min_rr_by_regime),
         "max_stop_pct_by_regime": _decimal_map(row.max_stop_pct_by_regime),
@@ -210,6 +213,7 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "sizing_score_margin": s.sizing_score_margin,
         "extra_confirmation_mode": s.extra_confirmation_mode,
         "extra_confirmation_by_regime": dict(s.extra_confirmation_by_regime),
+        "level_candidates_mode": s.level_candidates_mode,
         # 문자열로 저장 — JSON 숫자 변환 없이 소수 그대로
         "min_rr_by_regime": {k: str(v) for k, v in s.min_rr_by_regime.items()} or None,
         "max_stop_pct_by_regime": {

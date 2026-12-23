@@ -220,6 +220,8 @@ class SettingsBody(BaseModel):
     extra_confirmation_by_regime: dict[str, int] = Field(
         default_factory=lambda: dict(_DEFAULTS.extra_confirmation_by_regime)
     )
+    # ma-missing-price-levels §4.2 — 서버 가격 후보
+    level_candidates_mode: Literal["off", "shadow", "live"] = "shadow"
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -275,6 +277,7 @@ class SettingsBody(BaseModel):
             sizing_score_margin=self.sizing_score_margin,
             extra_confirmation_mode=self.extra_confirmation_mode,
             extra_confirmation_by_regime=dict(self.extra_confirmation_by_regime),
+            level_candidates_mode=self.level_candidates_mode,
         )
 
 
@@ -334,6 +337,7 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "sizing_score_margin": s.sizing_score_margin,
         "extra_confirmation_mode": s.extra_confirmation_mode,
         "extra_confirmation_by_regime": dict(s.extra_confirmation_by_regime),
+        "level_candidates_mode": s.level_candidates_mode,
     }
 
 

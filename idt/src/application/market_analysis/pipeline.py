@@ -31,6 +31,9 @@ from src.application.market_analysis.facts import (
     judgement_params,
     judgement_summary,
 )
+from src.application.market_analysis.level_candidates_check import (
+    level_bars_from_payload,
+)
 from src.application.market_analysis.ports import (
     AgentRunner,
     MarketTools,
@@ -40,6 +43,7 @@ from src.application.market_analysis.ports import (
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.market_analysis.correlation import Closes
 from src.domain.market_analysis.judgement_facts import JudgementFacts
+from src.domain.market_analysis.level_candidates import LevelBar
 from src.domain.market_analysis.report import (
     SECTION_EVIDENCE,
     SECTION_TITLES,
@@ -82,6 +86,8 @@ class PipelineResult:
     """기술적 분석 섹션 본문 — 매수 판단의 손절가·목표가(지지·저항) 재료."""
     daily_closes: Closes = ()
     """사전 수집 일봉 확정 종가 — 매수 판단의 동반 등락 재료 (ma-correlation-guard)."""
+    level_bars: tuple[LevelBar, ...] = ()
+    """사전 수집 일봉 확정 봉(고가·저가) — 서버 가격 후보 재료."""
 
 
 def _when(target: AnalysisTarget) -> str:
@@ -192,6 +198,7 @@ class StockAnalysisPipeline:
         daily = outcomes.get(EvidenceKey.DAILY)
         ok = daily is not None and not daily.is_error
         daily_closes = closes_from_payload(daily.payload) if ok else ()
+        level_bars = level_bars_from_payload(daily.payload) if ok else ()
         params = judgement_params(setting)
         header = header_facts_from_quote(
             symbol=target.symbol,
@@ -237,6 +244,7 @@ class StockAnalysisPipeline:
                     tool_cost,
                     facts=facts,
                     daily_closes=daily_closes,
+                    level_bars=level_bars,
                 )
 
             roles = await self._roles.get_all(request_id)
@@ -334,6 +342,7 @@ class StockAnalysisPipeline:
                 ),
                 facts=facts,
                 daily_closes=daily_closes,
+                level_bars=level_bars,
                 fundamentals=_fundamentals(sections),
                 technical=_technical(sections),
             )

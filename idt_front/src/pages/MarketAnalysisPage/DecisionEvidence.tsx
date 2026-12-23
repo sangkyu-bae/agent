@@ -15,6 +15,7 @@ import {
   decisionExtraConfirmationNote,
   decisionFundamentalGateNote,
   decisionJournalRecallNote,
+  decisionLevelCandidatesNotes,
   decisionReentryNote,
   decisionMacroNote,
   decisionServerFacts,
@@ -42,6 +43,7 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
   const correlation = decisionCorrelationNote(decision.gate);
   const distribution = decisionDistributionNote(decision.gate);
   const extraConfirmation = decisionExtraConfirmationNote(decision.gate);
+  const levelCandidates = decisionLevelCandidatesNotes(decision.gate);
   return (
     <div data-testid={`decision-evidence-${decision.id}`} className="mt-2 space-y-2 text-sm">
       {showRationale && decision.rationale?.trim() && (
@@ -83,6 +85,12 @@ const DecisionEvidence = ({ decision, showRationale = true }: DecisionEvidencePr
       {distribution && <p className="text-xs text-fg-muted">{distribution}</p>}
       {/* ma-extra-confirmation §5 — 약세 체제 추가 확인 */}
       {extraConfirmation && <p className="text-xs text-fg-muted">{extraConfirmation}</p>}
+      {/* ma-missing-price-levels §5.4 — 서버 가격 후보 */}
+      {levelCandidates.map((line) => (
+        <p key={line} className="text-xs text-fg-muted">
+          {line}
+        </p>
+      ))}
     </div>
   );
 };

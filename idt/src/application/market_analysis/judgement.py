@@ -14,7 +14,7 @@ Design Ref: stock-analysis-agents §2.2 ⑥, §6 EntryGatePolicy, §7 buy_judge,
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from dataclasses import replace as _replace
 from datetime import datetime, timedelta
@@ -54,6 +54,13 @@ from src.application.market_analysis.journal_recall_check import (
     load_cases,
     recall_enabled,
 )
+from src.application.market_analysis.level_candidates_check import (
+    LevelCandidatesCheck,
+    check_level_candidates,
+)
+from src.application.market_analysis.level_candidates_check import (
+    failed_check as lc_failed_check,
+)
 from src.application.market_analysis.ports import (
     AgentRunner,
     DecisionStore,
@@ -77,6 +84,7 @@ from src.domain.market_analysis.account import (
     BuyVerdict,
     DecisionDraft,
     EntryGatePolicy,
+    GateResult,
     Position,
     effective_score,
 )
@@ -102,6 +110,7 @@ from src.domain.market_analysis.judgement_facts import (
     momentum_signals,
     trend_gate,
 )
+from src.domain.market_analysis.level_candidates import LevelBar
 from src.domain.market_analysis.macro_brief import (
     BriefMode,
     MacroAdjustment,
@@ -484,6 +493,7 @@ class BuyJudgement:
             recall,
             getattr(result, "daily_closes", ()),
             _smart_net_5d(result),
+            getattr(result, "level_bars", ()),
         )
         return cost
 
@@ -500,6 +510,7 @@ class BuyJudgement:
         recall: JournalRecallCheck = JournalRecallCheck(),
         target_closes: Closes = (),
         smart_net_5d: int | None = None,
+        level_bars: Sequence[LevelBar] = (),
     ) -> None:
         verdict = checked.verdict
         sector = target.sector
@@ -584,6 +595,20 @@ class BuyJudgement:
             )
             # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
             live = macro.value if macro and setting.macro_mode == BriefMode.LIVE else 0
+            # ma-missing-price-levels §2.2 — live 면 비운 쪽을 서버 후보로 채워 판정한다
+            lc = self._level_candidates(
+                verdict,
+                price,
+                level_bars,
+                setting,
+                lambda v: EntryGatePolicy.check(v, **gate_args, score_adjustment=live),
+                request_id,
+            )
+            verdict = lc.verdict
+            gate_args["extra_reasons"] = (*gate_args["extra_reasons"], *lc.reasons)
+            draft = _replace(
+                draft, target_price=verdict.target_price, stop_loss=verdict.stop_loss
+            )
             gate = EntryGatePolicy.check(verdict, **gate_args, score_adjustment=live)
             would = (
                 EntryGatePolicy.check(
@@ -604,6 +629,7 @@ class BuyJudgement:
                     **corr.gate(),
                     **dist.gate(),
                     **xc.gate(),
+                    **lc.gate(),
                     **_macro_gate(
                         macro,
                         setting,
@@ -798,6 +824,26 @@ class BuyJudgement:
                 request_id=request_id,
             )
             return xc_failed_check(regime.value, setting)
+
+    def _level_candidates(
+        self,
+        verdict: BuyVerdict,
+        price: Decimal,
+        bars: Sequence[LevelBar],
+        setting: MarketAnalysisSetting,
+        gate_fn: Callable[[BuyVerdict], GateResult],
+        request_id: str,
+    ) -> LevelCandidatesCheck:
+        """ma-missing-price-levels §6 — 계산 예외여도 판단 기록은 남긴다."""
+        try:
+            return check_level_candidates(verdict, price, bars, setting, gate_fn)
+        except Exception as e:  # noqa: BLE001
+            self._logger.warning(
+                "market_analysis level candidates check failed",
+                exception=e,
+                request_id=request_id,
+            )
+            return lc_failed_check(verdict, setting)
 
     async def _correlation(
         self,
