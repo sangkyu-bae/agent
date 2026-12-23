@@ -174,6 +174,7 @@ const Summary = ({ data }: { data: GateStats }) => {
     .join(' · ');
   const cause = data.missing_both_cause;
   const rr = data.rr;
+  const lc = data.level_candidates;
   return (
     <ul className="space-y-1">
       <li>
@@ -184,6 +185,13 @@ const Summary = ({ data }: { data: GateStats }) => {
         있음 {cause.material_present} · 진단 전 {cause.unknown}) · {LEVELS_MISSING_LABELS.target_only}{' '}
         {data.missing.target_only} · {LEVELS_MISSING_LABELS.stop_only} {data.missing.stop_only}
       </li>
+      {/* ma-missing-price-levels §5.4 — 서버 가격 후보 */}
+      {lc && lc.recorded > 0 && (
+        <li>
+          {`서버 후보: 채울 수 있음 ${lc.fillable} · 가격 조건 통과 ${lc.price_ok} · 위 저항 없음 ${lc.no_resistance} · 아래 지지 없음 ${lc.no_support}`}
+          {lc.applied > 0 ? ` · 실제 채움 ${lc.applied}` : ''}
+        </li>
+      )}
       <li>{`가격 조건 진단이 있는 기록 ${data.with_levels} / ${data.with_gate}건`}</li>
       <li>
         {rr.median === null

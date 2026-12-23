@@ -682,3 +682,18 @@ def test_viewers_can_read_outcome_stats_but_not_run_a3():
     assert client.get(f"{BASE}/decisions/outcome-stats").status_code == 200
     assert client.post(f"{BASE}/outcomes/run-now").status_code == 403
     assert not api.outcomes.run_now.called
+
+
+def test_level_candidates_mode_in_settings():
+    """ma-missing-price-levels §4.2 — 설정에 모드, 잘못된 모드는 422 (A3)."""
+    client, api = _client()
+    assert client.get(f"{BASE}/settings").json()["level_candidates_mode"] == "shadow"
+    client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "level_candidates_mode": "live"}
+    )
+    saved = api.update_settings.execute.call_args.args[0]
+    assert saved.level_candidates_mode == "live"
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "level_candidates_mode": "on"}
+    )
+    assert res.status_code == 422

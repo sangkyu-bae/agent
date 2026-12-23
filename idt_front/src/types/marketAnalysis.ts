@@ -225,6 +225,8 @@ export interface MarketDecision {
     distribution?: DistributionRecord;
     // ma-extra-confirmation §3.4 — 약세 체제 추가 확인 (필요 0·모드 off 면 없다)
     extra_confirmation?: ExtraConfirmationRecord;
+    // ma-missing-price-levels §3.3 — 서버 가격 후보 (모드 off·시세 없음이면 없다)
+    level_candidates?: LevelCandidatesRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
     disclosures?: DisclosureGateRecord;
     // ma-entry-gate-diagnostics §3.2 — 매수 가격 조건 진단 (이전 판단에는 없다)
@@ -452,6 +454,8 @@ export interface MarketAnalysisSettings {
   // ma-extra-confirmation §3.2 — 약세 체제 추가 확인 off|shadow|live · 체제별 필요 개수 0~2
   extra_confirmation_mode: string;
   extra_confirmation_by_regime: Record<string, number>;
+  // ma-missing-price-levels §4.2 — 서버 가격 후보 off|shadow|live
+  level_candidates_mode: string;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -641,6 +645,9 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   DISTRIBUTION_DAYS: '시장 분산일 과다',
   // ma-extra-confirmation §5 — live 모드 약세 체제 추가 확인
   EXTRA_CONFIRMATION: '약세 추가 확인 부족',
+  // ma-missing-price-levels §6 — live 모드에서 비운 가격을 채울 후보가 없음
+  NO_RESISTANCE_ABOVE: '현재가 위 일봉 고점 없음',
+  NO_SUPPORT_BELOW: '현재가 아래 일봉 저점 없음',
   // §5.2 — 매수 판단의 미진입 코드
   SCORE_LOW: '점수 낮음',
   FUNDAMENTAL_FAIL: '재무 확인 미달',
@@ -680,7 +687,7 @@ export interface GateStatsParams {
 export interface ShadowDevice {
   id: string;
   side: 'buy' | 'sell';
-  kind: 'gate' | 'f2' | 'f13' | 'macro' | 'recall' | 'disclosure' | 'sizing';
+  kind: 'gate' | 'f2' | 'f13' | 'macro' | 'recall' | 'disclosure' | 'sizing' | 'levels';
   mode: string;
   records: number;
   hits: number;
@@ -705,6 +712,8 @@ export interface GateStats {
   after_score: { codes: string[]; count: number }[];
   missing: Record<LevelsMissingKind, number>;
   missing_both_cause: { material_absent: number; material_present: number; unknown: number };
+  // ma-missing-price-levels §4.2 — 이전 서버 응답에는 없다
+  level_candidates?: LevelCandidatesStats;
   rr: { n: number; p25: number | null; median: number | null; p75: number | null; at_or_above_min: number };
   thresholds: {
     min_rr: number;
@@ -744,6 +753,7 @@ export const SHADOW_DEVICE_LABELS: Record<string, string> = {
   journal_recall_sell: '과거 거래(매도)',
   sell_disclosures: '보유 중 공시(매도)',
   position_sizing: '진입 비중 축소',
+  level_candidates: '가격 후보',
 };
 export const SHADOW_HIT_LABELS: Record<string, string> = {
   gate: '막힘 대상',
@@ -753,6 +763,7 @@ export const SHADOW_HIT_LABELS: Record<string, string> = {
   recall: '사례 고름',
   disclosure: '중대 공시',
   sizing: '축소',
+  levels: '채울 수 있음',
 };
 
 export const WATCHLIST_PERIODS = ['today', '7d', '30d'] as const;
@@ -930,6 +941,38 @@ export interface ExtraConfirmationRecord {
   smart_net_5d?: number | null;
   macro_codes?: string[] | null;
   would_block?: boolean;
+}
+
+/** ma-missing-price-levels §3.3 — 계산 예외면 mode·error 만 온다 */
+export interface LevelCandidate {
+  price: string;
+  date: string;
+  pct: string;
+}
+export interface LevelCandidatesRecord {
+  mode: string;
+  error?: string;
+  resistances?: LevelCandidate[];
+  supports?: LevelCandidate[];
+  missing?: LevelsMissingKind;
+  fill?: { target: string | null; stop: string | null } | null;
+  no_candidate?: string[];
+  rr?: string | null;
+  stop_pct?: string | null;
+  reasons?: string[];
+  price_ok?: boolean | null;
+  would_pass?: boolean | null;
+  applied?: boolean;
+}
+export interface LevelCandidatesStats {
+  recorded: number;
+  fillable: number;
+  applied: number;
+  price_ok: number;
+  would_pass: number;
+  no_resistance: number;
+  no_support: number;
+  errors: number;
 }
 
 // ma-extra-confirmation §5 — 확인 요소 이름

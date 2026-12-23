@@ -30,6 +30,10 @@ const hitCell = (d: ShadowDevice) => {
   if (d.kind === 'sizing' && d.detail.regime_weak !== undefined) {
     return `${cell} · 약세 ${d.detail.regime_weak}·경계 점수 ${d.detail.score_boundary ?? 0}`;
   }
+  // ma-missing-price-levels §5.4 — 채운 값이 가격 조건을 통과하는 수
+  if (d.kind === 'levels' && d.detail.price_ok !== undefined) {
+    return `${cell} · 가격 조건 통과 ${d.detail.price_ok}`;
+  }
   return cell;
 };
 

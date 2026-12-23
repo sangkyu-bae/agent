@@ -276,6 +276,13 @@ class MaSettingModel(Base):
             "체제별 필요 확인 요소 수 {체제: 0~2} (NULL이면 기본값 bear·strong_bear 1)"
         ),
     )
+    # ma-missing-price-levels §3.4 (V123)
+    level_candidates_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="가격 후보 모드 off|shadow|live",
+    )
     # ma-regime-price-limits §3.2 (V116)
     min_rr_by_regime: Mapped[dict | None] = mapped_column(
         JSON,

@@ -317,3 +317,19 @@ def test_extra_confirmation_by_regime_out_of_range_is_rejected(by_regime):
 
 def test_extra_confirmation_by_regime_subset_is_valid():
     assert _errors(extra_confirmation_by_regime={"bear": 2}) == {}
+
+
+# ma-missing-price-levels §4.2 — 서버 가격 후보 모드
+
+
+def test_level_candidates_default_is_shadow():
+    assert MarketAnalysisSetting.defaults().level_candidates_mode == "shadow"
+
+
+@pytest.mark.parametrize("mode", ["off", "shadow", "live"])
+def test_level_candidates_modes_are_valid(mode):
+    assert _errors(level_candidates_mode=mode) == {}
+
+
+def test_unknown_level_candidates_mode_is_rejected():
+    assert "level_candidates_mode" in _errors(level_candidates_mode="on")

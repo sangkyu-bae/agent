@@ -625,6 +625,29 @@ const SettingsForm = ({
         )}
       </Card>
 
+      {/* ma-missing-price-levels §5.4 — 서버 가격 후보 */}
+      <Card title="가격 후보">
+        <p className="mb-3 text-xs text-fg-subtle">
+          판단이 목표가·손절가를 비우면 서버가 일봉 고점·저점에서 찾은 가장 가까운 가격으로 채웁니다. 기록만이면 채웠을 때의 손익비·손절폭만 판단 근거에 남깁니다. 판단이 정한 가격은 바꾸지 않습니다.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.level_candidates_mode}>
+            <select
+              aria-label="가격 후보 모드"
+              value={form.level_candidates_mode ?? 'shadow'}
+              onChange={(e) => set('level_candidates_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
       <Card title="매매 원칙">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="판단에 넣을 원칙 수" error={errors.max_principles}>

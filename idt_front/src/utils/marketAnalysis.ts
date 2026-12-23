@@ -11,6 +11,8 @@ import {
   RECALL_MODE_LABELS,
   REGIME_LABELS,
   SKIP_REASON_LABELS,
+  type LevelCandidate,
+  type LevelCandidatesRecord,
   type MarketAnalysisSettings,
   type MarketDecision,
   type MarketAnalysisSettingsUpdate,
@@ -361,6 +363,51 @@ export const decisionExtraConfirmationNote = (gate: MarketDecision['gate']): str
   return `약세 추가 확인 — ${regime} ${x.required}개 필요 · ${parts.join(' · ')} · ${mode}${verdict}`;
 };
 
+const wonText = (value: string): string => `${Number(value).toLocaleString('ko-KR')}원`;
+const signedPct = (value: string): string => {
+  const n = Number(value);
+  return `${n > 0 ? '+' : ''}${n.toFixed(1)}%`;
+};
+
+const candidateList = (items: LevelCandidate[] | undefined): string =>
+  items?.length
+    ? items
+        .map((c) => `${wonText(c.price)}(${c.date.slice(5)}, ${signedPct(c.pct)})`)
+        .join(' · ')
+    : '없음';
+
+const fillSentence = (x: LevelCandidatesRecord): string | null => {
+  if (!x.fill) return null;
+  const sides = [
+    x.fill.target ? `목표가를 ${wonText(x.fill.target)}` : null,
+    x.fill.stop ? `손절가를 ${wonText(x.fill.stop)}` : null,
+  ].filter(Boolean);
+  const head = `${sides.join(', ')}${x.applied ? '으로 채워 판정함' : '으로 채우면'}`;
+  const reasons = x.reasons?.length
+    ? x.reasons.map((c) => SKIP_REASON_LABELS[c] ?? c).join('·')
+    : null;
+  // 손익비가 없을 때: 사유가 있으면 그 사유(예: 가격 위치 오류), 없으면 한쪽이 아직 빈 것
+  if (x.rr === null || x.rr === undefined)
+    return reasons ? `${head} → ${reasons}` : `${head} — 다른 쪽 가격이 없어 손익비를 계산하지 못함`;
+  const verdict = reasons ?? '가격 조건 통과';
+  return `${head} 손익비 ${Number(x.rr).toFixed(2)} · 손절폭 ${Number(x.stop_pct).toFixed(1)}% → ${verdict}`;
+};
+
+/** ma-missing-price-levels §5.4 — 서버 가격 후보 (기록이 없으면 빈 배열) */
+export const decisionLevelCandidatesNotes = (gate: MarketDecision['gate']): string[] => {
+  const x = gate?.level_candidates;
+  if (!x) return [];
+  const mode = MACRO_MODE_LABELS[x.mode] ?? x.mode;
+  if (x.error) return [`서버 가격 후보 (${mode}) — 후보 계산 실패`];
+  const lines = [
+    `서버 가격 후보 (${mode}) — 저항 ${candidateList(x.resistances)} / 지지 ${candidateList(x.supports)}`,
+  ];
+  const fill = fillSentence(x);
+  if (fill) lines.push(fill);
+  for (const code of x.no_candidate ?? []) lines.push(`${SKIP_REASON_LABELS[code] ?? code}`);
+  return lines;
+};
+
 /** ma-reentry-guard §5 — 판단 임계값의 냉각 일수 (없으면 기본 14) */
 export const reentryDays = (params: Record<string, unknown> | null | undefined): number => {
   const days = Number(params?.reentry_cooldown_days);
@@ -408,7 +455,8 @@ export const hasDecisionEvidence = (
   decisionJournalRecallNote(d.gate) !== null ||
   decisionCorrelationNote(d.gate) !== null ||
   decisionDistributionNote(d.gate) !== null ||
-  decisionExtraConfirmationNote(d.gate) !== null;
+  decisionExtraConfirmationNote(d.gate) !== null ||
+  decisionLevelCandidatesNotes(d.gate).length > 0;
 
 // ── ma-outcome-tracking §5.4 — 관심종목 표의 손익비 · 판단 후 ────────────────
 
