@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-23
 > **Status**: Draft
-> **Planning Doc**: [ma-missing-price-levels.plan.md](../../01-plan/features/ma-missing-price-levels.plan.md)
+> **Planning Doc**: [ma-missing-price-levels.plan.md](ma-missing-price-levels.plan.md)
 
 ---
 

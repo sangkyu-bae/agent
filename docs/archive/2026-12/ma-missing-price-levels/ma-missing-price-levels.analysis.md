@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (idt · idt_front)
 > **Analyst**: 배상규 (gap-detector 보조)
 > **Date**: 2026-12-23
-> **Design Doc**: [ma-missing-price-levels.design.md](../02-design/features/ma-missing-price-levels.design.md)
+> **Design Doc**: [ma-missing-price-levels.design.md](ma-missing-price-levels.design.md)
 > **대상**: worktree `wt/ma-missing-price-levels` (미커밋)
 
 ---
@@ -63,10 +63,10 @@
 | SC-4 | shadow 에서 결정이 off 와 같고 기록만 추가 | ✅ | `test_lc_j2` (기록 위치는 Design 에서 `gate.level_candidates` 로 변경) |
 | SC-5 | live 에서 채운 값에도 가격 검사 적용 | ✅ | `test_lc_j3` |
 | SC-6 | 판단이 고른 값 유지 | ✅ | `test_lc_j5`, 도메인 D9 |
-| SC-7 | 로컬 회차 1회로 shadow 기록 확인 | ⏳ | 병합·서버 재시작 뒤 (사용자 결정) |
-| SC-8 | 설정 화면·카드 화면 확인 | ⏳ | 같음 |
+| SC-7 | 로컬 회차 1회로 shadow 기록 확인 | ✅ | 병합 뒤 회차 #1524, 판단 3건 모두 기록 |
+| SC-8 | 설정 화면·카드 화면 확인 | ✅ | 병합 뒤 화면 확인 |
 
-6/8 충족, 2건은 병합 뒤 실측 대기.
+8/8 충족 (SC-7·SC-8 은 PR #294 병합 뒤 실측).
 
 ---
 

@@ -1,6 +1,6 @@
 # ma-missing-price-levels Completion Report
 
-> **Status**: 구현·분석 완료, 병합 뒤 실측 2건 대기
+> **Status**: 완료 (PR #294 병합, 병합 뒤 실측 2건 통과)
 >
 > **Project**: sangplusbot (idt · idt_front)
 > **Author**: 배상규
@@ -23,7 +23,7 @@
 
 ```
 정적 일치율 98.8%  (Structural 100 · Functional 97 · Contract 100)
-성공 기준 6 / 8 충족, 2건은 병합 뒤 실측
+성공 기준 8 / 8 충족 (2건은 병합 뒤 실측)
 백엔드 시장 분석 테스트 1,618건 통과 · 프론트 150건 통과
 마이그레이션 1개 (V123, 로컬 적용됨)
 ```
@@ -49,10 +49,10 @@
 | SC-4 | shadow 에서 결정 불변, 기록만 추가 | ✅ | `test_lc_j2` |
 | SC-5 | live 에서 채운 값에도 가격 검사 적용 | ✅ | `test_lc_j3` |
 | SC-6 | 판단이 고른 값 유지 | ✅ | `test_lc_j5`, D9 |
-| SC-7 | 로컬 회차 1회로 shadow 기록 확인 | ⏳ | 병합·서버 재시작 뒤 |
-| SC-8 | 설정 화면·카드 화면 확인 | ⏳ | 같음 |
+| SC-7 | 로컬 회차 1회로 shadow 기록 확인 | ✅ | 회차 #1524 판단 3건 모두 `gate.level_candidates` 기록 (2026-12-23) |
+| SC-8 | 설정 화면·카드 화면 확인 | ✅ | 설정 카드, 미진입 사유 카드 줄, 판단 장치 표, 판단 근거 문장 확인 (2026-12-23) |
 
-**6/8 충족.** 남은 2건은 실패가 아니라 미실시다.
+**8/8 충족.** SC-7·SC-8 은 PR #294 병합 뒤 실측했다.
 
 ## 1.5 Decision Record Summary
 
@@ -71,9 +71,9 @@
 
 | Phase | Document |
 |-------|----------|
-| Plan | [ma-missing-price-levels.plan.md](../01-plan/features/ma-missing-price-levels.plan.md) |
-| Design | [ma-missing-price-levels.design.md](../02-design/features/ma-missing-price-levels.design.md) (v0.3) |
-| Check | [ma-missing-price-levels.analysis.md](../03-analysis/ma-missing-price-levels.analysis.md) (v0.2) |
+| Plan | [ma-missing-price-levels.plan.md](ma-missing-price-levels.plan.md) |
+| Design | [ma-missing-price-levels.design.md](ma-missing-price-levels.design.md) (v0.3) |
+| Check | [ma-missing-price-levels.analysis.md](ma-missing-price-levels.analysis.md) (v0.2) |
 
 Plan 문서는 v0.1 그대로다. 달라진 점(판단 입력 미전달, 기록 위치)은 Design §2.0 에 있다.
 
@@ -108,8 +108,6 @@ Plan 문서는 v0.1 그대로다. 달라진 점(판단 입력 미전달, 기록 
 
 | 항목 | 이유 | 언제 |
 |---|---|---|
-| SC-7 회차 1회 실행 | 실행 중인 서버가 master 코드 | 병합·재시작 뒤 |
-| SC-8 화면 확인 | 같음 | 같음 |
 | 채움 값을 사후 추적에 잇기 (분석 G-2) | 사후 추적은 판단 기록의 목표가·손절가 열만 읽어 shadow 의 `fill` 을 보지 못한다. 사용자 결정으로 이번 범위에서 뺌 | 후속 작업 |
 | 실제 KIS 일봉에 0원 봉이 오는지 확인 | 예방 처리만 함 | 회차 실행 때 |
 
@@ -192,3 +190,4 @@ Plan 문서는 v0.1 그대로다. 달라진 점(판단 입력 미전달, 기록 
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 1.0 | 2026-12-23 | 완료 보고서 작성 | 배상규 |
+| 1.1 | 2026-12-23 | 병합 뒤 실측 반영 — SC-7·SC-8 통과, 8/8 | 배상규 |
