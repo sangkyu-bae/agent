@@ -1,6 +1,6 @@
 # ma-outcome-tracking Completion Report
 
-> **Status**: 구현·실측 완료, 화면 실확인 1건 남음
+> **Status**: 완료 (PR #293 병합, 병합 뒤 화면 확인 통과)
 >
 > **Project**: sangplusbot (idt·idt_front — 시장 분석)
 > **Author**: 배상규
@@ -26,10 +26,10 @@
 |---|---|
 | 일치율 | 정적 100% · 실행 포함 91.3% (Act-1 뒤) |
 | Plan 요구사항 | FR 15개 중 15개 구현 |
-| Plan 성공 기준 | 8개 중 7개 충족, SC-8(실제 화면 확인) 미실시 |
+| Plan 성공 기준 | 8개 중 8개 충족 (SC-8 화면 확인은 병합 뒤 2026-12-23) |
 | 테스트 | 백엔드 시장 분석 관련 1,641 passed · 프론트 카드 13 passed |
 | 변경 규모 | 수정 22개 파일(+976/-19), 새 파일 19개. 마이그레이션 V122 1개 |
-| 커밋 | 없음 — 워크트리 `feat/ma-outcome-tracking` 에 전부 미커밋 |
+| 커밋 | PR #293 병합 (2026-12-22) |
 
 ### 1.3 Value Delivered
 
@@ -37,7 +37,7 @@
 |-------------|---------|
 | **Problem** | 매수 판단 113건 중 진입 1건인데 보류한 종목의 뒤 결과가 없어 기준을 조정할 근거가 없었다 |
 | **Solution** | 평일 19:00(KST) 하루 한 번, LLM 없이 확정 일봉만으로 판단 1건당 결과를 별도 테이블에 저장하고 저장된 값만으로 집계한다. 로컬 109건을 약 90초에 채웠다 |
-| **Function/UX Effect** | 관심종목 탭에 판단 후 성과 카드(사유·신호·손익비·점수·장치별 표, 놓친 기회·회피한 손실)와 목록의 손익비·판단 후 열. 화면은 테스트로만 확인했다 |
+| **Function/UX Effect** | 관심종목 탭에 판단 후 성과 카드(사유·신호·손익비·점수·장치별 표, 놓친 기회·회피한 손실)와 목록의 손익비·판단 후 열. 병합 뒤 실제 화면에서 확인했다 |
 | **Core Value** | 처음으로 보류 판단의 결과가 숫자로 나왔다 — 로컬 기준 5거래일 91건 중앙값 -4.51%·상승 35.2%, 10거래일 73건 중앙값 +1.77%·상승 53.4% |
 
 ## 1.4 Success Criteria Final Status
@@ -51,9 +51,9 @@
 | SC-5 과거분 채우기·5건 대조 | ✅ | 109건 저장·실패 0, 종목이 다른 5건의 값 40개가 KIS 일봉 직접 계산과 일치 |
 | SC-6 집계 테스트 | ✅ | `test_outcome_stats.py` S1~S7 |
 | SC-7 기존 계약·판단 불변 | ✅ | 시장 분석 관련 1,641 passed, 목록 기존 키 불변(A4) |
-| SC-8 실제 화면 확인 | ❌ | 미실시 — 워크트리 코드로 서버를 띄워야 한다 |
+| SC-8 실제 화면 확인 | ✅ | 병합 뒤 2026-12-23 — 카드·기간 전환·구분 표·20거래일 빈 상태·목록의 손익비/판단 후 열·지금 갱신(갱신 중 → 자동 반영) |
 
-**7/8 충족.**
+**8/8 충족.**
 
 ## 1.5 Decision Record Summary
 
@@ -76,9 +76,9 @@
 
 | Phase | Document |
 |---|---|
-| Plan | [ma-outcome-tracking.plan.md](../01-plan/features/ma-outcome-tracking.plan.md) (PR #292 머지) |
-| Design | [ma-outcome-tracking.design.md](../02-design/features/ma-outcome-tracking.design.md) v0.5 |
-| Check | [ma-outcome-tracking.analysis.md](../03-analysis/ma-outcome-tracking.analysis.md) v0.2 |
+| Plan | [ma-outcome-tracking.plan.md](ma-outcome-tracking.plan.md) (PR #292 머지) |
+| Design | [ma-outcome-tracking.design.md](ma-outcome-tracking.design.md) v0.5 |
+| Check | [ma-outcome-tracking.analysis.md](ma-outcome-tracking.analysis.md) v0.2 |
 | 출처 | `docs/research/prism-insight-comparison.md` §4.3 1번 |
 
 ---
@@ -134,7 +134,7 @@
 
 | 항목 | 이유 | 우선순위 |
 |---|---|---|
-| SC-8 실제 화면 확인 | 서버 미기동 | 높음 — 머지 전 |
+| 목록 표가 1536px 폭에서 오른쪽 '체제' 열이 잘림(가로 스크롤) | 화면 확인 중 발견, 수정 여부 미정 | 낮음 |
 | 20거래일 값과 `done` 전환 실데이터 확인 | 2026-12-24 무렵부터 생김 | 중간 |
 | 평일 19:00 자동 실행이 실서버에서 한 번만 도는지 | 테스트로만 확인 | 중간 |
 | 실데이터의 액면분할·거래정지 사례 | 로컬에 없음 | 낮음 |
@@ -204,8 +204,8 @@
 
 ### 8.1 바로 할 일
 
-- [ ] 워크트리 코드로 서버를 띄워 화면 확인(SC-8)
-- [ ] 커밋·PR (`feat/ma-outcome-tracking` → master)
+- [x] 화면 확인(SC-8) — 2026-12-23
+- [x] 커밋·PR — #293 병합
 - [ ] 배포 순서: V122 → 백엔드 → 프론트 → '지금 갱신' 1회. MCP 서버 변경 없음
 
 ### 8.2 다음 사이클 후보
@@ -234,3 +234,4 @@
 | Version | Date | Changes | Author |
 |---|---|---|---|
 | 1.0 | 2026-12-22 | 완료 보고서 — SC 7/8, 정적 100% · 실행 포함 91.3%, 화면 확인 이월 | 배상규 |
+| 1.1 | 2026-12-24 | 병합 뒤 화면 확인 반영 — SC 8/8, PR #293 | 배상규 |

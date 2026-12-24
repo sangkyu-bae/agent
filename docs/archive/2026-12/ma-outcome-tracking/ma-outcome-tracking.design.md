@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-17
 > **Status**: Draft
-> **Planning Doc**: [ma-outcome-tracking.plan.md](../../01-plan/features/ma-outcome-tracking.plan.md)
+> **Planning Doc**: [ma-outcome-tracking.plan.md](ma-outcome-tracking.plan.md)
 
 ---
 

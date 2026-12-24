@@ -5,8 +5,8 @@
 > **Project**: sangplusbot (idt·idt_front — 시장 분석)
 > **Analyst**: 배상규
 > **Date**: 2026-12-22
-> **Design Doc**: [ma-outcome-tracking.design.md](../02-design/features/ma-outcome-tracking.design.md) (v0.4)
-> **Plan Doc**: [ma-outcome-tracking.plan.md](../01-plan/features/ma-outcome-tracking.plan.md)
+> **Design Doc**: [ma-outcome-tracking.design.md](ma-outcome-tracking.design.md) (v0.4)
+> **Plan Doc**: [ma-outcome-tracking.plan.md](ma-outcome-tracking.plan.md)
 
 ---
 
@@ -51,9 +51,9 @@ Critical·Important 차이는 없다. Minor 9건이며 그중 동작에 관한 �
 | SC-5 과거분 채우기·5건 대조 | ✅ | 109건 저장·실패 0, 무작위 5건의 값 40개 일치(Design v0.4) |
 | SC-6 집계 테스트 | ✅ | `test_outcome_stats.py:66-219` |
 | SC-7 기존 계약·판단 불변 | ✅ | 백엔드 시장 분석 관련 1,637 passed, `test_queries.py:449` |
-| SC-8 실제 화면 확인 | ❌ 미실시 | E4. 서버를 워크트리 코드로 띄워야 함 |
+| SC-8 실제 화면 확인 | ✅ | PR #293 병합 뒤 2026-12-23 화면 확인 |
 
-7/8 충족, 1건 미실시.
+8/8 충족 (SC-8 은 병합 뒤 확인).
 
 ---
 
