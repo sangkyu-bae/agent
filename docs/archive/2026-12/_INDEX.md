@@ -42,6 +42,7 @@
 | wizard-existing-subagent-recommend | completed | 98.4% 정적 (Structural 100 · Functional 96 · Contract 100, Act 0회, SC 3/6 충족·SC-4 부분·SC-1/2 실측 대기, 위저드 TOOLS 단계에서 접근 가능한 기존 에이전트 이름·설명만으로 하위 추천 최대 3(셀렉터와 병렬·요청 단위 번호 a1…·실패 시 추천 없음), 도구 카드 아래 체크 묶음 기본 해제·출처 배지, 체크한 몫은 ROLES 새 담당에서 빼고 합계 3, 부모 위임 부록·스튜디오 `sub_agent_configs` 참조 저장, 에코 매 호출 재검증, 논스톱 불변·마이그레이션 0, PR #283) | 2026-12-11 | [wizard-existing-subagent-recommend/](wizard-existing-subagent-recommend/) |
 | builder-save-robustness | completed | 98.5% (Structural 100 · Functional 97 · Contract 97 · Runtime 100, Act 0회, SC 7/7, 에이전트 생성·수정·삭제 세션 응답 전 커밋(`scope="function"`)으로 연속 수정 500·직후 조회 옛 상태 해소(실서버 재현으로 원인 확정, TestClient 는 재현 불가), worker_id 중복 제거, 지침 상한 8,000 도메인 상수 하나, 목록 조회 실패 시 위저드 초안 보류·다시 시도, 저장 후 [목록으로]·[테스트하기], 마이그레이션 0, PR #285) | 2026-12-12 | [builder-save-robustness/](builder-save-robustness/) |
 | ma-missing-price-levels | completed | 98.8% (Check 95% → Act-1 Minor 8, SC 8/8, 12월 누락 12건 재계산 후보 12/12·채워도 진입 0, 회차 #1524 기록·화면 확인, PR #294) | 2026-12-23 | [ma-missing-price-levels/](ma-missing-price-levels/) |
+| ma-outcome-tracking | completed | 정적 100% · 실행 포함 91.3% (Check 98.6% → Act-1 G-1·G-5·G-8, SC 8/8, 로컬 109건 채움·KIS 대조 5/5, 화면 확인, PR #292·#293) | 2026-12-24 | [ma-outcome-tracking/](ma-outcome-tracking/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -222,3 +223,8 @@
 | ma-missing-price-levels | 매수 판단 지침 수정(B안) — 가격이 빈 판단은 `decision=skip` 이라 live 로 채워도 `DECISION_SKIP` 이 남는다. 서버 후보를 판단 입력에 주고 가격을 못 정해도 skip 하지 않게 | 후속 후보 | 진입까지 이으려 할 때 |
 | ma-missing-price-levels | live 전환 판단 — `price_ok` 건수와 보류 종목의 5·10·20거래일 수익률로 본다. 로컬 실측에서는 12건 중 가격 조건 통과 1건 | 설정 결정 | shadow 표본이 쌓인 뒤 |
 | ma-missing-price-levels | 실제 KIS 일봉에 고가·저가 0 인 봉이 오는지 미확인(예방 처리만 함). 배포는 V123 → 백엔드 → 프론트 | 확인·배포 | 배포 시 |
+| ma-outcome-tracking | 20거래일 값과 `done` 전환 실데이터 확인 — 2026-12-24 무렵부터 생김 | 실측 | 20거래일 표본이 생긴 뒤 |
+| ma-outcome-tracking | 평일 19:00 자동 실행이 실서버에서 한 번만 도는지(테스트로만 확인) | 실측 | 평일 19:00 이후 |
+| ma-outcome-tracking | 실데이터의 액면분할 사례 미확인(로컬에 없음). 배포는 V122 → 백엔드 → 프론트 → '지금 갱신' 1회 | 확인·배포 | 배포 시 |
+| ma-outcome-tracking | 관심종목 목록 표가 1536px 폭에서 '체제' 열이 잘림(가로 스크롤) | 화면 | 목록 표 손볼 때 |
+| ma-outcome-tracking | `index_chart._load` 61줄(40줄 규칙 초과, 기존 본문 이동), 갱신 중 회차 시작 시 KIS 한도 미확인 | 경미 | 주변 수정 시 |
