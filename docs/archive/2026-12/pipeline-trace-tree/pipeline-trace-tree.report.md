@@ -79,9 +79,9 @@ Plan과 달라진 점은 설계 문서 §12에 있다. 실패 사유(`str(e)`)�
 
 | 단계 | 문서 |
 |------|------|
-| Plan | [pipeline-trace-tree.plan.md](../01-plan/features/pipeline-trace-tree.plan.md) |
-| Design | [pipeline-trace-tree.design.md](../02-design/features/pipeline-trace-tree.design.md) (v0.3) |
-| Check | [pipeline-trace-tree.analysis.md](../03-analysis/pipeline-trace-tree.analysis.md) (v0.2) |
+| Plan | [pipeline-trace-tree.plan.md](pipeline-trace-tree.plan.md) |
+| Design | [pipeline-trace-tree.design.md](pipeline-trace-tree.design.md) (v0.3) |
+| Check | [pipeline-trace-tree.analysis.md](pipeline-trace-tree.analysis.md) (v0.2) |
 | 선행 | `idt/docs/02-design/features/pipeline-langsmith-tracing.design.md` |
 | PR | #291 (머지 커밋 `58f84cc1`) |
 

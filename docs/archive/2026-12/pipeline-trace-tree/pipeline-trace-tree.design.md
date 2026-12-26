@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-17
 > **Status**: Draft
-> **Planning Doc**: [pipeline-trace-tree.plan.md](../../01-plan/features/pipeline-trace-tree.plan.md)
+> **Planning Doc**: [pipeline-trace-tree.plan.md](pipeline-trace-tree.plan.md)
 > **선택 아키텍처**: Option C — 전용 모듈
 
 ---
