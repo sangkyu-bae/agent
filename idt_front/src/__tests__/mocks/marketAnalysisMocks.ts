@@ -466,6 +466,14 @@ export const MA_OUTCOME_STATS: OutcomeStats = {
     },
   ],
   reach: { target: 5, stop: 9, both: 0, none: 0, waiting: 40, no_levels: 31 },
+  level_fill: {
+    n: 14,
+    backfilled: 12,
+    reach: { target: 6, stop: 3, both: 0, none: 1, waiting: 4, invalid: 0 },
+    reach_price_ok: { target: 1, stop: 0, both: 0, none: 0, waiting: 0, invalid: 0 },
+    price_ok: outcomeGroup('price_ok', { n: 1, median: 9.2, avg: 9.2, sample_short: true }),
+    price_fail: outcomeGroup('price_fail', { n: 11, median: -3.4, sample_short: true }),
+  },
   missed: [
     {
       decision_id: 1,

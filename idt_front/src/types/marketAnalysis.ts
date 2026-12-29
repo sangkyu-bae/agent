@@ -1209,6 +1209,15 @@ export const OUTCOME_REFETCH_MS = 5_000;
 export const OUTCOME_NOTE =
   '판단가 대비 종가 기준입니다. 지수 대비는 판단일 지수 종가로 계산한 근사치입니다. 측정 기간이 겹치는 판단이 많으니 중앙값과 건수를 함께 보십시오.';
 
+// ma-level-fill-outcome §5 — 서버 가격 후보로 채웠을 때의 결과
+export const OUTCOME_FILL_TITLE = '서버 후보로 채웠다면';
+export const OUTCOME_FILL_GROUP_LABELS = {
+  price_ok: '가격 조건 통과',
+  price_fail: '가격 조건 미통과',
+} as const;
+export const OUTCOME_FILL_NOTE =
+  '판단이 비운 목표가·손절가를 서버 후보로 채웠다고 볼 때의 결과입니다. 목표가가 판단가에 가까우면 쉽게 닿으니 가격 조건 통과 줄을 함께 보십시오. 나중에 계산한 건의 가격 조건은 계산 시점 설정 기준입니다.';
+
 export interface OutcomeGroup {
   key: string;
   /** 같은 종목·같은 기준일을 1건으로 묶은 수 */
@@ -1223,6 +1232,28 @@ export interface OutcomeGroup {
   sample_short: boolean;
   /** 보류 사유 표에만 있다 — 그 사유 하나로 막힌 건수 */
   only_n?: number;
+}
+
+export interface OutcomeFillReach {
+  target: number;
+  stop: number;
+  both: number;
+  none: number;
+  /** 채운 가격은 유효하고 아직 판정 전 */
+  waiting: number;
+  /** 채워도 한쪽이 비거나 목표가 > 판단가 > 손절가가 아님 */
+  invalid: number;
+}
+
+export interface OutcomeLevelFill {
+  /** 서버가 한쪽이라도 채웠을 판단 수 (제외 판단은 빼고 센다) */
+  n: number;
+  /** 그중 판단 당시 기록이 아니라 나중에 저장된 일봉으로 계산한 수 */
+  backfilled: number;
+  reach: OutcomeFillReach;
+  reach_price_ok: OutcomeFillReach;
+  price_ok: OutcomeGroup;
+  price_fail: OutcomeGroup;
 }
 
 export interface OutcomeDevice {
@@ -1290,6 +1321,7 @@ export interface OutcomeStats {
     waiting: number;
     no_levels: number;
   };
+  level_fill: OutcomeLevelFill;
   missed: OutcomeExtreme[];
   avoided: OutcomeExtreme[];
   run: OutcomeRun;

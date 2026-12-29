@@ -33,6 +33,7 @@ KEYS = {
     "by_regime",
     "devices",
     "reach",
+    "level_fill",
     "missed",
     "avoided",
     "run",
