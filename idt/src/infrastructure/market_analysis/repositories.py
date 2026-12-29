@@ -108,6 +108,11 @@ def _judgement_fields(row: MaSettingModel) -> dict:
         # ma-missing-price-levels §3.4 (V123)
         "level_candidates_mode": row.level_candidates_mode
         or defaults.level_candidates_mode,
+        # ma-high-position §3.2 (V125) — {} 는 '판정 안 함', NULL·깨진 JSON 은 기본값
+        "high_position_mode": row.high_position_mode or defaults.high_position_mode,
+        "high_position_by_regime": _decimal_map(row.high_position_by_regime)
+        if isinstance(row.high_position_by_regime, dict)
+        else dict(defaults.high_position_by_regime),
         # ma-regime-price-limits §3.2 (V116) — NULL 은 덮어쓰기 없음
         "min_rr_by_regime": _decimal_map(row.min_rr_by_regime),
         "max_stop_pct_by_regime": _decimal_map(row.max_stop_pct_by_regime),
@@ -123,7 +128,7 @@ def _int_map(raw: dict | None) -> dict[str, int]:
 
 
 def _decimal_map(raw: dict | None) -> dict[str, Decimal]:
-    """체제 → 값. 깨진 값은 건너뛴다(그 체제는 기본값) — 회차가 멈추지 않게."""
+    """체제 → 값. 깨진 값은 건너뛴다(키가 없는 것과 같다) — 회차가 멈추지 않게."""
     if not isinstance(raw, dict):
         return {}
     out: dict[str, Decimal] = {}
@@ -215,6 +220,10 @@ def _setting_values(s: MarketAnalysisSetting) -> dict:
         "extra_confirmation_by_regime": dict(s.extra_confirmation_by_regime),
         "level_candidates_mode": s.level_candidates_mode,
         # 문자열로 저장 — JSON 숫자 변환 없이 소수 그대로
+        "high_position_mode": s.high_position_mode,
+        "high_position_by_regime": {
+            k: str(v) for k, v in s.high_position_by_regime.items()
+        },
         "min_rr_by_regime": {k: str(v) for k, v in s.min_rr_by_regime.items()} or None,
         "max_stop_pct_by_regime": {
             k: str(v) for k, v in s.max_stop_pct_by_regime.items()

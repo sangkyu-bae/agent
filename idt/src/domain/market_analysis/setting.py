@@ -38,6 +38,11 @@ def _default_extra_confirmation() -> dict[str, int]:
     return {"strong_bull": 0, "bull": 0, "neutral": 0, "bear": 1, "strong_bear": 1}
 
 
+def _default_high_position() -> dict[str, Decimal]:
+    """ma-high-position §3.2 — 강세 둘은 키가 없어 판정하지 않는다."""
+    return {r: Decimal("70") for r in ("neutral", "bear", "strong_bear")}
+
+
 @dataclass(frozen=True)
 class PriceLimits:
     """ma-regime-price-limits §3.1 — 한 체제의 진입 가격 조건."""
@@ -120,6 +125,11 @@ class MarketAnalysisSetting:
     )
     # ma-missing-price-levels §3.4 (V123) — 서버 가격 후보 off|shadow|live
     level_candidates_mode: str = "shadow"
+    # ma-high-position §3.2 (V125) — 고점 대비 최소 비율(%), 키 없는 체제는 판정 안 함
+    high_position_mode: str = "shadow"
+    high_position_by_regime: dict[str, Decimal] = field(
+        default_factory=_default_high_position
+    )
     # ma-server-f1-f3 §3.3 (V117) — 재무 확인 F1·F3 서버 판정 off|shadow|live
     fundamental_server_mode: str = "shadow"
     # ma-position-sizing §3.2 (V118) — 진입 비중 축소 off|shadow|live

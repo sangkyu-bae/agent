@@ -191,6 +191,7 @@ def test_devices_compare_blocked_and_clear_s5():
         "correlation",
         "distribution",
         "extra_confirmation",
+        "high_position",
     }
     d = devices["distribution"]
     assert (d["blocked"]["n"], d["blocked"]["avg"]) == (1, -4.0)

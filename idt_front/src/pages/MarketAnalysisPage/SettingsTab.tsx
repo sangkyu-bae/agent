@@ -136,18 +136,22 @@ const SettingsForm = ({
     className: inputClass,
   });
 
-  // ma-regime-price-limits §6 — 빈 칸은 키 삭제(그 체제는 기본값)
+  // ma-regime-price-limits §6 — 빈 칸은 키 삭제(그 체제는 기본값, 고점 대비 기준은 판정 안 함)
   const setOverride = (
-    key: 'min_rr_by_regime' | 'max_stop_pct_by_regime',
+    key: 'min_rr_by_regime' | 'max_stop_pct_by_regime' | 'high_position_by_regime',
     regime: string,
-    raw: string,
-  ) =>
+    input: HTMLInputElement,
+  ) => {
+    // ma-high-position G-8 — '70e' 처럼 숫자가 아니면 브라우저가 빈 문자열을 준다. 지운 것으로 보지 않는다
+    if (input.validity.badInput) return;
+    const raw = input.value;
     setForm((f) => {
       const next = { ...(f[key] ?? {}) };
       if (raw === '') delete next[regime];
       else next[regime] = Number(raw);
       return { ...f, [key]: next };
     });
+  };
 
   const submit = () =>
     save.mutate(
@@ -257,7 +261,7 @@ const SettingsForm = ({
                   step="0.1"
                   placeholder={String(form.min_rr)}
                   value={String(form.min_rr_by_regime?.[r] ?? '')}
-                  onChange={(e) => setOverride('min_rr_by_regime', r, e.target.value)}
+                  onChange={(e) => setOverride('min_rr_by_regime', r, e.target)}
                   className={inputClass}
                 />
                 <input
@@ -266,7 +270,7 @@ const SettingsForm = ({
                   step="0.1"
                   placeholder={String(form.max_stop_pct)}
                   value={String(form.max_stop_pct_by_regime?.[r] ?? '')}
-                  onChange={(e) => setOverride('max_stop_pct_by_regime', r, e.target.value)}
+                  onChange={(e) => setOverride('max_stop_pct_by_regime', r, e.target)}
                   className={inputClass}
                 />
               </div>
@@ -622,6 +626,50 @@ const SettingsForm = ({
         </div>
         {errors.extra_confirmation_by_regime && (
           <p className="mt-2 text-xs text-danger">{errors.extra_confirmation_by_regime}</p>
+        )}
+      </Card>
+
+      {/* ma-high-position §5.1 — 고점 대비 위치 */}
+      <Card title="고점 대비 위치">
+        <p className="mb-3 text-xs text-fg-subtle">
+          현재가가 최근 250봉 고점의 몇 %인지 보고, 기준보다 낮으면 신규 매수를 하지 않습니다. 기록만이면 판정 결과만 판단 근거에 남깁니다. 시세·고점을 모르거나 봉이 모자라면(기본 200봉) 막지 않습니다. 최소 봉 수는 판단 임계값(high_position_min_bars)으로 바꿉니다.
+        </p>
+        <div className="mb-3 grid gap-3 md:grid-cols-3">
+          <Field label="모드" error={errors.high_position_mode}>
+            <select
+              aria-label="고점 대비 위치 모드"
+              value={form.high_position_mode}
+              onChange={(e) => set('high_position_mode', e.target.value)}
+              className={inputClass}
+            >
+              {MACRO_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MACRO_MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <p className="mb-2 text-xs text-fg-muted">체제별 기준 (%, 30~95 · 비우면 판정하지 않음)</p>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {REGIMES.map((r) => (
+            <Field key={r} label={REGIME_LABELS[r]}>
+              <input
+                aria-label={`${REGIME_LABELS[r]} 고점 대비 기준`}
+                type="number"
+                step="0.1"
+                min={30}
+                max={95}
+                placeholder="판정 안 함"
+                value={String(form.high_position_by_regime?.[r] ?? '')}
+                onChange={(e) => setOverride('high_position_by_regime', r, e.target)}
+                className={inputClass}
+              />
+            </Field>
+          ))}
+        </div>
+        {errors.high_position_by_regime && (
+          <p className="mt-2 text-xs text-danger">{errors.high_position_by_regime}</p>
         )}
       </Card>
 

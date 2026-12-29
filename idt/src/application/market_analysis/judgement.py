@@ -49,6 +49,13 @@ from src.application.market_analysis.fundamental_gate_check import (
     FundamentalGateCheck,
     check_fundamental_gate,
 )
+from src.application.market_analysis.high_position_check import (
+    HighPositionCheck,
+    check_high_position,
+)
+from src.application.market_analysis.high_position_check import (
+    failed_check as high_failed_check,
+)
 from src.application.market_analysis.journal_recall_check import (
     JournalRecallCheck,
     check_journal_recall,
@@ -403,6 +410,7 @@ class _Checks:
     dist: DistributionCheck
     xc: ExtraConfirmationCheck
     corr: CorrelationCheck = CorrelationCheck()
+    high: HighPositionCheck = HighPositionCheck()
 
     @property
     def reasons(self) -> tuple[str, ...]:
@@ -413,6 +421,7 @@ class _Checks:
             *self.corr.reasons,
             *self.dist.reasons,
             *self.xc.reasons,
+            *self.high.reasons,
         )
 
     def gate(self) -> dict[str, Any]:
@@ -423,6 +432,7 @@ class _Checks:
             **self.corr.gate(),
             **self.dist.gate(),
             **self.xc.gate(),
+            **self.high.gate(),
         }
 
 
@@ -644,7 +654,7 @@ class BuyJudgement:
         return _EntryState(checks=checks, macro=macro, legacy=legacy, held=[])
 
     async def _quote_stage(self, e: _EntryInput, state: _EntryState) -> _EntryState:
-        """② 보유 → 동반 등락 → 시세 → 가격 진단 (잠금 안)."""
+        """② 보유 → 동반 등락 → 시세 → 고점 대비 위치·가격 진단 (잠금 안)."""
         held = await self._positions.open_positions(e.request_id)
         corr = await self._correlation(
             e.target, e.target_closes, held, e.setting, e.request_id
@@ -660,7 +670,9 @@ class BuyJudgement:
         price = None if quote.is_error else quote_price(quote.payload)
         return _replace(
             state,
-            checks=_replace(state.checks, corr=corr),
+            checks=_replace(
+                state.checks, corr=corr, high=self._high_position(e, price)
+            ),
             held=held,
             price=price,
             levels=self._levels(
@@ -920,6 +932,28 @@ class BuyJudgement:
                 request_id=request_id,
             )
             return xc_failed_check(regime.value, setting)
+
+    def _high_position(
+        self, e: _EntryInput, price: Decimal | None
+    ) -> HighPositionCheck:
+        """ma-high-position §6 — 판정 예외여도 기록은 남긴다(막지 않음)."""
+        facts, regime = e.level_input.facts, e.regime.value
+        try:
+            return check_high_position(
+                regime,
+                price,
+                facts.high_n if facts else None,
+                facts.high_n_bars if facts else None,
+                e.setting,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._logger.warning(
+                "market_analysis high position check failed",
+                exception=exc,
+                request_id=e.request_id,
+                symbol=e.target.symbol,
+            )
+            return high_failed_check(regime, e.setting)
 
     def _level_candidates(
         self,

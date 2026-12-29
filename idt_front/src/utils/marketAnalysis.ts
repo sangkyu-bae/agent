@@ -3,6 +3,7 @@ import { ApiError } from '@/services/api/ApiError';
 import {
   EXTRA_CONFIRMATION_FACTOR_LABELS,
   F3_BASIS_LABELS,
+  HIGH_POSITION_BARS_SHORT,
   FUNDAMENTAL_RESULT_LABELS,
   MACRO_CODE_LABELS,
   MACRO_MODE_LABELS,
@@ -393,6 +394,22 @@ const fillSentence = (x: LevelCandidatesRecord): string | null => {
   return `${head} 손익비 ${Number(x.rr).toFixed(2)} · 손절폭 ${Number(x.stop_pct).toFixed(1)}% → ${verdict}`;
 };
 
+/** ma-high-position §5.4 — 고점 대비 위치 한 줄 (기록 없으면 null) */
+export const decisionHighPositionNote = (gate: MarketDecision['gate']): string | null => {
+  const h = gate?.high_position;
+  if (!h) return null;
+  const mode = MACRO_MODE_LABELS[h.mode] ?? h.mode;
+  // 봉 수는 '봉 부족'일 때만 뜻이 있다 — 다른 오류에 붙이면 원인으로 읽힌다
+  if (h.error) {
+    const bars = h.error === HIGH_POSITION_BARS_SHORT && h.bars ? `(${h.bars}봉)` : '';
+    return `고점 대비 위치 — ${h.error}${bars} · ${mode}`;
+  }
+  const regime = REGIME_LABELS[h.regime] ?? h.regime;
+  const basis = `기준 ${h.threshold}%, ${h.bars}봉 고점 ${wonText(h.high ?? '')}`;
+  const verdict = h.would_block ? ' · 막힘 대상' : '';
+  return `고점 대비 위치 — ${regime} ${h.pct?.toFixed(2)}% (${basis}) · ${mode}${verdict}`;
+};
+
 /** ma-missing-price-levels §5.4 — 서버 가격 후보 (기록이 없으면 빈 배열) */
 export const decisionLevelCandidatesNotes = (gate: MarketDecision['gate']): string[] => {
   const x = gate?.level_candidates;
@@ -456,6 +473,7 @@ export const hasDecisionEvidence = (
   decisionCorrelationNote(d.gate) !== null ||
   decisionDistributionNote(d.gate) !== null ||
   decisionExtraConfirmationNote(d.gate) !== null ||
+  decisionHighPositionNote(d.gate) !== null ||
   decisionLevelCandidatesNotes(d.gate).length > 0;
 
 // ── ma-outcome-tracking §5.4 — 관심종목 표의 손익비 · 판단 후 ────────────────
