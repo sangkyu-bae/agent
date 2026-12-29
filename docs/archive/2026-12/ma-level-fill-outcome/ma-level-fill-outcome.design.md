@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-25
 > **Status**: Draft
-> **Planning Doc**: [ma-level-fill-outcome.plan.md](../../01-plan/features/ma-level-fill-outcome.plan.md)
+> **Planning Doc**: [ma-level-fill-outcome.plan.md](ma-level-fill-outcome.plan.md)
 
 ---
 

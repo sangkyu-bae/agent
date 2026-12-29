@@ -44,6 +44,7 @@
 | ma-missing-price-levels | completed | 98.8% (Check 95% → Act-1 Minor 8, SC 8/8, 12월 누락 12건 재계산 후보 12/12·채워도 진입 0, 회차 #1524 기록·화면 확인, PR #294) | 2026-12-23 | [ma-missing-price-levels/](ma-missing-price-levels/) |
 | ma-outcome-tracking | completed | 정적 100% · 실행 포함 91.3% (Check 98.6% → Act-1 G-1·G-5·G-8, SC 8/8, 로컬 109건 채움·KIS 대조 5/5, 화면 확인, PR #292·#293) | 2026-12-24 | [ma-outcome-tracking/](ma-outcome-tracking/) |
 | ma-high-position | completed | 정적 99.3% (Structural 100 · Functional 98 · Contract 100, Act-1 Minor 8, SC 8/8, 107건 재현 일치, 회차 #1590 기록·화면 확인, 추가 차단 0건, PR #299) | 2026-12-29 | [ma-high-position/](ma-high-position/) |
+| ma-level-fill-outcome | completed | 정적 100% · 실측 9/9 (Check 97% → Act-1 G-2·G-3, SC 7/8·SC-6 은 테스트로만, 채움 14건 도달 목표 먼저 7·손절 먼저 6·판정 전 1, KIS 대조 14/14, 가격 조건 통과 1건은 손절 먼저, 화면 확인, V124, PR #298·#300) | 2026-12-29 | [ma-level-fill-outcome/](ma-level-fill-outcome/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -220,7 +221,7 @@
 | builder-save-robustness | X-4 AgentBuilderPage 기존 테스트의 `LLM_MODELS` MSW 핸들러가 배열을 그대로 반환(실제 `{ models }`) — 기존 테스트에서 모델 목록이 늘 비어 있음 | 테스트 품질 | 빌더 테스트 수정 시 |
 | builder-save-robustness | Minor G-1 낡은 4000 문구(`prompt_composer_router.py` docstring·`criteria_block.py` 주석), G-3 Design 문구(aria-pressed·헤더 제목) — "그대로 진행" 선택 | 경미 | 주변 수정 시 |
 | builder-save-robustness | 교훈: 저장·조회가 섞인 결함은 TestClient 가 아니라 실서버(uvicorn+httpx)로 재현 — yield 의존성 기본 scope 는 응답 뒤 커밋. TanStack v5 는 데이터 없는 오류 상태에서 재조회하면 status 가 pending 이 되어 isError 가 풀림 | 규칙 후보 | `/wiki update` 시 |
-| ma-missing-price-levels | 채움 값을 사후 추적에 잇기 — 사후 추적은 `ma_decision` 목표가·손절가 열만 읽어 shadow 의 `gate.level_candidates.fill` 을 보지 못한다 (분석 G-2) | 후속 후보 | live 전환 근거가 필요할 때 |
+| ma-missing-price-levels | ~~채움 값을 사후 추적에 잇기 (분석 G-2)~~ → `ma-level-fill-outcome` 으로 해소 (PR #298, 2026-12-29) | 해소 | — |
 | ma-missing-price-levels | 매수 판단 지침 수정(B안) — 가격이 빈 판단은 `decision=skip` 이라 live 로 채워도 `DECISION_SKIP` 이 남는다. 서버 후보를 판단 입력에 주고 가격을 못 정해도 skip 하지 않게 | 후속 후보 | 진입까지 이으려 할 때 |
 | ma-missing-price-levels | live 전환 판단 — `price_ok` 건수와 보류 종목의 5·10·20거래일 수익률로 본다. 로컬 실측에서는 12건 중 가격 조건 통과 1건 | 설정 결정 | shadow 표본이 쌓인 뒤 |
 | ma-missing-price-levels | 실제 KIS 일봉에 고가·저가 0 인 봉이 오는지 미확인(예방 처리만 함). 배포는 V123 → 백엔드 → 프론트 | 확인·배포 | 배포 시 |
@@ -232,3 +233,7 @@
 | ma-high-position | live 전환 판단 — Plan §4.2 의 세 조건(20거래일 결과가 막힘 대상·비대상 각 20건 이상 등)과 판단 장치 표의 추가 차단 수로 본다. 2026-12-29 까지 추가 차단 0건 | 설정 결정 | 20거래일 표본이 쌓인 뒤 |
 | ma-high-position | 판단 장치 표의 '적용 건수' 열 (Plan 범위 밖) | 후속 후보 | 표 손볼 때 |
 | ma-high-position | 배포는 V124 → V125 → 백엔드 → 프론트 | 배포 | 배포 시 |
+| ma-level-fill-outcome | SC-6 실물 확인 — 끝난 판단의 소급분이 한 번 측정된 뒤 대상에서 빠지는지. 로컬 소급 12건이 아직 추적 중이라 테스트로만 확인 | 실측 | 12건이 20거래일을 채운 뒤 갱신 1회 |
+| ma-level-fill-outcome | 프론트 MarketAnalysisPage 전체 실행에서 2건이 간헐적으로 실패(재실행 통과). 실패한 테스트 이름 미확인 | 확인 | 재현 시 출력 전체를 파일로 받아 이름부터 |
+| ma-level-fill-outcome | 2분 걸린 갱신이 끝난 뒤 '지금 갱신' 버튼이 "갱신 중" 에 머묾(새로 고치면 풀림, 4초 갱신은 정상). 한 번 관찰, 원인 미확인 | 화면 | 재현 시 |
+| ma-level-fill-outcome | 가격 후보 live 전환 — 가격 조건 통과 표본 1건. 배포는 V124 → 백엔드 → 프론트 → (과거 누락이 있으면) `backfill_level_fills --since` → '지금 갱신' 1회 | 설정 결정·배포 | 통과 표본이 쌓인 뒤 · 배포 시 |
