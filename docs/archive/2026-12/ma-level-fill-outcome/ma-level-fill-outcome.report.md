@@ -74,9 +74,9 @@
 
 | Phase | Document |
 |-------|----------|
-| Plan | [ma-level-fill-outcome.plan.md](../01-plan/features/ma-level-fill-outcome.plan.md) (v0.1) |
-| Design | [ma-level-fill-outcome.design.md](../02-design/features/ma-level-fill-outcome.design.md) (v0.2) |
-| Check | [ma-level-fill-outcome.analysis.md](../03-analysis/ma-level-fill-outcome.analysis.md) (v0.3) |
+| Plan | [ma-level-fill-outcome.plan.md](ma-level-fill-outcome.plan.md) (v0.1) |
+| Design | [ma-level-fill-outcome.design.md](ma-level-fill-outcome.design.md) (v0.2) |
+| Check | [ma-level-fill-outcome.analysis.md](ma-level-fill-outcome.analysis.md) (v0.3) |
 
 ---
 
@@ -180,9 +180,8 @@
 
 ### 7.1 바로 할 일
 
-1. 이 보고서·분석 v0.3·비교 문서 갱신을 문서 PR 로 올린다 (사용자 요청 시)
-2. archive, worktree 2개와 브랜치 정리 (`wt/ma-level-fill-outcome` 은 `idt_front/node_modules` junction 먼저 제거)
-3. 운영 배포 순서: V124 → 백엔드 → 프론트 → (과거 누락 판단이 있으면) 소급 미리보기·`--apply` → '지금 갱신' 1회
+1. ~~문서 PR~~ 완료 (PR #300), worktree·브랜치 정리 완료, archive (2026-12-29)
+2. 운영 배포 순서: V124 → 백엔드 → 프론트 → (과거 누락 판단이 있으면) 소급 미리보기·`--apply` → '지금 갱신' 1회
 
 ### 7.2 다음 사이클 후보
 

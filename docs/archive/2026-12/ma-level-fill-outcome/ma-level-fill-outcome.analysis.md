@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (idt · idt_front)
 > **Analyst**: 배상규
 > **Date**: 2026-12-26
-> **Design Doc**: [ma-level-fill-outcome.design.md](../02-design/features/ma-level-fill-outcome.design.md)
+> **Design Doc**: [ma-level-fill-outcome.design.md](ma-level-fill-outcome.design.md)
 > **대상**: worktree `wt/ma-level-fill-outcome` (미커밋)
 
 ---
