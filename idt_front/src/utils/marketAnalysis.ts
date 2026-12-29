@@ -17,6 +17,7 @@ import {
   type MarketAnalysisSettings,
   type MarketDecision,
   type MarketAnalysisSettingsUpdate,
+  type OutcomeGroup,
   type ServerCheckItem,
 } from '@/types/marketAnalysis';
 
@@ -455,6 +456,12 @@ export const decisionReentryNote = (gate: MarketDecision['gate']): string | null
 /** 브리프 상대 강도 %p — 부호 포함 (예: +15.30%p) */
 export const formatPctPoint = (value: number | null | undefined): string =>
   value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%p`;
+
+/** 판단 후 성과 그룹 한 줄 — "전체 85건 · 중앙값 … · 평균 … · 상승 … · 지수 대비 …" */
+export const outcomeGroupLine = (label: string, g: OutcomeGroup): string => {
+  const up = g.up_rate === null ? '-' : `${g.up_rate.toFixed(1)}%`;
+  return `${label} ${g.n}건 · 중앙값 ${formatRate(g.median)} · 평균 ${formatRate(g.avg)} · 상승 ${up} · 지수 대비 ${formatPctPoint(g.excess_median)}`;
+};
 
 /** 보여 줄 판단 근거가 하나라도 있는가 — 관심종목이 '판단 근거 보기'를 그릴지 정한다 */
 export const hasDecisionEvidence = (

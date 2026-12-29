@@ -11,7 +11,13 @@ from unittest.mock import MagicMock
 import pytest
 from src.application.market_analysis.outcome_updater import OutcomeUpdater
 from src.domain.market_analysis.index_chart import IndexBar
-from src.domain.market_analysis.outcome import HorizonState, OutcomeStatus, Subject
+from src.domain.market_analysis.level_fill import FillLevels, FillSource
+from src.domain.market_analysis.outcome import (
+    HorizonState,
+    OutcomeStatus,
+    Reach,
+    Subject,
+)
 from src.domain.market_analysis.outcome_run import RunStatus, TrackTarget
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 
@@ -75,6 +81,7 @@ class FakeStore:
                 base_date=d.outcome.base_date,
                 raw_close=d.raw_close,
                 last_day=d.last_day,
+                fill_last_day=d.last_day,
             )
         return len(drafts)
 
@@ -421,3 +428,63 @@ async def test_unknown_board_stops_being_retried_after_a_few_days():
     await _updater(store, _kis_a(days), index=FakeIndex(days)).run(1, "r")
     assert store.saved[1].status is OutcomeStatus.DONE
     assert store.saved[1].outcome.horizons[20].excess is None
+
+
+# ── 채운 가격 기준 도달 (ma-level-fill-outcome §3.6) ───────────────────────
+
+FILL = FillLevels(D(130), None, False, FillSource.GATE)
+
+
+def _no_target(i=1, symbol="005930", **kw):
+    """목표가를 정하지 못한 판단 — 손절가 80 만 있다."""
+    at = datetime.combine(D0, datetime.min.time()) + timedelta(hours=1)
+    return TrackTarget(Subject(i, symbol, at, D(100), None, D(80)), "kospi", **kw)
+
+
+async def test_fill_reach_is_measured_from_the_same_history_call():
+    store = FakeStore([_no_target(fill=FILL)])
+    bars = _bars()
+    bars[-3]["high"] = "131"
+    tools = Kis(**{"005930": bars})
+    await _updater(store, tools).run(1, "r")
+    saved = store.saved[1]
+    assert len(tools.history()) == 1
+    assert saved.fill == FILL
+    assert saved.outcome.reach is None  # 판단 값으로는 판정할 수 없다
+    assert saved.outcome.fill_reach is Reach.TARGET
+    assert saved.outcome.fill_reach_date == DAYS[-3]
+
+
+async def test_target_without_fill_has_no_fill_result():
+    store = FakeStore([_no_target()])
+    await _updater(store, Kis()).run(1, "r")
+    saved = store.saved[1]
+    assert (saved.fill, saved.outcome.fill_reach) == (None, None)
+
+
+async def test_late_fill_is_measured_though_the_stock_is_up_to_date():
+    """소급 직후 — 종목은 최근 거래일까지 반영됐지만 채움 측정은 아직이다."""
+    store = FakeStore([_no_target()])
+    await _updater(store, Kis()).run(1, "r")
+    store.items[1] = dataclasses.replace(store.items[1], fill=FILL, fill_last_day=None)
+    tools = Kis()
+    result = await _updater(store, tools).run(2, "r")
+    assert len(tools.history()) == 1 and result.saved == 1
+    assert store.saved[1].fill == FILL
+
+
+async def test_measured_fill_makes_no_further_call():
+    store = FakeStore([_no_target(fill=FILL)])
+    await _updater(store, Kis()).run(1, "r")
+    tools = Kis()
+    result = await _updater(store, tools).run(2, "r")
+    assert tools.history() == [] and result.saved == 0
+
+
+async def test_excluded_decision_keeps_its_fill_without_a_result():
+    store = FakeStore([_no_target(fill=FILL)])
+    tools = Kis(**{"005930": _bars(DAYS[-5:])})
+    await _updater(store, tools).run(1, "r")
+    saved = store.saved[1]
+    assert saved.status is OutcomeStatus.EXCLUDED
+    assert (saved.fill, saved.outcome.fill_reach) == (FILL, None)

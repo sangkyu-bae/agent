@@ -10,7 +10,7 @@ Design Ref: stock-analysis-agents §4 — 플랫폼과 닿는 곳은 이 Protoco
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from datetime import date, datetime
 from decimal import Decimal
@@ -29,6 +29,7 @@ from src.domain.market_analysis.account import (
 from src.domain.market_analysis.entry_diagnostics import GateRow
 from src.domain.market_analysis.index_chart import IndexBar
 from src.domain.market_analysis.journal_recall import JournalCase
+from src.domain.market_analysis.level_fill import BackfillCandidate, FillLevels
 from src.domain.market_analysis.macro_brief import MarketBrief
 from src.domain.market_analysis.outcome_run import (
     OutcomeDraft,
@@ -644,6 +645,22 @@ class OutcomeStore(Protocol):
         self, drafts: list[OutcomeDraft], now: datetime, request_id: str
     ) -> int:
         """한 종목의 결과를 한 트랜잭션으로 저장한 수."""
+        ...
+
+
+class FillBackfillStore(Protocol):
+    """ma-level-fill-outcome §3.7 — 서버 채움 값 소급 (저장소가 구현)."""
+
+    async def candidates(
+        self, since: datetime, request_id: str
+    ) -> list[BackfillCandidate]:
+        """since(UTC) 이후, 가격이 비었고 후보 기록이 없는 매수 판단."""
+        ...
+
+    async def save_fills(
+        self, fills: Mapping[int, FillLevels], now: datetime, request_id: str
+    ) -> int:
+        """채움 값이 아직 없는 행에만 저장한 수. 측정 열은 비운다."""
         ...
 
 

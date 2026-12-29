@@ -4,6 +4,9 @@ Design Ref: ma-outcome-tracking §2.2, §3.5, §6
 - LLM 을 쓰지 않는다. 종목당 일봉 1회, 과거 판단의 첫 측정만 원주가 1회 추가 (D-4).
 - 한 종목의 실패·지연은 그 종목만 남기고 다음 실행에서 다시 시도한다 (Plan FR-06).
 - 최근 거래일까지 반영된 종목은 조회하지 않는다 — 재실행해도 값이 같다 (Plan SC-3).
+
+Design Ref: ma-level-fill-outcome §3.6 — 받은 일봉으로 채운 가격 기준 도달도 같이 본다.
+조회는 늘지 않는다. 채움 측정이 뒤처진 종목만 한 번 더 조회 대상에 남는다.
 """
 
 from __future__ import annotations
@@ -343,8 +346,13 @@ def _pending(
     return {
         symbol: items
         for symbol, items in groups.items()
-        if any(t.last_day != market.latest for t in items)
+        if any(t.last_day != market.latest or _fill_stale(t, market) for t in items)
     }
+
+
+def _fill_stale(target: TrackTarget, market: _Market) -> bool:
+    """채움 값이 있는데 채움 측정이 최근 거래일까지 오지 않았다 (소급 직후 등)."""
+    return target.fill is not None and target.fill_last_day != market.latest
 
 
 def _with_board(
@@ -379,6 +387,7 @@ def _draft(
         bars=bars,
         index_closes=market.closes_of(target.board),
         trading_days=market.days,
+        fill=target.fill,
     )
     finished = outcome.done and not _awaits_board(target, base, market)
     status = OutcomeStatus.DONE if finished else OutcomeStatus.TRACKING
@@ -412,6 +421,7 @@ def _to_draft(
         outcome=outcome,
         status=status,
         status_reason=reason,
+        fill=target.fill,
     )
 
 
