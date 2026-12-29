@@ -333,3 +333,43 @@ def test_level_candidates_modes_are_valid(mode):
 
 def test_unknown_level_candidates_mode_is_rejected():
     assert "level_candidates_mode" in _errors(level_candidates_mode="on")
+
+
+# ma-high-position §3.2 — 고점 대비 위치 모드 · 체제별 기준 · 최소 봉 수 (S2)
+
+
+def test_high_position_defaults():
+    s = MarketAnalysisSetting.defaults()
+    assert s.high_position_mode == "shadow"
+    assert s.high_position_by_regime == {
+        "neutral": Decimal("70"),
+        "bear": Decimal("70"),
+        "strong_bear": Decimal("70"),
+    }
+
+
+@pytest.mark.parametrize(("mode", "ok"), [("off", 1), ("live", 1), ("on", 0)])
+def test_high_position_mode(mode, ok):
+    assert ("high_position_mode" not in _errors(high_position_mode=mode)) is bool(ok)
+
+
+@pytest.mark.parametrize(
+    ("by_regime", "ok"),
+    [
+        ({}, True),  # 모든 체제에서 판정 안 함
+        ({"bull": Decimal("30")}, True),
+        ({"bull": Decimal("95")}, True),
+        ({"bull": Decimal("29")}, False),
+        ({"bull": Decimal("96")}, False),
+        ({"crash": Decimal("70")}, False),
+    ],
+)
+def test_high_position_by_regime(by_regime, ok):
+    errors = _errors(high_position_by_regime=by_regime)
+    assert ("high_position_by_regime" not in errors) is ok
+
+
+@pytest.mark.parametrize(("bars", "ok"), [(59, 0), (60, 1), (250, 1), (251, 0)])
+def test_high_position_min_bars(bars, ok):
+    errors = _errors(judgement_params={"high_position_min_bars": bars})
+    assert ("judgement_params" not in errors) is bool(ok)

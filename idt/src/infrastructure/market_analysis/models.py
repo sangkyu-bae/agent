@@ -283,6 +283,21 @@ class MaSettingModel(Base):
         default="shadow",
         comment="가격 후보 모드 off|shadow|live",
     )
+    # ma-high-position §3.3 (V125)
+    high_position_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="고점 대비 위치 모드 off|shadow|live",
+    )
+    high_position_by_regime: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+        comment=(
+            "체제별 고점 대비 최소 비율(%) {체제: 값} "
+            "(NULL이면 기본값, 없는 체제는 판정 안 함)"
+        ),
+    )
     # ma-regime-price-limits §3.2 (V116)
     min_rr_by_regime: Mapped[dict | None] = mapped_column(
         JSON,
