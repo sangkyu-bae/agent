@@ -4,6 +4,9 @@ Design Ref: ma-outcome-tracking §3.2
 - 같은 종목·같은 기준일은 마지막 판단 1건으로 센다(`n`). 원래 건수는 `raw_n`.
 - 고른 기간의 값이 확정된 행만 그룹에 들어간다. 빈 그룹의 값은 0 이 아니라 None.
 - 숫자와 표본 수만 낸다. 기준을 바꾸라는 권장은 하지 않는다.
+
+Design Ref: ma-level-fill-outcome §3.8 — 서버가 가격을 채웠을 판단의 도달과 수익률을
+따로 낸다. 기존 도달 줄(`reach`)과 섞지 않는다.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from src.domain.market_analysis.entry_diagnostics import normalize_reason
+from src.domain.market_analysis.level_fill import FillLevels, FillSource, combine
 from src.domain.market_analysis.outcome import (
     HORIZONS,
     HorizonResult,
@@ -66,6 +70,9 @@ class OutcomeRow:
     base_date: date | None = None
     horizons: Mapping[int, HorizonResult] = field(default_factory=dict)
     reach: Reach | None = None
+    fill: FillLevels | None = None
+    """서버가 채웠을 가격 — 판단 당시 기록 또는 소급 값."""
+    fill_reach: Reach | None = None
 
 
 _Keys = Callable[[OutcomeRow], Iterable[str]]
@@ -105,6 +112,7 @@ def summarize_outcomes(
         "by_regime": every.split(lambda r: (r.regime or UNKNOWN,)),
         "devices": _devices(view, setting),
         "reach": _reach_counts(view.unique),
+        "level_fill": _level_fill(view),
         "missed": _extremes(skipped, missed=True),
         "avoided": _extremes(skipped, missed=False),
     }
@@ -263,6 +271,56 @@ def _reach_counts(rows: Sequence[OutcomeRow]) -> dict[str, int]:
         else:
             out["no_levels"] += 1
     return out
+
+
+# ── 서버 후보로 채웠다면 ───────────────────────────────────────────────────
+
+
+def _level_fill(view: _View) -> dict[str, Any]:
+    """채움 판단의 도달과, 가격 조건 통과·미통과 그룹의 수익률 (Plan FR-08)."""
+    rows = [
+        r
+        for r in view.unique
+        if r.fill is not None and r.status != OutcomeStatus.EXCLUDED
+    ]
+    passed = [r for r in rows if _price_ok(r) is True]
+    return {
+        "n": len(rows),
+        "backfilled": sum(1 for r in rows if _backfilled(r)),
+        "reach": _fill_reach(rows),
+        "reach_price_ok": _fill_reach(passed),
+        "price_ok": view.group("price_ok", lambda r: _price_ok(r) is True),
+        "price_fail": view.group("price_fail", lambda r: _price_ok(r) is False),
+    }
+
+
+def _price_ok(row: OutcomeRow) -> bool | None:
+    if row.fill is None or row.status == OutcomeStatus.EXCLUDED:
+        return None
+    return row.fill.price_ok
+
+
+def _backfilled(row: OutcomeRow) -> bool:
+    return row.fill is not None and row.fill.source is FillSource.BACKFILL
+
+
+def _fill_reach(rows: Sequence[OutcomeRow]) -> dict[str, int]:
+    """invalid — 조합해도 한쪽이 비거나 목표가 > 판단가 > 손절가가 아니다."""
+    out = {**{r.value: 0 for r in Reach}, "waiting": 0, "invalid": 0}
+    for row in rows:
+        if row.fill_reach is not None:
+            out[str(row.fill_reach)] += 1
+        elif _fill_has_levels(row):
+            out["waiting"] += 1
+        else:
+            out["invalid"] += 1
+    return out
+
+
+def _fill_has_levels(row: OutcomeRow) -> bool:
+    if row.fill is None:
+        return False
+    return has_levels(row.price, *combine(row.target, row.stop, row.fill))
 
 
 # ── 놓친 기회 · 회피한 손실 ────────────────────────────────────────────────

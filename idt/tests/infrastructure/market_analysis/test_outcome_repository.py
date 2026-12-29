@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from src.domain.market_analysis.level_fill import FillLevels, FillSource
 from src.domain.market_analysis.outcome import (
     HorizonResult,
     HorizonState,
@@ -138,7 +139,17 @@ async def test_abandoned_finish_lets_auto_start_again(factory):
 # ── R4 저장 ────────────────────────────────────────────────────────────────
 
 
-def _draft(decision_id=1, *, raw="100", board="kospi", ret="5", status=None):
+def _draft(
+    decision_id=1,
+    *,
+    raw="100",
+    board="kospi",
+    ret="5",
+    status=None,
+    fill=None,
+    fill_reach=None,
+    fill_reach_date=None,
+):
     return OutcomeDraft(
         decision_id=decision_id,
         symbol="005930",
@@ -156,8 +167,11 @@ def _draft(decision_id=1, *, raw="100", board="kospi", ret="5", status=None):
             },
             reach=Reach.STOP,
             reach_date=date(2026, 12, 14),
+            fill_reach=fill_reach,
+            fill_reach_date=fill_reach_date,
         ),
         status=status or OutcomeStatus.TRACKING,
+        fill=fill,
     )
 
 
@@ -188,7 +202,9 @@ async def test_unknown_board_does_not_erase_a_known_one(factory):
 # ── R5 대상 ────────────────────────────────────────────────────────────────
 
 
-async def _decision(factory, decision_id, *, kind="buy", price="100", report_id=None):
+async def _decision(
+    factory, decision_id, *, kind="buy", price="100", report_id=None, gate=None
+):
     async with factory() as s, s.begin():
         s.add(
             MaDecisionModel(
@@ -200,6 +216,7 @@ async def _decision(factory, decision_id, *, kind="buy", price="100", report_id=
                 target_price=D("110"),
                 stop_loss=D("90"),
                 report_id=report_id,
+                gate=gate,
                 provisional=False,
                 created_at=NOW,
             )
@@ -401,3 +418,122 @@ async def test_run_state_as_of_is_the_newest_saved_day_not_the_last_run(factory)
     state = await repo.run_state(STALE, "r")
     assert state["last"]["last_day"] is None
     assert state["as_of"] == (await _rows(factory))[0].last_day.isoformat()
+
+
+# ── 채움 값 (ma-level-fill-outcome §3.5) ───────────────────────────────────
+
+GATE_FILL = FillLevels(D("130"), None, False, FillSource.GATE)
+GATE = {
+    "level_candidates": {
+        "mode": "shadow",
+        "fill": {"target": "130", "stop": None},
+        "price_ok": False,
+    }
+}
+
+
+async def _backfill(factory, decision_id, *, target="125", stop=None, ok=True):
+    """소급 명령이 쓰는 값 — 채움 값만 넣고 측정 열은 비운다."""
+    async with factory() as s, s.begin():
+        row = await s.get(MaDecisionOutcomeModel, decision_id)
+        row.fill_target = None if target is None else D(target)
+        row.fill_stop = None if stop is None else D(stop)
+        row.fill_source, row.fill_price_ok = "backfill", ok
+        row.fill_reach, row.fill_reach_date, row.fill_last_day = None, None, None
+
+
+async def test_save_without_fill_only_marks_the_measured_day(factory):
+    await _repo(factory).save([_draft()], NOW, "r")
+    (row,) = await _rows(factory)
+    assert (row.fill_target, row.fill_stop, row.fill_source) == (None, None, None)
+    assert (row.fill_price_ok, row.fill_reach, row.fill_reach_date) == (None,) * 3
+    assert row.fill_last_day == TODAY
+
+
+async def test_save_stores_the_fill_and_its_reach(factory):
+    draft = _draft(
+        fill=GATE_FILL, fill_reach=Reach.TARGET, fill_reach_date=date(2026, 12, 15)
+    )
+    await _repo(factory).save([draft], NOW, "r")
+    (row,) = await _rows(factory)
+    assert (row.fill_target, row.fill_stop, row.fill_source) == (D(130), None, "gate")
+    assert row.fill_price_ok is False
+    assert (row.fill_reach, row.fill_reach_date) == ("target", date(2026, 12, 15))
+    assert (row.reach, row.reach_date) == ("stop", date(2026, 12, 14))  # 그대로
+
+
+async def test_target_fill_comes_from_the_gate_record(factory):
+    await _decision(factory, 1, gate=GATE)
+    await _decision(factory, 2, gate={"reasons": ["PRICE_LEVELS_MISSING"]})
+    await _decision(factory, 3)
+    first, second, third = await _repo(factory).targets("r")
+    assert (first.fill, first.fill_last_day) == (GATE_FILL, None)
+    assert second.fill is None and third.fill is None
+
+
+async def test_target_fill_falls_back_to_the_stored_backfill(factory):
+    await _decision(factory, 1)
+    repo = _repo(factory)
+    await repo.save([_draft(1)], NOW, "r")
+    await _backfill(factory, 1, target=None, stop="92", ok=None)
+    (target,) = await repo.targets("r")
+    assert target.fill == FillLevels(None, D(92), None, FillSource.BACKFILL)
+    assert target.fill_last_day is None
+
+
+async def test_gate_record_wins_over_a_stored_backfill(factory):
+    await _decision(factory, 1, gate=GATE)
+    repo = _repo(factory)
+    await repo.save([_draft(1)], NOW, "r")
+    await _backfill(factory, 1)
+    (target,) = await repo.targets("r")
+    assert target.fill == GATE_FILL
+
+
+async def test_finished_backfill_is_a_target_once(factory):
+    """Plan FR-07 — 끝난 판단도 소급분이면 채움 측정 전까지 대상이다."""
+    for i in (1, 2, 3):
+        await _decision(factory, i)
+    repo = _repo(factory)
+    done = OutcomeStatus.DONE
+    await repo.save([_draft(i, status=done) for i in (1, 2, 3)], NOW, "r")
+    await _backfill(factory, 1)
+    await _backfill(factory, 2)
+    assert [t.subject.decision_id for t in await repo.targets("r")] == [1, 2]
+
+    fill = FillLevels(D(125), None, True, FillSource.BACKFILL)
+    await repo.save([_draft(1, status=done, fill=fill)], NOW, "r")
+    assert [t.subject.decision_id for t in await repo.targets("r")] == [2]
+
+
+async def test_finished_gate_fill_is_not_measured_again(factory):
+    await _decision(factory, 1, gate=GATE)
+    repo = _repo(factory)
+    await repo.save([_draft(1, status=OutcomeStatus.DONE, fill=GATE_FILL)], NOW, "r")
+    assert await repo.targets("r") == []
+
+
+async def test_outcome_rows_carry_the_fill_and_its_reach(factory):
+    await _buy(factory, 1, target_price=None, gate=GATE)
+    await _buy(factory, 2, target_price=None)
+    await _buy(factory, 3)
+    await _buy(factory, 4, target_price=None, gate=GATE)  # 결과가 아직 없다
+    repo = _repo(factory)
+    hit = date(2026, 12, 15)
+    await repo.save(
+        [
+            _draft(1, fill=GATE_FILL, fill_reach=Reach.TARGET, fill_reach_date=hit),
+            _draft(2),
+            _draft(3),
+        ],
+        NOW,
+        "r",
+    )
+    await _backfill(factory, 2, target="125", ok=True)
+    rows = await repo.outcome_rows(since=None, include_provisional=True, request_id="r")
+    first, second, third, fourth = rows
+    assert (first.fill, first.fill_reach) == (GATE_FILL, Reach.TARGET)
+    assert second.fill == FillLevels(D(125), None, True, FillSource.BACKFILL)
+    assert second.fill_reach is None
+    assert (third.fill, third.fill_reach) == (None, None)
+    assert (fourth.fill, fourth.fill_reach, fourth.status) == (GATE_FILL, None, None)

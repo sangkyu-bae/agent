@@ -34,6 +34,7 @@ _ALTERS = (
     _MIGRATION / "V118__ma_setting_position_sizing.sql",
     _MIGRATION / "V119__ma_setting_extra_confirmation.sql",
     _MIGRATION / "V123__ma_setting_level_candidates.sql",
+    _MIGRATION / "V124__ma_decision_outcome_level_fill.sql",
 )
 
 EXPECTED_TABLES = {

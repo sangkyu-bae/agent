@@ -20,13 +20,13 @@ import {
   OUTCOME_RUN_STATUS_LABELS,
   REGIME_LABELS,
   type OutcomeAxis,
-  type OutcomeGroup,
   type OutcomeHorizon,
   type OutcomePeriod,
   type OutcomeStats,
 } from '@/types/marketAnalysis';
-import { formatPctPoint, formatRate, marketAnalysisErrorMessage } from '@/utils/marketAnalysis';
+import { marketAnalysisErrorMessage, outcomeGroupLine } from '@/utils/marketAnalysis';
 import { cn } from '@/utils/cn';
+import OutcomeLevelFill from './OutcomeLevelFill';
 import { ExtremeLists, GroupTable, OutcomeDeviceTable } from './OutcomeTables';
 import { Card, Empty, ErrorBox, Loading } from './parts';
 
@@ -167,6 +167,7 @@ const Body = ({ query }: { query: ReturnType<typeof useMarketOutcomeStats> }) =>
       ) : (
         <>
           <Overall data={data} />
+          <OutcomeLevelFill data={data.level_fill} />
           <Choice
             label="성과 기준"
             options={OUTCOME_AXES}
@@ -203,22 +204,17 @@ const RunNote = ({ run }: { run: OutcomeStats['run'] }) => {
   return <p className="text-xs text-warning">마지막 갱신: {parts.join(' · ')}</p>;
 };
 
-const upRate = (value: number | null) => (value === null ? '-' : `${value.toFixed(1)}%`);
-
-const groupLine = (label: string, g: OutcomeGroup) =>
-  `${label} ${g.n}건 · 중앙값 ${formatRate(g.median)} · 평균 ${formatRate(g.avg)} · 상승 ${upRate(g.up_rate)} · 지수 대비 ${formatPctPoint(g.excess_median)}`;
-
 const Overall = ({ data }: { data: OutcomeStats }) => {
   const r = data.reach;
   return (
     <ul className="space-y-1">
       <li>
-        {groupLine('전체', data.overall)}
+        {outcomeGroupLine('전체', data.overall)}
         {data.overall.sample_short && <span className="ml-1 text-xs text-fg-subtle">· 표본 부족</span>}
       </li>
       {data.by_decision.map((g) => (
         <li key={g.key} className="text-fg-muted">
-          {groupLine(OUTCOME_DECISION_LABELS[g.key] ?? g.key, g)}
+          {outcomeGroupLine(OUTCOME_DECISION_LABELS[g.key] ?? g.key, g)}
         </li>
       ))}
       <li className="text-fg-muted">
