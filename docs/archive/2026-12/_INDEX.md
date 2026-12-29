@@ -43,6 +43,7 @@
 | builder-save-robustness | completed | 98.5% (Structural 100 · Functional 97 · Contract 97 · Runtime 100, Act 0회, SC 7/7, 에이전트 생성·수정·삭제 세션 응답 전 커밋(`scope="function"`)으로 연속 수정 500·직후 조회 옛 상태 해소(실서버 재현으로 원인 확정, TestClient 는 재현 불가), worker_id 중복 제거, 지침 상한 8,000 도메인 상수 하나, 목록 조회 실패 시 위저드 초안 보류·다시 시도, 저장 후 [목록으로]·[테스트하기], 마이그레이션 0, PR #285) | 2026-12-12 | [builder-save-robustness/](builder-save-robustness/) |
 | ma-missing-price-levels | completed | 98.8% (Check 95% → Act-1 Minor 8, SC 8/8, 12월 누락 12건 재계산 후보 12/12·채워도 진입 0, 회차 #1524 기록·화면 확인, PR #294) | 2026-12-23 | [ma-missing-price-levels/](ma-missing-price-levels/) |
 | ma-outcome-tracking | completed | 정적 100% · 실행 포함 91.3% (Check 98.6% → Act-1 G-1·G-5·G-8, SC 8/8, 로컬 109건 채움·KIS 대조 5/5, 화면 확인, PR #292·#293) | 2026-12-24 | [ma-outcome-tracking/](ma-outcome-tracking/) |
+| ma-high-position | completed | 정적 99.3% (Structural 100 · Functional 98 · Contract 100, Act-1 Minor 8, SC 8/8, 107건 재현 일치, 회차 #1590 기록·화면 확인, 추가 차단 0건, PR #299) | 2026-12-29 | [ma-high-position/](ma-high-position/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -228,3 +229,6 @@
 | ma-outcome-tracking | 실데이터의 액면분할 사례 미확인(로컬에 없음). 배포는 V122 → 백엔드 → 프론트 → '지금 갱신' 1회 | 확인·배포 | 배포 시 |
 | ma-outcome-tracking | 관심종목 목록 표가 1536px 폭에서 '체제' 열이 잘림(가로 스크롤) | 화면 | 목록 표 손볼 때 |
 | ma-outcome-tracking | `index_chart._load` 61줄(40줄 규칙 초과, 기존 본문 이동), 갱신 중 회차 시작 시 KIS 한도 미확인 | 경미 | 주변 수정 시 |
+| ma-high-position | live 전환 판단 — Plan §4.2 의 세 조건(20거래일 결과가 막힘 대상·비대상 각 20건 이상 등)과 판단 장치 표의 추가 차단 수로 본다. 2026-12-29 까지 추가 차단 0건 | 설정 결정 | 20거래일 표본이 쌓인 뒤 |
+| ma-high-position | 판단 장치 표의 '적용 건수' 열 (Plan 범위 밖) | 후속 후보 | 표 손볼 때 |
+| ma-high-position | 배포는 V124 → V125 → 백엔드 → 프론트 | 배포 | 배포 시 |

@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-26
 > **Status**: Draft
-> **Planning Doc**: [ma-high-position.plan.md](../../01-plan/features/ma-high-position.plan.md)
+> **Planning Doc**: [ma-high-position.plan.md](ma-high-position.plan.md)
 
 ---
 
@@ -381,7 +381,7 @@ V124 는 `ma-level-fill-outcome` 이 쓴다. 두 파일은 서로 다른 테이�
 3. [x] 도메인 판정 → 조립 → 설정 필드·검증 → 판단 연결
 4. [x] V125·모델·저장소·API → 장치 표
 5. [x] 프론트 타입·카드·근거·라벨
-6. [x] E1 재현, E2 로컬 V125 적용 (E3 장중 회차·E4 화면 확인은 병합 뒤)
+6. [x] E1 재현, E2 로컬 V125 적용 (E3 장중 회차·E4 화면 확인은 2026-12-29 병합 뒤 완료)
 
 커밋은 사용자가 요청할 때 한다. 분리와 기능이 섞이지 않게 2번이 끝나면 먼저 커밋 여부를 묻는다.
 

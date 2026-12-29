@@ -249,7 +249,7 @@ idt_front/src/{types,utils}/marketAnalysis.ts, pages/MarketAnalysisPage/Settings
 1. [ ] `/pdca design ma-high-position` — 함수 분리 방식 3안 비교, 최소 봉 수 결정
 2. [ ] 구현: 분리 커밋 → 판정·연결 → 설정·V125 → 프론트
 3. [ ] 과거 재현 대조, 로컬 V125 적용
-4. [ ] 병합 뒤 평일 장중 회차와 화면 확인
+4. [x] 병합 뒤 평일 장중 회차와 화면 확인 (2026-12-29, 회차 #1590)
 
 배포 순서: V125 → 백엔드 → 프론트. 매수 지침과 MCP 서버 변경은 없다.
 
