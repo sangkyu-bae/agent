@@ -338,6 +338,8 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   extra_confirmation_mode: 'shadow',
   extra_confirmation_by_regime: { strong_bull: 0, bull: 0, neutral: 0, bear: 1, strong_bear: 1 },
   level_candidates_mode: 'shadow',
+  high_position_mode: 'shadow',
+  high_position_by_regime: { neutral: 70, bear: 70, strong_bear: 70 },
   fundamental_server_mode: 'shadow',
   position_sizing_mode: 'shadow',
   reduced_slot_weight: 0.5,
