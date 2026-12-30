@@ -31,6 +31,8 @@ from src.api.source_viewer_di import (
 # firewall-admin-console §9.2 — 방화벽 관리 조립 접근자. 기능 제거 시 이 import 와
 # wire·close 호출 각 1곳을 지운다. 끄기만 할 때는 FIREWALL_ADMIN_ENABLED=false(기본).
 from src.api.firewall_admin_di import close_firewall_admin, wire_firewall_admin
+# windows-desktop-agent §9.1 — PC 작업 조립. 기능 제거 시 이 import 와 사용처 두 곳을 지운다.
+from src.api.desktop_agent_di import LOG_EXCLUDED_PREFIXES, wire_desktop_agent
 # stock-analysis-agents §2.1 — 시장 분석 조립 접근자. 기능 제거 시 이 import, wire 호출,
 # _market_analysis_platform, lifespan 의 start/close 각 1줄을 지운다.
 # 끄기만 할 때는 MARKET_ANALYSIS_ENABLED=false(기본).
@@ -6911,7 +6913,9 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app.add_middleware(RequestLoggingMiddleware, logger=logger)
+    app.add_middleware(
+        RequestLoggingMiddleware, logger=logger, body_excluded_prefixes=LOG_EXCLUDED_PREFIXES
+    )
     app.add_middleware(ExceptionHandlerMiddleware, logger=logger, debug=settings.debug)
 
     # Override dependencies
@@ -7518,6 +7522,8 @@ def create_app() -> FastAPI:
     wire_source_viewer(app, kb_uc_factory=_kb_uc_factory, get_session=get_session)
     # firewall-admin-console §6.3 — 킬스위치 on 일 때만 /api/v1/admin/firewall/* 등록
     wire_firewall_admin(app)
+    # windows-desktop-agent §4.1 — 킬스위치 on 일 때만 /api/v1/desktop/* 등록
+    wire_desktop_agent(app)
     # stock-analysis-agents §5 — 킬스위치 on 일 때만
     # /api/v1/market-analysis/* 등록 + 회차 조립
     wire_market_analysis(

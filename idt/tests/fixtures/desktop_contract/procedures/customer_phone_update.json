@@ -1,0 +1,16 @@
+{
+  "target": { "process": "PracticeApp", "window": "고객 관리" },
+  "params": [
+    { "name": "customer_no", "label": "고객번호", "type": "string", "pattern": "C[0-9]{4}", "required": true, "must_appear": true },
+    { "name": "phone", "label": "새 연락처", "type": "string", "pattern": "010-[0-9]{4}-[0-9]{4}", "required": true, "must_appear": true }
+  ],
+  "steps": [
+    { "op": "set_value", "target": { "automation_id": "txtCustomerNo" }, "value": "{customer_no}" },
+    { "op": "invoke", "target": { "automation_id": "btnSearch" } },
+    { "op": "expect", "target": { "automation_id": "lblCustomerNo" }, "equals": "{customer_no}" },
+    { "op": "set_value", "target": { "automation_id": "txtPhone" }, "value": "{phone}" },
+    { "op": "expect", "target": { "automation_id": "txtPhone" }, "equals": "{phone}" },
+    { "op": "invoke", "target": { "automation_id": "btnSave" }, "confirm": true },
+    { "op": "expect", "target": { "automation_id": "lblStatus" }, "equals": "저장되었습니다" }
+  ]
+}

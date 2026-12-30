@@ -519,3 +519,32 @@ class TestRequestLoggingMiddlewareContextBinding:
         inner = [l for l in self._logs(log_stream) if l["message"] == "Inner work"]
         assert len(inner) == 2
         assert inner[0]["request_id"] != inner[1]["request_id"]
+
+
+class TestBodyExcludedPrefixes:
+    """windows-desktop-agent 설계서 §7.2 — 지정한 경로만 본문과 쿼리를 기록하지 않는다."""
+
+    @staticmethod
+    def _logs(path: str, excluded: tuple[str, ...]) -> tuple[str, int]:
+        logger = MagicMock()
+        app = FastAPI()
+        app.add_middleware(RequestLoggingMiddleware, logger=logger, body_excluded_prefixes=excluded)
+
+        @app.post("/secret/a")
+        @app.post("/secretive")
+        async def _echo(request: Request):
+            return await request.json()
+
+        res = TestClient(app).post(f"{path}?q=QMARK", json={"text": "BMARK"})
+        assert res.json() == {"text": "BMARK"}
+        return str(logger.mock_calls), res.status_code
+
+    def test_excluded_path_logs_only_metadata(self):
+        logs, _ = self._logs("/secret/a", ("/secret",))
+        assert "QMARK" not in logs and "BMARK" not in logs
+        assert "/secret/a" in logs and "status_code=200" in logs and "process_time_ms" in logs
+
+    def test_other_paths_and_default_are_unchanged(self):
+        for path, excluded in (("/secretive", ("/secret",)), ("/secret/a", ())):
+            logs, _ = self._logs(path, excluded)
+            assert "QMARK" in logs and logs.count("BMARK") == 2

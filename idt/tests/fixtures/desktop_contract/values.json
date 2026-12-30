@@ -1,0 +1,257 @@
+[
+ {
+  "case": "ok",
+  "spec": {
+   "name": "no",
+   "label": "번호",
+   "type": "string",
+   "pattern": "C[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "C1023",
+  "request_text": null,
+  "problem": null
+ },
+ {
+  "case": "null",
+  "spec": {
+   "name": "no",
+   "label": "번호",
+   "type": "string",
+   "pattern": "C[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": null,
+  "request_text": null,
+  "problem": "missing"
+ },
+ {
+  "case": "blank",
+  "spec": {
+   "name": "no",
+   "label": "번호",
+   "type": "string",
+   "pattern": "C[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "  ",
+  "request_text": null,
+  "problem": "missing"
+ },
+ {
+  "case": "prefix only",
+  "spec": {
+   "name": "no",
+   "label": "번호",
+   "type": "string",
+   "pattern": "C[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "XC1023",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "suffix",
+  "spec": {
+   "name": "no",
+   "label": "번호",
+   "type": "string",
+   "pattern": "C[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "C10234",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "trailing newline",
+  "spec": {
+   "name": "no",
+   "label": "번호",
+   "type": "string",
+   "pattern": "C[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "C1023\n",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "alternation matches whole",
+  "spec": {
+   "name": "x",
+   "label": "구분",
+   "type": "string",
+   "pattern": "a|ab",
+   "required": true
+  },
+  "value": "ab",
+  "request_text": null,
+  "problem": null
+ },
+ {
+  "case": "fullwidth digits",
+  "spec": {
+   "name": "no",
+   "label": "번호",
+   "type": "string",
+   "pattern": "C[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "C１０２３",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "date ok",
+  "spec": {
+   "name": "d",
+   "label": "일자",
+   "type": "date",
+   "required": true
+  },
+  "value": "2026-12-29",
+  "request_text": null,
+  "problem": null
+ },
+ {
+  "case": "date impossible",
+  "spec": {
+   "name": "d",
+   "label": "일자",
+   "type": "date",
+   "required": true
+  },
+  "value": "2026-02-30",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "date format",
+  "spec": {
+   "name": "d",
+   "label": "일자",
+   "type": "date",
+   "required": true
+  },
+  "value": "2026/12/29",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "date short",
+  "spec": {
+   "name": "d",
+   "label": "일자",
+   "type": "date",
+   "required": true
+  },
+  "value": "2026-1-2",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "enum ok",
+  "spec": {
+   "name": "e",
+   "label": "종류",
+   "type": "enum",
+   "options": [
+    "문의",
+    "민원"
+   ],
+   "required": true
+  },
+  "value": "문의",
+  "request_text": null,
+  "problem": null
+ },
+ {
+  "case": "enum other",
+  "spec": {
+   "name": "e",
+   "label": "종류",
+   "type": "enum",
+   "options": [
+    "문의",
+    "민원"
+   ],
+   "required": true
+  },
+  "value": "상담",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "optional null",
+  "spec": {
+   "name": "o",
+   "label": "비고",
+   "type": "string",
+   "required": false
+  },
+  "value": null,
+  "request_text": null,
+  "problem": null
+ },
+ {
+  "case": "control char",
+  "spec": {
+   "name": "o",
+   "label": "비고",
+   "type": "string",
+   "required": false
+  },
+  "value": "a\tb",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "too long",
+  "spec": {
+   "name": "o",
+   "label": "비고",
+   "type": "string",
+   "required": false
+  },
+  "value": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+  "request_text": null,
+  "problem": "invalid_format"
+ },
+ {
+  "case": "in request",
+  "spec": {
+   "name": "ph",
+   "label": "연락처",
+   "type": "string",
+   "pattern": "010-[0-9]{4}-[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "010-1234-5678",
+  "request_text": "C1023 연락처 01012345678로 변경",
+  "problem": null
+ },
+ {
+  "case": "not in request",
+  "spec": {
+   "name": "ph",
+   "label": "연락처",
+   "type": "string",
+   "pattern": "010-[0-9]{4}-[0-9]{4}",
+   "required": true,
+   "must_appear": true
+  },
+  "value": "010-9999-9999",
+  "request_text": "C1023 연락처 바꿔줘",
+  "problem": "not_in_request"
+ }
+]

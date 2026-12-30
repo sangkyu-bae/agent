@@ -1,0 +1,7 @@
+{
+ "llm": {
+  "boundary": "external",
+  "model": "Fake 1",
+  "allowed": true
+ }
+}
