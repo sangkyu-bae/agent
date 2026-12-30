@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-29
 > **Status**: Draft
-> **Planning Doc**: [ma-candidate-selection.plan.md](../../01-plan/features/ma-candidate-selection.plan.md)
+> **Planning Doc**: [ma-candidate-selection.plan.md](ma-candidate-selection.plan.md)
 
 ---
 

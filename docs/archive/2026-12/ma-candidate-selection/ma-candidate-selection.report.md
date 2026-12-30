@@ -1,6 +1,6 @@
 # ma-candidate-selection Completion Report
 
-> **Status**: 1단계(측정 도구와 기준선) 완료, 병합 전. 2단계 판정은 새 기록 40거래일 뒤
+> **Status**: 1단계(측정 도구와 기준선) 완료, 병합(PR #306). 2단계 판정은 새 기록 40거래일 뒤
 >
 > **Project**: sangplusbot (idt)
 > **Author**: 배상규
@@ -52,7 +52,7 @@ Critical 0건, Important 2건·Minor 10건 모두 수정
 | SC-6 | Plan §1.3 과 다른 점과 이유 | ✅ | 분석 문서 §3.1. 원인 중 두 가지는 나눠 재지 않았다 |
 | SC-7 | 새 실패 0, 선별 결과 불변 | ✅ | §5 |
 
-**7/7 충족.** 거래량이 실제 회차에서 저장되는지는 병합 뒤에 확인한다(§4.1).
+**7/7 충족.** 거래량이 실제 회차에서 저장되는지는 병합 뒤 첫 회차에서 확인했다(§4.1).
 
 ## 1.5 Decision Record Summary
 
@@ -89,9 +89,9 @@ PRD 는 없다(Plan 부터 시작).
 
 | Phase | Document |
 |-------|----------|
-| Plan | [ma-candidate-selection.plan.md](../01-plan/features/ma-candidate-selection.plan.md) (v0.3) |
-| Design | [ma-candidate-selection.design.md](../02-design/features/ma-candidate-selection.design.md) (v0.4) |
-| Check | [ma-candidate-selection.analysis.md](../03-analysis/ma-candidate-selection.analysis.md) (v0.2) |
+| Plan | [ma-candidate-selection.plan.md](ma-candidate-selection.plan.md) (v0.3) |
+| Design | [ma-candidate-selection.design.md](ma-candidate-selection.design.md) (v0.4) |
+| Check | [ma-candidate-selection.analysis.md](ma-candidate-selection.analysis.md) (v0.2) |
 
 ---
 
@@ -128,10 +128,10 @@ PRD 는 없다(Plan 부터 시작).
 
 ### 4.1 병합 뒤 확인
 
-| 항목 | 방법 |
-|---|---|
-| 거래량 저장 | 첫 회차의 `ma_round_item.volume` 이 채워졌는지 |
-| 재현 일치율 100% | 거래량이 저장된 회차만 따로 표시되는 값. 100% 가 아니면 재현에 빠진 조건이 있다는 뜻이다 |
+| 항목 | 방법 | 결과 (2026-12-30 회차 1592) |
+|---|---|---|
+| 거래량 저장 | 첫 회차의 `ma_round_item.volume` 이 채워졌는지 | ✅ 73 / 73 |
+| 재현 일치율 100% | 거래량이 저장된 회차만 따로 표시되는 값. 100% 가 아니면 재현에 빠진 조건이 있다는 뜻이다 | ✅ 3 / 3 (회차 1개뿐이라 계속 확인) |
 
 확인 기간은 2026-12-30 에 시작했다. 병합과 백엔드 재시작 전에 실행된 회차는 거래량이 남지 않으며 일봉 거래량으로 대신한다. 탐색 기간의 일치율 95.9% 가 이 방식의 값이다.
 
@@ -180,7 +180,7 @@ PRD 는 없다(Plan 부터 시작).
 ### 6.2 Problem
 
 - 처음 측정한 이격 제외의 +1.58%p 는 0 을 넘었지만, 실제 회차 방식으로 재현하니 +0.71%p 로 줄고 구간에 0 이 들어갔다. 근사한 측정이 결론을 바꿀 수 있었다.
-- 설계는 거래량 저장을 먼저 병합하도록 권했지만 모든 모듈을 끝낸 뒤에도 병합하지 않았다. 확인 기간 첫날의 거래량을 놓칠 수 있다.
+- 설계는 거래량 저장을 먼저 병합하도록 권했지만 모든 모듈을 끝낸 뒤에도 병합하지 않았다. 확인 기간 첫날의 거래량을 놓칠 수 있었다(첫 회차 전에 병합해 실제로 놓치지는 않았다).
 - 설계대로 만들었어도 설계의 판정 방식이 느슨했다. 일치율로는 드러나지 않는 문제였다.
 
 ### 6.3 Try
@@ -192,9 +192,9 @@ PRD 는 없다(Plan 부터 시작).
 
 ## 7. Next Steps
 
-1. PR 병합
+1. ~~PR 병합~~ 완료(PR #306)
 2. 배포 순서: V126 → 백엔드. 순서가 바뀌면 회차 저장과 회차 상세 조회가 실패한다. 로컬 DB 에는 이미 적용됐다
-3. 백엔드 재시작 뒤 첫 회차에서 §4.1 확인
+3. 백엔드 재시작 뒤 첫 회차에서 §4.1 확인 — 완료(회차 1592)
 4. 거래일마다 회차 실행. 20일·40일이 쌓이면 아래 명령으로 확인
 
 ```bash
@@ -218,3 +218,4 @@ uv run python -m scripts.measure_candidate_selection --since 2026-12-30
 | Version | Date | Changes | Author |
 |---------|------|---------|--------|
 | 1.0 | 2026-12-30 | 1단계 완료 보고서 작성 | 배상규 |
+| 1.1 | 2026-12-30 | 병합 뒤 첫 회차 확인 결과 반영 | 배상규 |
