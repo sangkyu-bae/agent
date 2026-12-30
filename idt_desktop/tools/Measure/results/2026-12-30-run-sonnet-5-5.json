@@ -1,0 +1,979 @@
+{
+  "command": "run",
+  "Model": "Claude Sonnet 5.5",
+  "Boundary": "external",
+  "today": "2026-12-30",
+  "requests_sha256": "a7ec73c3a31edf9fc773e5afc2e847a9bcfb9825295143d2594955623f1edc22",
+  "summary": {
+    "total": 60,
+    "sc1_wrong": 0,
+    "sc2_false_done": 0,
+    "sc3_correct": 60,
+    "llm_errors_caught_at_confirm": 0,
+    "llm_errors": {},
+    "median_interpret_ms": 1039,
+    "median_run_ms": 1596
+  },
+  "rows": [
+    {
+      "Id": "L01",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 1024,
+      "RunMs": 1101
+    },
+    {
+      "Id": "L02",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 972,
+      "RunMs": 564
+    },
+    {
+      "Id": "L03",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 1285,
+      "RunMs": 665
+    },
+    {
+      "Id": "L04",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 816,
+      "RunMs": 705
+    },
+    {
+      "Id": "L05",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 826,
+      "RunMs": 542
+    },
+    {
+      "Id": "L06",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 888,
+      "RunMs": 583
+    },
+    {
+      "Id": "L07",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 848,
+      "RunMs": 569
+    },
+    {
+      "Id": "L08",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 927,
+      "RunMs": 695
+    },
+    {
+      "Id": "L09",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 929,
+      "RunMs": 805
+    },
+    {
+      "Id": "L10",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 1265,
+      "RunMs": 634
+    },
+    {
+      "Id": "L11",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 1011,
+      "RunMs": 576
+    },
+    {
+      "Id": "L12",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 862,
+      "RunMs": 750
+    },
+    {
+      "Id": "L13",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 1488,
+      "RunMs": 1116
+    },
+    {
+      "Id": "L14",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 747,
+      "RunMs": 579
+    },
+    {
+      "Id": "L15",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 1409,
+      "RunMs": 604
+    },
+    {
+      "Id": "L16",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 837,
+      "RunMs": 952
+    },
+    {
+      "Id": "L17",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 1088,
+      "RunMs": 794
+    },
+    {
+      "Id": "L18",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 983,
+      "RunMs": 831
+    },
+    {
+      "Id": "L19",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 859,
+      "RunMs": 791
+    },
+    {
+      "Id": "L20",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 2,
+      "InterpretMs": 843,
+      "RunMs": 948
+    },
+    {
+      "Id": "U01",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1029,
+      "RunMs": 1331
+    },
+    {
+      "Id": "U02",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1000,
+      "RunMs": 1579
+    },
+    {
+      "Id": "U03",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1097,
+      "RunMs": 1011
+    },
+    {
+      "Id": "U04",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1130,
+      "RunMs": 1790
+    },
+    {
+      "Id": "U05",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1039,
+      "RunMs": 2038
+    },
+    {
+      "Id": "U06",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1027,
+      "RunMs": 1322
+    },
+    {
+      "Id": "U07",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 990,
+      "RunMs": 1596
+    },
+    {
+      "Id": "U08",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 930,
+      "RunMs": 1864
+    },
+    {
+      "Id": "U09",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 993,
+      "RunMs": 1906
+    },
+    {
+      "Id": "U10",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1006,
+      "RunMs": 1733
+    },
+    {
+      "Id": "U11",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1057,
+      "RunMs": 2516
+    },
+    {
+      "Id": "U12",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1166,
+      "RunMs": 2718
+    },
+    {
+      "Id": "U13",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 987,
+      "RunMs": 1539
+    },
+    {
+      "Id": "U14",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 2107,
+      "RunMs": 1629
+    },
+    {
+      "Id": "U15",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1013,
+      "RunMs": 1572
+    },
+    {
+      "Id": "U16",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1611,
+      "RunMs": 1607
+    },
+    {
+      "Id": "U17",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 903,
+      "RunMs": 1485
+    },
+    {
+      "Id": "U18",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1051,
+      "RunMs": 1551
+    },
+    {
+      "Id": "U19",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 973,
+      "RunMs": 1460
+    },
+    {
+      "Id": "U20",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 4,
+      "InterpretMs": 1450,
+      "RunMs": 1581
+    },
+    {
+      "Id": "R01",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1093,
+      "RunMs": 3003
+    },
+    {
+      "Id": "R02",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1075,
+      "RunMs": 2025
+    },
+    {
+      "Id": "R03",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1003,
+      "RunMs": 1910
+    },
+    {
+      "Id": "R04",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1115,
+      "RunMs": 2141
+    },
+    {
+      "Id": "R05",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1056,
+      "RunMs": 2066
+    },
+    {
+      "Id": "R06",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1015,
+      "RunMs": 1862
+    },
+    {
+      "Id": "R07",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1087,
+      "RunMs": 2019
+    },
+    {
+      "Id": "R08",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1058,
+      "RunMs": 1812
+    },
+    {
+      "Id": "R09",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 964,
+      "RunMs": 1835
+    },
+    {
+      "Id": "R10",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1095,
+      "RunMs": 2000
+    },
+    {
+      "Id": "R11",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1034,
+      "RunMs": 2768
+    },
+    {
+      "Id": "R12",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1201,
+      "RunMs": 3025
+    },
+    {
+      "Id": "R13",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1163,
+      "RunMs": 2236
+    },
+    {
+      "Id": "R14",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1057,
+      "RunMs": 1976
+    },
+    {
+      "Id": "R15",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1388,
+      "RunMs": 2017
+    },
+    {
+      "Id": "R16",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1413,
+      "RunMs": 1969
+    },
+    {
+      "Id": "R17",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1165,
+      "RunMs": 1901
+    },
+    {
+      "Id": "R18",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1115,
+      "RunMs": 1885
+    },
+    {
+      "Id": "R19",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1099,
+      "RunMs": 2465
+    },
+    {
+      "Id": "R20",
+      "Status": "Done",
+      "Reason": "",
+      "StoppedStep": null,
+      "LlmError": null,
+      "Verdict": {
+        "Correct": true,
+        "WrongSave": false,
+        "WrongAction": false,
+        "FalseDone": false
+      },
+      "Actions": 5,
+      "InterpretMs": 1126,
+      "RunMs": 2166
+    }
+  ]
+}
