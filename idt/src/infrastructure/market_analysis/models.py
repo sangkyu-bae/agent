@@ -421,6 +421,9 @@ class MaRoundItemModel(Base):
         nullable=False,
         comment="queued|analyzing|done|failed|over_cap|duplicate|held",
     )
+    volume: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, comment="선별 때 쓴 순위 거래량 (모르면 NULL)"
+    )
     error: Mapped[str | None] = mapped_column(
         String(500), nullable=True, comment="실패 사유"
     )
