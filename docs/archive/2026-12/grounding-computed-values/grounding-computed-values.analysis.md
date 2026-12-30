@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (idt 백엔드)
 > **Analyst**: 배상규
 > **Date**: 2026-12-04
-> **Design Doc**: [grounding-computed-values.design.md](../02-design/features/grounding-computed-values.design.md)
+> **Design Doc**: [grounding-computed-values.design.md](grounding-computed-values.design.md)
 > **대상 코드**: master `32c2950` (PR #238)
 
 ---
