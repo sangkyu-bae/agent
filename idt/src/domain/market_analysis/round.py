@@ -176,6 +176,9 @@ class RoundItemDraft:
     name: str
     signals: tuple[dict[str, Any], ...]
     status: str
+    volume: int | None = None
+    """선별 때 쓴 순위 거래량. 나중에 같은 순서를 재현하려고 남긴다
+    (ma-candidate-selection §3.1)."""
 
 
 @dataclass(frozen=True)

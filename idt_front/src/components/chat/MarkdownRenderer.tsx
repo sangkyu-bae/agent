@@ -1,6 +1,5 @@
 import { memo, useMemo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import type { PluggableList } from 'unified';
 import { FileText } from 'lucide-react';
@@ -10,6 +9,7 @@ import { useDocumentPreviewStore } from '@/store/documentPreviewStore';
 import { FILE_PREVIEW_TRIGGER } from '@/types/filePreview';
 import type { CitationRow } from '@/utils/citationView';
 import { previewKindOf } from '@/utils/previewKind';
+import { gfmPlugin } from '@/utils/markdownPlugins';
 import { remarkCitationRefs } from '@/utils/remarkCitationRefs';
 import AuthenticatedImage from './AuthenticatedImage';
 import CitationRef from './CitationRef';
@@ -147,7 +147,7 @@ const components: Components = {
   strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
 };
 
-const BASE_PLUGINS: PluggableList = [remarkGfm, remarkBreaks];
+const BASE_PLUGINS: PluggableList = [gfmPlugin, remarkBreaks];
 
 /**
  * answer-citation-verification §5.3 — 인용이 있는 메시지만 [n] 플러그인과 sup 매핑을 더한다.

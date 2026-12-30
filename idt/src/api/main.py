@@ -21,6 +21,7 @@ load_dotenv()
 
 
 from src.config import settings
+from src.api.clients_di import get_es_client, get_qdrant_client
 # source-passage-viewer §11.2 #5 — 원문 뷰어 조립 접근자. 기능 제거 시 이 import 와
 # wire 호출 1곳·주입 4곳(sink 3, enricher 1)을 지운다. 끄기만 할 때는 SOURCE_VIEWER_ENABLED=false.
 from src.api.source_viewer_di import (
@@ -7617,12 +7618,14 @@ def create_app() -> FastAPI:
             logger=StructuredLogger("doc_browse.list"),
         )
 
+    # main-di-split §3.3 (D-5): 클라이언트는 앱 수명으로 공유하고 세션만 요청마다 만든다.
+    # Plan SC-1: 첫 요청에서 중복 생성되지 않도록 조립 시점에 만든다.
+    _doc_browse_qdrant = get_qdrant_client()
+    _doc_browse_es = get_es_client()
+
     def _get_chunks_uc_factory():
         return GetChunksUseCase(
-            qdrant_client=AsyncQdrantClient(
-                host=settings.qdrant_host,
-                port=settings.qdrant_port,
-            ),
+            qdrant_client=_doc_browse_qdrant,
             logger=StructuredLogger("doc_browse.chunks"),
         )
 
@@ -7653,20 +7656,11 @@ def create_app() -> FastAPI:
             logger=StructuredLogger("doc_browse.perm_service"),
         )
 
-        es_config_local = ElasticsearchConfig(
-            ES_HOST=settings.es_host,
-            ES_PORT=settings.es_port,
-            ES_SCHEME=settings.es_scheme,
-        )
-        es_client_local = ElasticsearchClient.from_config(es_config_local)
-        es_repo_local = ElasticsearchRepository(client=es_client_local, logger=StructuredLogger("doc_browse.es"))
+        es_repo_local = ElasticsearchRepository(client=_doc_browse_es, logger=StructuredLogger("doc_browse.es"))
 
         return DeleteDocumentUseCase(
             document_metadata_repo=metadata_repo,
-            qdrant_client=AsyncQdrantClient(
-                host=settings.qdrant_host,
-                port=settings.qdrant_port,
-            ),
+            qdrant_client=_doc_browse_qdrant,
             es_repo=es_repo_local,
             es_index=settings.es_index,
             permission_service=perm_service,

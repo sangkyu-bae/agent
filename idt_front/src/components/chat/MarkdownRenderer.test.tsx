@@ -72,4 +72,17 @@ describe('MarkdownRenderer', () => {
     const md = '결과는 다음과 같습니다:\n```sql\nSELECT *';
     expect(() => render(<MarkdownRenderer content={md} />)).not.toThrow();
   });
+
+  // 숫자 범위의 물결표가 취소선으로 바뀌어 '1~2월 … 3~6월'이 '12월 … 36월'로 읽히던 결함
+  it('물결표 한 개로 쓴 범위는 취소선으로 바꾸지 않는다', () => {
+    const md = '1~2월 값만 확인됩니다. 3~6월 값과 합계는 계산 결과입니다.';
+    const { container } = render(<MarkdownRenderer content={md} />);
+    expect(container.querySelector('del')).toBeNull();
+    expect(container).toHaveTextContent('1~2월 값만 확인됩니다. 3~6월 값과 합계는 계산 결과입니다.');
+  });
+
+  it('물결표 두 개로 감싼 글은 그대로 취소선이다', () => {
+    const { container } = render(<MarkdownRenderer content={'~~지운 글~~ 남은 글'} />);
+    expect(container.querySelector('del')).toHaveTextContent('지운 글');
+  });
 });

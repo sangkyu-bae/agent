@@ -108,6 +108,7 @@ class RoundRepository:
                 name=item.name,
                 signals=list(item.signals),
                 status=item.status,
+                volume=item.volume,
                 tokens=0,
                 cost_usd=Decimal("0"),
                 created_at=_now(),

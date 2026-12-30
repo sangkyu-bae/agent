@@ -679,6 +679,7 @@ class RoundRunner:
             name=candidate.name,
             signals=candidate.signals,
             status=status.value,
+            volume=candidate.volume,
         )
 
     async def _fail(
