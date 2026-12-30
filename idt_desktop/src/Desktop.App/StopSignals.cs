@@ -68,16 +68,20 @@ public sealed class StopSignals : IDisposable
             _ready.SetException(e as StopUnavailableException ?? new StopUnavailableException(StopUnavailableException.Hotkey));
             return;
         }
-        Dispatcher.Run();
-        Release(window);
+        Dispatcher.Run();   // 끝나면 WPF 가 창을 없앤다
     }
 
     private static void Release(HwndSource? window)
     {
         if (window is null) return;
+        Unregister(window);
+        window.Dispose();
+    }
+
+    private static void Unregister(HwndSource window)
+    {
         WTSUnRegisterSessionNotification(window.Handle);
         UnregisterHotKey(window.Handle, HotkeyId);
-        window.Dispose();
     }
 
     private nint OnMessage(nint handle, int message, nint w, nint l, ref bool handled)
@@ -110,13 +114,17 @@ public sealed class StopSignals : IDisposable
         }
     }
 
+    internal HwndSource WindowForTest => _window;
+
     internal void SendForTest(uint message, int code) => SendMessage(_window.Handle, message, code, 0);
 
     public void Dispose()
     {
-        _window.Dispatcher.InvokeShutdown();
-        // 신호 처리 중에 스스로 닫는 경우가 아니면 단축키가 풀릴 때까지 기다린다.
-        if (Thread.CurrentThread != _thread) _thread.Join(TimeSpan.FromSeconds(5));
+        var dispatcher = _window.Dispatcher;
+        if (dispatcher.HasShutdownStarted) return;
+        // 창이 없어지기까지 몇 초가 걸릴 수 있어 단축키를 먼저 푼다. 늦으면 다음 실행을 시작할 수 없다.
+        dispatcher.Invoke(() => Unregister(_window), DispatcherPriority.Send);
+        dispatcher.InvokeShutdown();
     }
 
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);

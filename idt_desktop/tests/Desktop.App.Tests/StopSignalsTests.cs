@@ -42,6 +42,15 @@ public class StopSignalsTests
     }
 
     [Fact]
+    public void Hotkey_is_free_as_soon_as_it_is_closed_even_on_a_busy_pc()
+    {
+        var first = Open();
+        first.WindowForTest.Disposed += (_, _) => Thread.Sleep(7000);   // PC 가 바빠 창이 늦게 없어지는 상황
+        first.Dispose();
+        using (Open()) { }
+    }
+
+    [Fact]
     public void Unlock_is_not_a_signal()
     {
         using var s = Open();
