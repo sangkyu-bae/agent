@@ -194,6 +194,26 @@ async def test_duplicate_and_held_are_recorded_not_analyzed():
     assert [t.symbol for t in pipeline.targets] == ["000030"]
 
 
+async def test_items_keep_ranking_volume_used_for_selection():
+    """ma-candidate-selection §3.1 — 상태와 관계없이 순서를 정한 거래량을 남긴다."""
+    symbols = ("000010", "000020", "000030", "000040", "000050")
+    tools = _tools(symbols=symbols, signaled=symbols)
+    tools.payloads["get_rankings"]["entries"][0].pop("volume")  # 거래량을 모르는 종목
+    rounds = FakeRounds()
+    rounds.analyzed = {"000040"}
+    runner, rounds, pipeline = _runner(tools, rounds=rounds, held=FakeHeld({"000050"}))
+    await _run(runner, rounds)
+    saved = {i["symbol"]: (i["status"], i["volume"]) for i in rounds.items.values()}
+    assert saved == {
+        "000010": ("over_cap", None),
+        "000020": ("done", 1),
+        "000030": ("done", 2),
+        "000040": ("duplicate", 3),
+        "000050": ("held", 4),
+    }
+    assert {t.symbol for t in pipeline.targets} == {"000030", "000020"}
+
+
 async def test_day_cap_uses_attempts_including_failed_g8():
     """failed 재시도로 하루 상한을 넘기지 않는다 — 예산은 시도 행 수로 센다."""
     rounds = FakeRounds()

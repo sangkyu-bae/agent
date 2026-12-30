@@ -147,6 +147,25 @@ async def test_skip_items_and_finish(factory):
     assert (r2.status, r2.skip_reason) == ("skipped", "DISABLED")
 
 
+async def test_add_items_stores_ranking_volume(factory):
+    """ma-candidate-selection §3.1 — 모르면 NULL. 32비트를 넘는 거래량도 그대로."""
+    repo = RoundRepository(factory, MagicMock())
+    rid = await _claim(repo)
+    over = ItemStatus.OVER_CAP.value
+    await repo.add_items(
+        round_id=rid,
+        request_id="r",
+        items=[
+            RoundItemDraft("A", "a", (), over, volume=3_000_000_000),
+            RoundItemDraft("B", "b", (), over, volume=0),
+            RoundItemDraft("C", "c", (), over),
+        ],
+    )
+    async with factory() as s:
+        rows = (await s.execute(select(MaRoundItemModel))).scalars().all()
+    assert {i.symbol: i.volume for i in rows} == {"A": 3_000_000_000, "B": 0, "C": None}
+
+
 async def test_analyzed_symbols_excludes_failed_and_waiting_caps(factory):
     repo = RoundRepository(factory, MagicMock())
     rid = await _claim(repo)

@@ -221,6 +221,7 @@ class FakeRounds:
                 "symbol": item.symbol,
                 "status": item.status,
                 "signals": item.signals,
+                "volume": item.volume,
             }
             ids[item.symbol] = iid
         return ids
