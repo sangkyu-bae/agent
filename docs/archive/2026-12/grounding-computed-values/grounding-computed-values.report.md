@@ -73,9 +73,9 @@
 
 | 단계 | 문서 | 상태 |
 |------|------|------|
-| Plan | [grounding-computed-values.plan.md](../01-plan/features/grounding-computed-values.plan.md) | ✅ |
-| Design | [grounding-computed-values.design.md](../02-design/features/grounding-computed-values.design.md) | ✅ v0.2 |
-| Check | [grounding-computed-values.analysis.md](../03-analysis/grounding-computed-values.analysis.md) | ✅ v0.3 |
+| Plan | [grounding-computed-values.plan.md](grounding-computed-values.plan.md) | ✅ |
+| Design | [grounding-computed-values.design.md](grounding-computed-values.design.md) | ✅ v0.2 |
+| Check | [grounding-computed-values.analysis.md](grounding-computed-values.analysis.md) | ✅ v0.3 |
 | PR | #238(구현), #241(Act-1) | ✅ 머지 |
 
 ---
