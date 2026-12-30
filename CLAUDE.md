@@ -21,6 +21,7 @@ RAG(검색 증강 생성) 기반 문서 질의응답 및 AI Agent 대화 플랫�
 sangplusbot/
 ├── idt/           → 백엔드 API 서버      → 규칙: idt/CLAUDE.md
 ├── idt_front/     → 웹 UI (React SPA)    → 규칙: idt_front/CLAUDE.md
+├── idt_desktop/   → 직원 PC 자동화 (.NET) → 규칙: idt_desktop/CLAUDE.md
 └── docs/          → 루트 레벨 PDCA 문서  → cross-project 기능 설계
 ```
 
@@ -37,6 +38,7 @@ sangplusbot/
 | DB 스키마 / 마이그레이션 | `idt/` | `idt/CLAUDE.md` |
 | UI 컴포넌트 / 페이지 추가 | `idt_front/` | `idt_front/CLAUDE.md` |
 | 상태관리 / API 연동 (프론트) | `idt_front/` | `idt_front/CLAUDE.md` |
+| 직원 PC 화면 자동화 (C#) | `idt_desktop/` | `idt_desktop/CLAUDE.md` |
 | 풀스택 기능 (API + UI 동시) | 두 디렉토리 모두 | 두 CLAUDE.md 모두 |
 
 ---
