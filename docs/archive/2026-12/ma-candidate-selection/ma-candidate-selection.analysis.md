@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (idt)
 > **Analyst**: 배상규 (정적 대조는 gap-detector 보조)
 > **Date**: 2026-12-29
-> **Design Doc**: [ma-candidate-selection.design.md](../02-design/features/ma-candidate-selection.design.md)
+> **Design Doc**: [ma-candidate-selection.design.md](ma-candidate-selection.design.md)
 > **대상**: 브랜치 `feat/ma-candidate-selection` (미커밋)
 
 ---
