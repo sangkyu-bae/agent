@@ -45,6 +45,7 @@
 | ma-outcome-tracking | completed | 정적 100% · 실행 포함 91.3% (Check 98.6% → Act-1 G-1·G-5·G-8, SC 8/8, 로컬 109건 채움·KIS 대조 5/5, 화면 확인, PR #292·#293) | 2026-12-24 | [ma-outcome-tracking/](ma-outcome-tracking/) |
 | ma-high-position | completed | 정적 99.3% (Structural 100 · Functional 98 · Contract 100, Act-1 Minor 8, SC 8/8, 107건 재현 일치, 회차 #1590 기록·화면 확인, 추가 차단 0건, PR #299) | 2026-12-29 | [ma-high-position/](ma-high-position/) |
 | ma-level-fill-outcome | completed | 정적 100% · 실측 9/9 (Check 97% → Act-1 G-2·G-3, SC 7/8·SC-6 은 테스트로만, 채움 14건 도달 목표 먼저 7·손절 먼저 6·판정 전 1, KIS 대조 14/14, 가격 조건 통과 1건은 손절 먼저, 화면 확인, V124, PR #298·#300) | 2026-12-29 | [ma-level-fill-outcome/](ma-level-fill-outcome/) |
+| grounding-computed-values | completed | 98.25% (Check 86% → Act-1 규칙 보완 → 화면 재실측, SC 6/6 — SC-5 는 "화면에서 재현되지 않음"까지 확인, 재실측 때 판정 모델이 gpt-4o → claude-sonnet-5-5 로 바뀌어 보정 개입 여부는 미확인, PR #238·#241·#304) | 2026-12-29 | [grounding-computed-values/](grounding-computed-values/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -237,3 +238,5 @@
 | ma-level-fill-outcome | 프론트 MarketAnalysisPage 전체 실행에서 2건이 간헐적으로 실패(재실행 통과). 실패한 테스트 이름 미확인 | 확인 | 재현 시 출력 전체를 파일로 받아 이름부터 |
 | ma-level-fill-outcome | 2분 걸린 갱신이 끝난 뒤 '지금 갱신' 버튼이 "갱신 중" 에 머묾(새로 고치면 풀림, 4초 갱신은 정상). 한 번 관찰, 원인 미확인 | 화면 | 재현 시 |
 | ma-level-fill-outcome | 가격 후보 live 전환 — 가격 조건 통과 표본 1건. 배포는 V124 → 백엔드 → 프론트 → (과거 누락이 있으면) `backfill_level_fills --since` → '지금 갱신' 1회 | 설정 결정·배포 | 통과 표본이 쌓인 뒤 · 배포 시 |
+| grounding-computed-values | 화면 실행에서 보정이 개입했다는 직접 증거 없음 — `computed_dropped` 로그를 운영에서 집계해 보정이 실제로 일하는 빈도를 본다 | 실측 | 운영 로그가 쌓인 뒤 |
+| grounding-computed-values | ~~답변의 물결표 범위(1~2월)가 취소선으로 보임~~ → PR #305 로 해소(2026-12-30, 화면 확인) | 해소 | — |
