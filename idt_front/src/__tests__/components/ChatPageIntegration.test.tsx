@@ -145,11 +145,10 @@ describe('ChatPage Integration (CHAT-HIST-001)', () => {
 
     let retryCallCount = 0;
     server.use(
-      http.get('*/api/v1/conversations/agents/:agentId/sessions', ({ request }) => {
+      http.get('*/api/v1/conversations/agents/:agentId/sessions', () => {
         retryCallCount += 1;
-        const url = new URL(request.url);
         return HttpResponse.json({
-          user_id: url.searchParams.get('user_id'),
+          user_id: '1',
           sessions: [
             { session_id: 's1', message_count: 1, last_message: '복구됨', last_message_at: '2026-04-17T10:00:00Z' },
           ],
