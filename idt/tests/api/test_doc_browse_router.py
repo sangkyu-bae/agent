@@ -15,6 +15,7 @@ from src.domain.doc_browse.schemas import (
     DocumentSummary,
     ParentChunkGroup,
 )
+from src.interfaces.dependencies.auth import get_current_user
 
 
 def _list_docs_mock(documents=None, total=None):
@@ -42,6 +43,8 @@ def _chunks_mock(result: DocumentChunksResult):
 def app():
     a = FastAPI()
     a.include_router(router)
+    # 인증 거부는 test_doc_browse_read_auth.py 가 확인한다
+    a.dependency_overrides[get_current_user] = lambda: MagicMock()
     return a
 
 
