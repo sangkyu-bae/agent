@@ -292,6 +292,15 @@ class SqlAlchemyAgentRunRepository(AgentRunRepositoryInterface):
         result = await self._session.execute(stmt)
         return [self._retrieval_to_domain(r) for r in result.scalars().all()]
 
+    async def update_retrieval_metadata(self, updates: dict[str, dict]) -> None:
+        """web-search-freshness §4.2: 채택 표시. 런 1개의 검색 행 수만큼만 갱신한다."""
+        for row_id, metadata in updates.items():
+            await self._session.execute(
+                update(RetrievalSourceModel)
+                .where(RetrievalSourceModel.id == row_id)
+                .values(metadata_json=metadata)
+            )
+
     # ── agent-run-source-citations §3.4: 런 묶음 일괄 조회 ─────────────
     async def find_latest_runs_by_user_messages(
         self, message_ids: List[int],

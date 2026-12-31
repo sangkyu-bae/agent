@@ -38,12 +38,17 @@ from src.domain.agent_run.value_objects import (
     TokenUsage,
 )
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.web_search.policy import SourceAdoptionPolicy
 from src.infrastructure.persistence.repositories.agent_run_repository import (
     SqlAlchemyAgentRunRepository,
 )
 from src.infrastructure.persistence.repositories.llm_call_repository import (
     SqlAlchemyLlmCallRepository,
 )
+
+
+def _source_url(row: RetrievalSource) -> str:
+    return (row.metadata_json or {}).get("url_full") or row.document_id or ""
 
 
 def _utcnow() -> datetime:
@@ -424,6 +429,47 @@ class RunTracker:
                 run_id=run_id.value,
                 collection=collection_name,
             )
+
+    # ── mark_retrievals_used (best-effort, web-search-freshness §4.2) ─
+    async def mark_retrievals_used(
+        self, run_id: RunId, collection_name: str,
+        sources: list[str] | None, seen: list[str],
+    ) -> int:
+        """이번 검색에서 나온 행(seen)에 채택 여부를 used 로 적는다.
+
+        쓴 출처는 true, 나머지는 false, 알 수 없으면 null 이다. 한 번 적은 행은 같은
+        런의 뒤 검색이 바꾸지 않는다. 채택 행 수를 돌려주며, 실패하면 0.
+        """
+        try:
+            async with self._session_factory() as session:
+                async with session.begin():
+                    repo = SqlAlchemyAgentRunRepository(session)
+                    rows = {
+                        r.id: r for r in await repo.find_retrievals(run_id)
+                        if r.collection_name == collection_name
+                        and "used" not in (r.metadata_json or {})
+                    }
+                    urls = {i: _source_url(r) for i, r in rows.items()}
+                    decided = SourceAdoptionPolicy.decide(
+                        SourceAdoptionPolicy.within(urls, seen), sources
+                    )
+                    await repo.update_retrieval_metadata({
+                        i: {**(rows[i].metadata_json or {}), "used": used}
+                        for i, used in decided.items()
+                    })
+        except Exception as e:
+            self._logger.warning(
+                "Tracker mark_retrievals_used failed (best-effort)",
+                exception=e, run_id=run_id.value,
+            )
+            return 0
+        undecided = sum(used is None for used in decided.values())
+        if sources and (undecided or not decided):
+            self._logger.warning(
+                "adopted sources not fully matched to retrieval rows",
+                run_id=run_id.value, source_count=len(sources), undecided=undecided,
+            )
+        return sum(used is True for used in decided.values())
 
     # ── attach_user_message (best-effort, retrieval-observability D2) ─
     async def attach_user_message(

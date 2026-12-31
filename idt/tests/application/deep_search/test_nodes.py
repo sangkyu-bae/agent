@@ -27,7 +27,13 @@ from src.application.deep_search.nodes import (
 )
 from src.application.deep_search.rendering import MISSING_MARK
 from src.domain.deep_search.policies import DeepSearchBudgetPolicy
-from src.domain.deep_search.schemas import Evidence, Requirement, SearchQuery, StopReason
+from src.domain.deep_search.schemas import (
+    Evidence,
+    Requirement,
+    SearchQuery,
+    SearchResultText,
+    StopReason,
+)
 from tests.application.deep_search._fakes import FakeLLM, FakeLogger, FakeTool
 
 
@@ -268,7 +274,7 @@ async def test_l2_5_isolates_single_query_failure():
     out = await make_execute_node(deps)(state)
 
     assert out["search_ok"] is True
-    ok_flags = [ok for _, ok, _ in out["raw_results"]]
+    ok_flags = [r.ok for r in out["raw_results"]]
     assert ok_flags == [True, False, True]
     assert deps.logger.has("error", "search")
 
@@ -333,7 +339,7 @@ async def test_l2_7_extracts_tagged_evidence():
     deps = _deps(llm=FakeLLM(extract=[_extract_out(("r1", "BIS 14.8%", "http://a", 0.9))]))
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "본문")],
+        raw_results=[SearchResultText("q1", True, "본문")],
     )
     out = await make_extract_node(deps)(state)
 
@@ -351,7 +357,7 @@ async def test_l2_8_discards_evidence_without_source():
     )]))
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "본문")],
+        raw_results=[SearchResultText("q1", True, "본문")],
     )
     out = await make_extract_node(deps)(state)
 
@@ -364,7 +370,7 @@ async def test_extract_discards_low_confidence():
     deps = _deps(llm=FakeLLM(extract=[_extract_out(("r1", "추정치", "http://a", 0.1))]))
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "본문")],
+        raw_results=[SearchResultText("q1", True, "본문")],
     )
     out = await make_extract_node(deps)(state)
     assert out["evidence"] == []
@@ -374,7 +380,7 @@ async def test_extract_discards_unknown_requirement_id():
     deps = _deps(llm=FakeLLM(extract=[_extract_out(("r9", "엉뚱", "http://a", 0.9))]))
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "본문")],
+        raw_results=[SearchResultText("q1", True, "본문")],
     )
     out = await make_extract_node(deps)(state)
     assert out["evidence"] == []
@@ -385,7 +391,7 @@ async def test_l2_9_all_extract_failures_degrade_to_raw():
     deps = _deps(llm=FakeLLM(extract=[RuntimeError("extract down")]))
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "원문 검색 결과")],
+        raw_results=[SearchResultText("q1", True, "원문 검색 결과")],
     )
     out = await make_extract_node(deps)(state)
 
@@ -399,7 +405,10 @@ async def test_extract_skips_failed_search_results():
     deps = _deps(llm=FakeLLM(extract=[_extract_out(("r1", "A", "http://a", 0.9))]))
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", False, "검색 실패: x"), ("q2", True, "본문")],
+        raw_results=[
+            SearchResultText("q1", False, "검색 실패: x"),
+            SearchResultText("q2", True, "본문"),
+        ],
     )
     await make_extract_node(deps)(state)
     assert deps.llm.count("extract") == 1
@@ -411,7 +420,7 @@ async def test_extract_counts_only_new_evidence():
     deps = _deps(llm=FakeLLM(extract=[_extract_out(("r1", "BIS 14.8%", "http://a", 0.9))]))
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "본문")],
+        raw_results=[SearchResultText("q1", True, "본문")],
         evidence=[known],
     )
     out = await make_extract_node(deps)(state)
@@ -426,7 +435,7 @@ async def test_extract_truncates_long_result():
     )
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "Z" * 500)],
+        raw_results=[SearchResultText("q1", True, "Z" * 500)],
     )
     await make_extract_node(deps)(state)
     # 'Z'는 프롬프트 본문에 등장하지 않으므로 절단 길이를 정확히 잰다.
@@ -674,7 +683,7 @@ async def test_finalize_uses_raw_results_when_degraded():
     deps = _deps()
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", True, "원문 검색 결과 본문")],
+        raw_results=[SearchResultText("q1", True, "원문 검색 결과 본문")],
         evidence=[],
         extract_degraded=True,
         stop_reason=StopReason.COMPLETE.value,
@@ -690,7 +699,7 @@ async def test_finalize_reports_search_failure():
     deps = _deps()
     state = _state(
         requirements=[Requirement(id="r1", description="A의 BIS")],
-        raw_results=[("q1", False, "검색 실패: timeout")],
+        raw_results=[SearchResultText("q1", False, "검색 실패: timeout")],
         stop_reason=StopReason.EXHAUSTED.value,
         search_ok=False,
         iteration=1,

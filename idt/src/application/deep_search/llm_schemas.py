@@ -40,6 +40,13 @@ class RequirementOut(BaseModel):
             "없으면 빈 목록"
         ),
     )
+    current: bool = Field(
+        default=False,
+        description=(
+            "답이 시간에 따라 바뀌고 사용자가 지금 시점의 값을 원하면 true. "
+            "정의·과거 특정 시점·추이를 묻는 요구는 false"
+        ),
+    )
 
 
 class QueryOut(BaseModel):
@@ -63,10 +70,26 @@ class EvidenceOut(BaseModel):
     requirement_id: str = Field(description="이 근거가 채우는 요구 id")
     content: str = Field(description="검색 결과 원문에 근거한 사실 서술")
     source: str = Field(description="출처 URL 또는 기관명 — 원문에 없으면 이 근거를 만들지 말 것")
+    result_no: int = Field(
+        default=0,
+        description="이 내용이 실린 검색 결과의 번호(<result no>). 번호가 없으면 0",
+    )
     confidence: float = Field(default=0.0, description="0.0~1.0 확신도")
     attrs: list[KeyValueOut] = Field(
         default_factory=list,
         description="선택 속성 key/value 목록. 관례 key: value, unit, period, entity",
+    )
+    value: str = Field(
+        default="", description="요구에 답하는 값만 원문 표기대로. 없으면 빈 문자열",
+    )
+    as_of: str = Field(
+        default="",
+        description=(
+            "원문이 그 값이 유효하다고 밝힌 날짜(결정일·시행일·집계 기준일). "
+            "YYYY-MM-DD, YYYY-MM, YYYY 중 하나. "
+            "글 작성·수정일과 전망 시점은 쓰지 않는다. "
+            "없으면 빈 문자열"
+        ),
     )
 
 

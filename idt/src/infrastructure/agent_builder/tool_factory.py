@@ -149,10 +149,12 @@ class ToolFactory:
                     citation_labeler=self._citation_labeler,
                 )
             case "tavily_search":
+                from src.infrastructure.web_search.schemas import TavilyAgentSearchInput
                 from src.infrastructure.web_search.tavily_tool import TavilySearchTool
 
                 return TavilySearchTool(
                     api_key=self._tavily_api_key,
+                    args_schema=TavilyAgentSearchInput,
                     # ── M5: retrieval 영속화 wiring ──
                     tracker=self._tracker,
                     logger=self._logger,
