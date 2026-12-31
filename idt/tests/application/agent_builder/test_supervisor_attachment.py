@@ -97,6 +97,37 @@ class TestAttachmentRoutingHooks:
         )
         assert hooks.force_worker(state) is None
 
+    # attachment-force-once Design §8.1 T2~T5 — 첨부 강제는 실행당 1회.
+    def test_no_reforce_after_other_worker(self):
+        """T2: 엑셀 워커가 끝나도 분석 워커를 다시 강제하지 않는다 (Plan SC-1)."""
+        hooks = AttachmentRoutingHooks(["data_analysis"])
+        state = _make_state(
+            attachments=[{"type": "excel"}],
+            forced_worker="data_analysis",
+            last_worker_id="excel_export",
+        )
+        assert hooks.force_worker(state) is None
+
+    def test_no_reforce_after_search_worker(self):
+        """T3: 검색 워커 뒤에도 첨부만으로는 다시 강제하지 않는다."""
+        hooks = AttachmentRoutingHooks(["data_analysis"])
+        state = _make_state(
+            attachments=[{"type": "excel"}],
+            forced_worker="data_analysis",
+            last_worker_id="search_w",
+        )
+        assert hooks.force_worker(state) is None
+
+    def test_force_when_other_worker_was_forced(self):
+        """T5: 다른 워커가 강제된 적만 있으면 첨부 강제는 유효하다."""
+        hooks = AttachmentRoutingHooks(["data_analysis"])
+        state = _make_state(
+            attachments=[{"type": "excel"}],
+            forced_worker="wiki_w",
+            last_worker_id="wiki_w",
+        )
+        assert hooks.force_worker(state) == "data_analysis"
+
     def test_no_force_without_routable_attachment(self):
         hooks = AttachmentRoutingHooks(["data_analysis"])
         assert hooks.force_worker(_make_state(attachments=[])) is None
@@ -147,6 +178,55 @@ class TestSupervisorForceRouting:
         assert result["next_worker"] == "data_analysis"
         assert result["forced_worker"] == "data_analysis"
         mock_llm.with_structured_output.assert_not_called()
+
+
+class TestForceOncePerRun:
+    """attachment-force-once Design §8.1 T7·T8 — 강제 뒤에는 LLM 이 정한다."""
+
+    def _node(self, llm):
+        return create_supervisor_node(
+            llm=llm,
+            workers=[
+                _analysis_worker(),
+                WorkerDefinition("excel_export", "excel_export", "엑셀 생성", 1),
+            ],
+            supervisor_prompt="P",
+            hooks=AttachmentRoutingHooks(["data_analysis"]),
+            logger=MagicMock(),
+            max_consecutive_worker_calls=2,
+        )
+
+    def _after_excel(self, **overrides) -> dict:
+        return _make_state(
+            attachments=[{"type": "excel", "file_path": "/tmp/x.xlsx"}],
+            available_workers=["data_analysis", "excel_export"],
+            forced_worker="data_analysis",
+            last_worker_id="excel_export",
+            **overrides,
+        )
+
+    @pytest.mark.asyncio
+    async def test_llm_decides_after_excel_worker(self):
+        """T7: 엑셀 워커 뒤에는 강제 없이 LLM 결정을 따른다."""
+        mock_llm = _llm_returning("excel_export")
+        state = self._after_excel(
+            repeat_worker_id="excel_export", repeat_worker_count=1,
+        )
+        result = await self._node(mock_llm)(state)
+        mock_llm.with_structured_output.assert_called()
+        assert result["next_worker"] == "excel_export"
+        assert result["repeat_worker_count"] == 2
+
+    @pytest.mark.asyncio
+    async def test_third_excel_call_hits_repeat_limit(self):
+        """T8: 엑셀 워커 세 번째 선택은 연속 상한으로 끝난다 (Plan SC-3)."""
+        mock_llm = _llm_returning("excel_export")
+        state = self._after_excel(
+            repeat_worker_id="excel_export", repeat_worker_count=2,
+        )
+        result = await self._node(mock_llm)(state)
+        assert result["next_worker"] == "__end__"
+        assert not result.get("limit_reached")
 
 
 # ── TC-4: supervisor_node prompt 첨부 인지 ──────────────────────────────

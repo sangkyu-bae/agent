@@ -154,6 +154,9 @@ class TestRejection:
         assert "8행" in err.reason and "상한 5행" in err.reason
         assert "raw:3" in err.reason and "'1' 3건" in err.reason
         assert "키를 더 지정" not in err.reason
+        # attachment-force-once 분석 G-1: 답변이 해결 방법을 지어내지 않도록 사유가 말한다.
+        assert "요청으로 늘릴 수 없습니다" in err.reason
+        assert "raw:3에서 같은 키가 한 행만 남도록" in err.reason
 
     def test_pivot_column_limit_raises_op_rejected(self):  # T2
         from src.domain.excel_generator.spec_policies import MAX_PIVOT_COLUMNS
