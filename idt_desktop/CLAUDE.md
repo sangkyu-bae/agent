@@ -1,7 +1,7 @@
 # idt_desktop — 직원 PC 자동화
 
 저장된 절차를 읽어 다른 Windows 프로그램의 화면을 조작한다. .NET 10, C#, FlaUI(UIA3), xUnit.
-설계: `docs/02-design/features/windows-desktop-agent.design.md`
+설계: `docs/archive/2026-12/windows-desktop-agent/windows-desktop-agent.design.md`
 
 실행 방법: `README.md`
 

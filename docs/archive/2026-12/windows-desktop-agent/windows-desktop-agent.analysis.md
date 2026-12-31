@@ -2,7 +2,7 @@
 
 > **작성일**: 2026-12-30
 > **대상**: 브랜치 `feat/windows-desktop-agent`, module-1~6
-> **문서**: [계획서](../01-plan/features/windows-desktop-agent.plan.md) · [설계서](../02-design/features/windows-desktop-agent.design.md) · [측정 결과](windows-desktop-agent.measurement.md)
+> **문서**: [계획서](windows-desktop-agent.plan.md) · [설계서](windows-desktop-agent.design.md) · [측정 결과](windows-desktop-agent.measurement.md)
 > **방법**: 구현에 참여하지 않은 검토 에이전트가 코드와 문서를 대조했다. Important 항목은 코드를 다시 읽어 확인했다. Minor 항목은 다시 확인하지 않았다. PRD는 없다.
 
 ## Context Anchor

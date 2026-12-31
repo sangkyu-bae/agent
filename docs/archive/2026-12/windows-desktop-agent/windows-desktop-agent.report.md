@@ -4,7 +4,7 @@
 > **프로젝트**: sangplusbot (idt + idt_desktop 신규)
 > **작성자**: 배상규
 > **기간**: 2026-12-29 ~ 2026-12-30
-> **브랜치**: `feat/windows-desktop-agent`
+> **PR**: #311 (2026-12-31 병합)
 
 ---
 
@@ -46,7 +46,7 @@
 | SC-5 | 허용 목록 밖 조작 0건 | 0건 / 2가지 | 충족 |
 | SC-6 | 미등록 장치의 외부 LLM 사용 0건 | 0건 / 4가지 | 충족 |
 
-근거는 [측정 결과](../03-analysis/windows-desktop-agent.measurement.md)에 있다. 측정한 뒤 실행기를 수정했고, 수정한 코드로는 다시 측정하지 않았다.
+근거는 [측정 결과](windows-desktop-agent.measurement.md)에 있다. 측정한 뒤 실행기를 수정했고, 수정한 코드로는 다시 측정하지 않았다.
 
 ### 1.5 주요 결정과 결과
 
@@ -68,11 +68,11 @@ PRD는 작성하지 않았다.
 
 | 단계 | 문서 |
 |---|---|
-| 방향 | [windows-desktop-agent.md](../research/windows-desktop-agent.md) |
-| 계획 | [windows-desktop-agent.plan.md](../01-plan/features/windows-desktop-agent.plan.md) |
-| 설계 | [windows-desktop-agent.design.md](../02-design/features/windows-desktop-agent.design.md) |
-| 측정 | [windows-desktop-agent.measurement.md](../03-analysis/windows-desktop-agent.measurement.md) |
-| 대조 분석 | [windows-desktop-agent.analysis.md](../03-analysis/windows-desktop-agent.analysis.md) |
+| 방향 | [windows-desktop-agent.md](../../../research/windows-desktop-agent.md) |
+| 계획 | [windows-desktop-agent.plan.md](windows-desktop-agent.plan.md) |
+| 설계 | [windows-desktop-agent.design.md](windows-desktop-agent.design.md) |
+| 측정 | [windows-desktop-agent.measurement.md](windows-desktop-agent.measurement.md) |
+| 대조 분석 | [windows-desktop-agent.analysis.md](windows-desktop-agent.analysis.md) |
 
 ---
 
@@ -175,9 +175,8 @@ FR-01~FR-20을 모두 구현했다. 항목별 상태는 계획서 §3.1에 있�
 
 ## 7. 다음 단계
 
-1. PR을 검토하고 병합한다. 병합 직전에 V127이 다른 작업과 겹치지 않는지 확인한다.
-2. 실제 업무 프로그램 1개에서 화면을 읽을 수 있는지 확인한다.
-3. 읽을 수 있으면 내부 LLM 전환(방향 문서 §3.4)을, 읽을 수 없으면 비전 LLM 사이클을 먼저 계획한다.
+1. 실제 업무 프로그램 1개에서 화면을 읽을 수 있는지 확인한다.
+2. 읽을 수 있으면 내부 LLM 전환(방향 문서 §3.4)을, 읽을 수 없으면 비전 LLM 사이클을 먼저 계획한다.
 
 내부 LLM으로 전환한 뒤 외부 LLM을 다시 허용할지는 사용자가 결정한다.
 
@@ -188,3 +187,4 @@ FR-01~FR-20을 모두 구현했다. 항목별 상태는 계획서 §3.1에 있�
 | 버전 | 날짜 | 내용 | 작성자 |
 |---|---|---|---|
 | 1.0 | 2026-12-30 | 최초 작성 | 배상규 |
+| 1.1 | 2026-12-31 | PR #311 병합 반영, 문서 보관 | 배상규 |
