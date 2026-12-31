@@ -135,3 +135,46 @@ class TestJoinChain:
         cols, rows, _ = LEFT
         with pytest.raises(ValueError, match="join"):
             run_ops(cols, rows, [{"op": "join", "source": "raw:1", "on": ["코드"]}])
+
+
+class TestRejection:
+    """excel-join-reject-surface §3.1: 상한 초과는 계획 실수와 구분되는 전용 예외."""
+
+    def test_join_limit_raises_op_rejected(self):  # T1
+        from src.infrastructure.excel_generator.ops_executor import OpRejectedError
+
+        with pytest.raises(OpRejectedError) as exc:
+            _run([{"op": "join", "source": "raw:3", "on": ["코드"]}], ratio=1)
+        err = exc.value
+        # 재요청용 원문은 그대로 — LLM 이 고칠 방법까지 읽는다
+        assert "원천 raw:3의 키 ['코드']가 중복됩니다" in str(err)
+        assert "키를 더 지정하거나" in str(err)
+        # 답변용 사유 — 지시문 없음
+        assert err.ref == "raw:3"
+        assert "8행" in err.reason and "상한 5행" in err.reason
+        assert "raw:3" in err.reason and "'1' 3건" in err.reason
+        assert "키를 더 지정" not in err.reason
+
+    def test_pivot_column_limit_raises_op_rejected(self):  # T2
+        from src.domain.excel_generator.spec_policies import MAX_PIVOT_COLUMNS
+        from src.infrastructure.excel_generator.ops_executor import OpRejectedError
+
+        n = MAX_PIVOT_COLUMNS + 1
+        rows = [["a", f"c{i}", 1] for i in range(n)]
+        with pytest.raises(OpRejectedError) as exc:
+            run_ops(
+                ["부서", "계정", "금액"], rows,
+                [{
+                    "op": "pivot", "index": ["부서"],
+                    "columns": "계정", "values": "금액",
+                }],
+            )
+        assert str(exc.value).startswith("pivot 펼친 열이 상한(")
+        assert f"{n}개" in exc.value.reason and exc.value.ref == ""
+
+    def test_plan_mistake_is_plain_value_error(self):
+        from src.infrastructure.excel_generator.ops_executor import OpRejectedError
+
+        with pytest.raises(ValueError) as exc:
+            _run([{"op": "없는연산"}])
+        assert not isinstance(exc.value, OpRejectedError)

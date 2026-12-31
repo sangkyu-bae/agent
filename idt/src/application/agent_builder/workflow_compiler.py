@@ -2933,10 +2933,7 @@ class WorkflowCompiler:
         # followup-reinjection-trim Act-1 (Check G-1): 작은 결과 시트의 계산된 값을
         # 답변 단계에 전달 — 값 질문을 엑셀로 계산했을 때 숫자를 답할 수 있게 한다.
         # excel-multi-source-join Design §3.7: 제외 파일·join 짝 없음 등 — 답변이 감추지 않게
-        lines.extend(
-            n if n.startswith(_WARN_MARK) else f"{_WARN_MARK} {n}"
-            for n in getattr(result, "notes", ())
-        )
+        lines.extend(_warn_lines(getattr(result, "notes", ())))
         lines.extend(_render_small_sheets(getattr(result, "small_sheets", ())))
         return "\n".join(lines)
 
@@ -3675,7 +3672,17 @@ def _render_table_compute(result) -> str:
                 f"(전체 {total}행 중 앞 {len(sheet.rows)}행 — 전체가 필요하면 "
                 "엑셀 생성 워커로 파일을 만드세요)"
             )
+    # excel-join-reject-surface §3.6: 메모는 빈 줄 뒤 — 계산 블록(머리말~빈 줄)의
+    # 숫자로 세지 않게 한다 (grounding-computed-values 의 블록 규칙)
+    notes = _warn_lines(getattr(result, "notes", ()))
+    if notes:
+        lines.extend(["", *notes])
     return "\n".join(lines)
+
+
+def _warn_lines(notes) -> list[str]:
+    """결과 메모 → 경고 줄 (표시는 한 번만)."""
+    return [n if n.startswith(_WARN_MARK) else f"{_WARN_MARK} {n}" for n in notes]
 
 
 def _render_small_sheets(small_sheets) -> list[str]:

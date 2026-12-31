@@ -157,12 +157,12 @@ class Settings(BaseSettings):
     )
 
     # agent-run-source-citations §10.3: 에이전트 답변당 근거 칩 상한.
-    # 소비 지점: src/api/main.py _make_run_sources_service → RunSourcesService.
+    # 소비 지점: src/api/runtime_di.py make_run_sources_service → RunSourcesService.
     agent_run_sources_max_items: int = 6
 
     # agent-run-tool-trace §10.4: 답변당 도구 실행 내역 항목 상한(추론 포함).
     # 초과분은 omitted_count 로만 알린다. 실데이터 런당 최대 도구 호출 15건(2026-11-03).
-    # 소비 지점: src/api/main.py _make_run_tool_trace_service → RunToolTraceService.
+    # 소비 지점: src/api/runtime_di.py make_run_tool_trace_service → RunToolTraceService.
     agent_run_tool_trace_max_items: int = 50
 
     # Draft Grounding Check (draft-grounding-check Design §5.4)
@@ -459,6 +459,21 @@ class Settings(BaseSettings):
     # 비어 있으면 화면에 "보안 에이전트 미설정" 안내만 나온다.
     # 소비: firewall_admin_di._automation_factory() → FirewallAutomationService(agent_id=).
     firewall_admin_agent_id: str = ""
+
+    # Windows Desktop Agent (windows-desktop-agent 설계서 §10). 킬스위치 기본 off — false 면
+    # /api/v1/desktop/* 라우터가 없다(404).
+    # 소비: src/api/desktop_agent_di.py wire_desktop_agent().
+    desktop_agent_enabled: bool = False
+    # 요청문을 해석할 모델 llm_model.id. 관리자 기본 모델과 분리한다. 비면 직접 선택만 가능하다.
+    # 소비: desktop_agent_di.wire_desktop_agent() → LlmPolicy(model_id=).
+    desktop_agent_llm_model_id: str = ""
+    # 외부 LLM 을 허용할 "사용자ID:장치ID" 목록(쉼표 구분). 개발자 PC 테스트용이며,
+    # 내부 LLM 으로 전환하면 비운다.
+    # 소비: desktop_agent_di.wire_desktop_agent() → LlmPolicy(test_devices=).
+    desktop_agent_external_llm_test_devices: str = ""
+    # 내부 LLM 호스트 이름 목록(쉼표 구분, 포트 제외). 목록에 없으면 외부로 본다.
+    # 소비: desktop_agent_di.wire_desktop_agent() → LlmPolicy(internal_hosts=).
+    desktop_agent_internal_llm_hosts: str = ""
 
     # stock-analysis-agents §15: 시장 분석 모듈. 킬스위치 기본 off — false 면 조립하지 않고
     # /api/v1/market-analysis/* 라우터가 없다(404). 자동 분석 on/off 는 DB 설정(화면)이다.

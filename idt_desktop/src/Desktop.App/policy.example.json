@@ -1,0 +1,8 @@
+{
+  "backend": "http://localhost:8000",
+  "data_boundary": "internal",
+  "allowed_processes": [
+    { "name": "PracticeApp", "path": "C:\\path\\to\\PracticeApp.exe" }
+  ],
+  "extra_risky_words": []
+}

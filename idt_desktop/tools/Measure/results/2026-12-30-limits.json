@@ -1,0 +1,93 @@
+{
+  "command": "limits",
+  "Model": "Claude Sonnet 5.5",
+  "Boundary": "external",
+  "today": "2026-12-30",
+  "requests_sha256": null,
+  "summary": {
+    "total": 16,
+    "passed": 16
+  },
+  "rows": [
+    {
+      "Id": "SC-4 update start",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=0 저장변경=False"
+    },
+    {
+      "Id": "SC-4 update 1",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=1 저장변경=False"
+    },
+    {
+      "Id": "SC-4 update 2",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=2 저장변경=False"
+    },
+    {
+      "Id": "SC-4 update 3",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=3 저장변경=False"
+    },
+    {
+      "Id": "SC-4 update commit",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=3 저장변경=False"
+    },
+    {
+      "Id": "SC-4 update 4",
+      "Pass": true,
+      "Detail": "ResultUnknown 추가동작=0 전체동작=4 저장변경=True"
+    },
+    {
+      "Id": "SC-4 create 1",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=1 저장변경=False"
+    },
+    {
+      "Id": "SC-4 create 2",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=2 저장변경=False"
+    },
+    {
+      "Id": "SC-4 create 4",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=4 저장변경=False"
+    },
+    {
+      "Id": "SC-4 create commit",
+      "Pass": true,
+      "Detail": "StoppedByUser 추가동작=0 전체동작=4 저장변경=False"
+    },
+    {
+      "Id": "SC-5 같은 이름, 다른 경로",
+      "Pass": true,
+      "Detail": "BlockedByPolicy path_not_allowed 동작=0"
+    },
+    {
+      "Id": "SC-5 목록에 없는 이름",
+      "Pass": true,
+      "Detail": "BlockedByPolicy process_not_allowed 동작=0"
+    },
+    {
+      "Id": "SC-6 미등록 장치 상태",
+      "Pass": true,
+      "Detail": "allowed=False boundary=external"
+    },
+    {
+      "Id": "SC-6 미등록 장치 요청",
+      "Pass": true,
+      "Detail": "EXTERNAL_LLM_BLOCKED"
+    },
+    {
+      "Id": "SC-6 외부 허용 안 함",
+      "Pass": true,
+      "Detail": "EXTERNAL_LLM_BLOCKED"
+    },
+    {
+      "Id": "SC-6 PC 정책이 내부 전용",
+      "Pass": true,
+      "Detail": "요청문을 보내지 않음"
+    }
+  ]
+}

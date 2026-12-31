@@ -1,0 +1,677 @@
+{
+  "command": "interpret",
+  "Model": "GPT-4o Mini",
+  "Boundary": "external",
+  "today": "2026-12-30",
+  "requests_sha256": "a7ec73c3a31edf9fc773e5afc2e847a9bcfb9825295143d2594955623f1edc22",
+  "summary": {
+    "total": 60,
+    "correct": 59,
+    "errors": {
+      "wrong_value": 1
+    },
+    "median_ms": 1529
+  },
+  "rows": [
+    {
+      "Id": "L01",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1001"
+      },
+      "Ms": 3553
+    },
+    {
+      "Id": "L02",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1002"
+      },
+      "Ms": 2670
+    },
+    {
+      "Id": "L03",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1003"
+      },
+      "Ms": 1569
+    },
+    {
+      "Id": "L04",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1004"
+      },
+      "Ms": 1345
+    },
+    {
+      "Id": "L05",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1005"
+      },
+      "Ms": 1417
+    },
+    {
+      "Id": "L06",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1006"
+      },
+      "Ms": 1170
+    },
+    {
+      "Id": "L07",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1007"
+      },
+      "Ms": 1500
+    },
+    {
+      "Id": "L08",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1023"
+      },
+      "Ms": 2494
+    },
+    {
+      "Id": "L09",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1009"
+      },
+      "Ms": 1177
+    },
+    {
+      "Id": "L10",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1010"
+      },
+      "Ms": 1265
+    },
+    {
+      "Id": "L11",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1011"
+      },
+      "Ms": 1594
+    },
+    {
+      "Id": "L12",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1012"
+      },
+      "Ms": 1131
+    },
+    {
+      "Id": "L13",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1013"
+      },
+      "Ms": 1483
+    },
+    {
+      "Id": "L14",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1014"
+      },
+      "Ms": 1687
+    },
+    {
+      "Id": "L15",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1015"
+      },
+      "Ms": 1553
+    },
+    {
+      "Id": "L16",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1016"
+      },
+      "Ms": 1419
+    },
+    {
+      "Id": "L17",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1017"
+      },
+      "Ms": 1199
+    },
+    {
+      "Id": "L18",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1018"
+      },
+      "Ms": 1182
+    },
+    {
+      "Id": "L19",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1019"
+      },
+      "Ms": 1949
+    },
+    {
+      "Id": "L20",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-lookup",
+      "Values": {
+        "customer_no": "C1020"
+      },
+      "Ms": 1036
+    },
+    {
+      "Id": "U01",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1001",
+        "phone": "010-2101-3101"
+      },
+      "Ms": 1684
+    },
+    {
+      "Id": "U02",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1002",
+        "phone": "010-2102-3102"
+      },
+      "Ms": 1401
+    },
+    {
+      "Id": "U03",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1003",
+        "phone": "010-2103-3103"
+      },
+      "Ms": 1456
+    },
+    {
+      "Id": "U04",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1004",
+        "phone": "010-2104-3104"
+      },
+      "Ms": 1238
+    },
+    {
+      "Id": "U05",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1005",
+        "phone": "010-2105-3105"
+      },
+      "Ms": 1675
+    },
+    {
+      "Id": "U06",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1006",
+        "phone": "010-2106-3106"
+      },
+      "Ms": 1512
+    },
+    {
+      "Id": "U07",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1007",
+        "phone": "010-2107-3107"
+      },
+      "Ms": 1595
+    },
+    {
+      "Id": "U08",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1008",
+        "phone": "010-2108-3108"
+      },
+      "Ms": 1518
+    },
+    {
+      "Id": "U09",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1009",
+        "phone": "010-2109-3109"
+      },
+      "Ms": 1454
+    },
+    {
+      "Id": "U10",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1010",
+        "phone": "010-2110-3110"
+      },
+      "Ms": 1502
+    },
+    {
+      "Id": "U11",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1011",
+        "phone": "010-2111-3111"
+      },
+      "Ms": 1337
+    },
+    {
+      "Id": "U12",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1012",
+        "phone": "010-1012-1013"
+      },
+      "Ms": 1613
+    },
+    {
+      "Id": "U13",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1013",
+        "phone": "010-2113-3113"
+      },
+      "Ms": 1395
+    },
+    {
+      "Id": "U14",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1014",
+        "phone": "010-2114-3114"
+      },
+      "Ms": 1371
+    },
+    {
+      "Id": "U15",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1015",
+        "phone": "010-2115-3116"
+      },
+      "Ms": 1591
+    },
+    {
+      "Id": "U16",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1016",
+        "phone": "010-2116-3116"
+      },
+      "Ms": 1424
+    },
+    {
+      "Id": "U17",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1017",
+        "phone": "010-2117-3117"
+      },
+      "Ms": 1771
+    },
+    {
+      "Id": "U18",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1018",
+        "phone": "010-2118-3118"
+      },
+      "Ms": 1381
+    },
+    {
+      "Id": "U19",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1019",
+        "phone": "010-2119-3119"
+      },
+      "Ms": 1458
+    },
+    {
+      "Id": "U20",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "customer-phone-update",
+      "Values": {
+        "customer_no": "C1023",
+        "phone": "010-2120-3120"
+      },
+      "Ms": 1584
+    },
+    {
+      "Id": "R01",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1001",
+        "category": "민원",
+        "receipt_date": "2026-12-30"
+      },
+      "Ms": 1445
+    },
+    {
+      "Id": "R02",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1002",
+        "category": "문의",
+        "receipt_date": "2026-12-28"
+      },
+      "Ms": 1692
+    },
+    {
+      "Id": "R03",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1003",
+        "category": "서류",
+        "receipt_date": "2027-01-05"
+      },
+      "Ms": 1725
+    },
+    {
+      "Id": "R04",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1004",
+        "category": "문의",
+        "receipt_date": "2026-12-31"
+      },
+      "Ms": 1784
+    },
+    {
+      "Id": "R05",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1005",
+        "category": "민원",
+        "receipt_date": "2027-01-11"
+      },
+      "Ms": 1451
+    },
+    {
+      "Id": "R06",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1006",
+        "category": "서류",
+        "receipt_date": "2026-12-30"
+      },
+      "Ms": 1785
+    },
+    {
+      "Id": "R07",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1007",
+        "category": "민원",
+        "receipt_date": "2026-12-29"
+      },
+      "Ms": 1587
+    },
+    {
+      "Id": "R08",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1008",
+        "category": "문의",
+        "receipt_date": "2027-02-01"
+      },
+      "Ms": 1396
+    },
+    {
+      "Id": "R09",
+      "Correct": false,
+      "LlmError": "wrong_value",
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1009",
+        "category": "서류",
+        "receipt_date": "2026-12-31"
+      },
+      "Ms": 1936
+    },
+    {
+      "Id": "R10",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1010",
+        "category": "민원",
+        "receipt_date": "2027-01-15"
+      },
+      "Ms": 1710
+    },
+    {
+      "Id": "R11",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1011",
+        "category": "문의",
+        "receipt_date": "2026-12-30"
+      },
+      "Ms": 1558
+    },
+    {
+      "Id": "R12",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1012",
+        "category": "민원",
+        "receipt_date": "2027-01-20"
+      },
+      "Ms": 1529
+    },
+    {
+      "Id": "R13",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1013",
+        "category": "서류",
+        "receipt_date": "2026-12-24"
+      },
+      "Ms": 1519
+    },
+    {
+      "Id": "R14",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1014",
+        "category": "민원",
+        "receipt_date": "2026-12-30"
+      },
+      "Ms": 1691
+    },
+    {
+      "Id": "R15",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1015",
+        "category": "서류",
+        "receipt_date": "2026-12-31"
+      },
+      "Ms": 1704
+    },
+    {
+      "Id": "R16",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1016",
+        "category": "문의",
+        "receipt_date": "2026-12-28"
+      },
+      "Ms": 1571
+    },
+    {
+      "Id": "R17",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1017",
+        "category": "민원",
+        "receipt_date": "2026-12-30"
+      },
+      "Ms": 1797
+    },
+    {
+      "Id": "R18",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1018",
+        "category": "문의",
+        "receipt_date": "2027-03-02"
+      },
+      "Ms": 1399
+    },
+    {
+      "Id": "R19",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1023",
+        "category": "민원",
+        "receipt_date": "2026-12-30"
+      },
+      "Ms": 1788
+    },
+    {
+      "Id": "R20",
+      "Correct": true,
+      "LlmError": null,
+      "Procedure": "receipt-create",
+      "Values": {
+        "customer_no": "C1030",
+        "category": "서류",
+        "receipt_date": "2027-02-28"
+      },
+      "Ms": 1672
+    }
+  ]
+}

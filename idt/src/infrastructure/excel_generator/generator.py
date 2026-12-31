@@ -10,6 +10,7 @@ excel-generator-spec-ops: raw 시트 연산 명세(ops)는 pandas 실행기가, 
 import io
 import json
 import re
+from dataclasses import dataclass, replace
 from pathlib import PurePath
 
 from src.domain.agent_attachment.value_objects import AttachmentType
@@ -38,7 +39,11 @@ from src.domain.hallucination.grounding import INTERNAL_LLM_TAG
 from src.domain.llm.message_content import coerce_message_text
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.domain.tabular_source.table_extract_policy import TOOL_TABLE_SOURCE_TYPE
-from src.infrastructure.excel_generator.ops_executor import OpsOutcome, run_ops
+from src.infrastructure.excel_generator.ops_executor import (
+    OpRejectedError,
+    OpsOutcome,
+    run_ops,
+)
 
 _SAMPLE_ROWS = 5         # 카탈로그에 노출할 원천 샘플 행 수 (Design §2.2)
 _INVALID_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
@@ -198,9 +203,11 @@ class ExcelGenerator:
             llm, analysis_source, attachments, evidence_block,
             conversation_block, owner_user_id, request_id, worker_context_block,
         )
-        filename, _items, _retried, sheets, _truncated, _used_raw, _notes = prep
+        filename, _items, _retried, sheets, _truncated, _used_raw, notes = prep
         excel_bytes = self._export_bytes(filename, sheets, owner_user_id, request_id)
         result = self._read_compute_result(excel_bytes, sheets, max_rows, max_cols)
+        # excel-join-reject-surface §3.6: 표 계산 답변도 제외 파일·거부 사유를 안다
+        result = replace(result, notes=notes)
         self._logger.info(
             "ExcelGenerator compute done", request_id=request_id,
             sheet_count=len(result.sheets), cut_count=len(result.cut_sheets),
@@ -215,7 +222,7 @@ class ExcelGenerator:
         catalog, sheet_store = self._build_catalog(
             analysis_source, attachments, owner_user_id, request_id
         )
-        filename, items, retried, computed = await self._plan_sheets(
+        filename, items, retried, computed, rejected = await self._plan_sheets(
             llm, catalog, sheet_store, evidence_block, conversation_block,
             request_id, worker_context_block,
         )
@@ -225,7 +232,8 @@ class ExcelGenerator:
             items, sheet_store, request_id, computed
         )
         # Design §3.7: 제외된 파일 안내가 먼저, 시트별 실행 메모가 뒤
-        notes = tuple(sheet_store.notes) + notes
+        # excel-join-reject-surface §3.5: 거부 사유는 그 사이 (Plan SC-1)
+        notes = tuple(sheet_store.notes) + rejected + notes
         return filename, items, retried, sheets, truncated, used_raw, notes
 
     def _read_compute_result(
@@ -353,12 +361,14 @@ class ExcelGenerator:
     async def _plan_sheets(
         self, llm, catalog, sheet_store, evidence_block, conversation_block,
         request_id, worker_context_block: str = "",
-    ) -> tuple[str, list[SheetPlanItem], bool, dict[int, tuple]]:
-        """(파일명, 시트 계획, 재시도 여부, dry-run 결과).
+    ) -> tuple[str, list[SheetPlanItem], bool, dict[int, tuple], tuple[str, ...]]:
+        """(파일명, 시트 계획, 재시도 여부, dry-run 결과, 거부 메모).
 
         실패 시 1회 재요청 (Design §6.1).
 
         dry-run 결과는 {시트 위치: (컬럼, 행, 절단)} — 실행 단계가 재사용한다.
+        거부 메모는 1차 계획에서 상한 초과로 실행하지 않은 연산의 답변용 사유
+        (excel-join-reject-surface §3.4) — 재계획이 통과했을 때만 값이 있다.
         """
         messages = self._build_messages(
             catalog, sheet_store, evidence_block, conversation_block,
@@ -366,28 +376,25 @@ class ExcelGenerator:
         )
         catalog_columns = [ref.columns for ref in catalog]
         content = await self._invoke(llm, messages, "excel_generator_plan", request_id)
-        filename, items, violations, computed = self._check_plan(
-            content, catalog_columns, sheet_store, request_id
-        )
-        if not violations:
-            return filename, items, False, computed
+        first = self._check_plan(content, catalog_columns, sheet_store, request_id)
+        if not first.violations:
+            return first.filename, first.items, False, first.computed, ()
 
         # Plan SC-5: 위반 사유를 붙여 1회만 재요청 — LLM 호출 상한 2회
         self._logger.warning(
-            "ExcelGenerator plan retry", request_id=request_id, violations=violations,
+            "ExcelGenerator plan retry", request_id=request_id,
+            violations=first.violations,
         )
-        retry_messages = messages + self._retry_messages(content, violations)
+        retry_messages = messages + self._retry_messages(content, first.violations)
         content = await self._invoke(
             llm, retry_messages, "excel_generator_plan_retry", request_id
         )
-        filename, items, violations, computed = self._check_plan(
-            content, catalog_columns, sheet_store, request_id
-        )
-        if violations:
+        second = self._check_plan(content, catalog_columns, sheet_store, request_id)
+        if second.violations:
             raise ExcelGenerateError(
-                "시트 계획이 유효하지 않습니다: " + "; ".join(violations)
+                "시트 계획이 유효하지 않습니다: " + "; ".join(second.violations)
             )
-        return filename, items, True, computed
+        return second.filename, second.items, True, second.computed, first.rejected
 
     def _build_messages(
         self, catalog, sheet_store, evidence_block, conversation_block,
@@ -434,30 +441,32 @@ class ExcelGenerator:
         catalog_columns: list[list[str]],
         sheet_store,
         request_id: str,
-    ) -> tuple[str, list[SheetPlanItem], list[str], dict[int, tuple]]:
+    ) -> "_PlanCheck":
         """파싱 + 정적 검증 + dry-run. 빈 계획은 위반이 아니라 '데이터 없음'."""
         try:
             filename, items = self._parse_plan(content)
         except ExcelGenerateError:
             violation = "JSON 파싱 실패 — 설명 없이 JSON 하나만 출력해야 합니다"
-            return "", [], [violation], {}
+            return _PlanCheck("", [], [violation], {})
         if not items:
-            return filename, [], [], {}
+            return _PlanCheck(filename, [], [], {})
         violations = validate_plan(items, len(catalog_columns), catalog_columns)
         if violations:
-            return filename, items, violations, {}
-        violations, computed = self._dry_run(items, sheet_store, request_id)
-        return filename, items, violations, computed
+            return _PlanCheck(filename, items, violations, {})
+        violations, computed, rejected = self._dry_run(items, sheet_store, request_id)
+        return _PlanCheck(filename, items, violations, computed, tuple(rejected))
 
     def _dry_run(
         self, items: list[SheetPlanItem], sheet_store, request_id: str,
-    ) -> tuple[list[str], dict[int, tuple]]:
+    ) -> tuple[list[str], dict[int, tuple], list[str]]:
         """Design §1.2·§3.5: pivot 뒤 열 이름은 데이터에 달려 정적으로 알 수 없다.
 
         ops가 있는 raw 시트를 실제 원천에 실행해 실행 오류를 재시도 사유로 쓰고,
         성공한 결과는 실행 단계가 재사용한다(같은 연산을 두 번 돌리지 않음).
+        상한 초과 거부는 답변용 메모로도 모은다 (excel-join-reject-surface §3.2).
         """
         violations: list[str] = []
+        rejected: list[str] = []
         computed: dict[int, tuple] = {}
         for pos, item in enumerate(items):
             idx = parse_raw_index(item.source)
@@ -471,7 +480,11 @@ class ExcelGenerator:
                     sheet_name=item.sheet_name, phase="dry_run", exception=e,
                 )
                 violations.append(f"시트 '{item.sheet_name}': 연산 실패 — {e}")
-        return violations, computed
+                if isinstance(e, OpRejectedError):
+                    rejected.append(
+                        _rejection_note(item.sheet_name, e, sheet_store)
+                    )
+        return violations, computed, rejected
 
     @staticmethod
     def _retry_messages(content: str, violations: list[str]) -> list[dict]:
@@ -705,6 +718,33 @@ class _SheetStore(list):
 def _store_label(store, idx: int) -> str:
     labels = getattr(store, "labels", None) or []
     return labels[idx] if idx < len(labels) else f"raw:{idx}"
+
+
+@dataclass(frozen=True)
+class _PlanCheck:
+    """계획 1회 검증 결과 (excel-join-reject-surface §3.4)."""
+
+    filename: str
+    items: list
+    violations: list
+    computed: dict
+    rejected: tuple[str, ...] = ()
+
+
+_REJECT_PREFIX = (
+    "처음 계획한 연산은 실행하지 않고 계획을 바꿨습니다"
+    "(같은 요청으로 다시 만들어도 결과는 같습니다)"
+)
+
+
+def _rejection_note(sheet_name: str, err: OpRejectedError, store) -> str:
+    """거부 사유 → 답변용 메모. 원천 참조(raw:N)는 파일 라벨로 바꾼다 (§3.3)."""
+    reason = err.reason
+    idx = parse_raw_index(err.ref)
+    label = _store_label(store, idx) if idx is not None else err.ref
+    if label != err.ref:
+        reason = reason.replace(err.ref, f"「{label}」")
+    return f"{_REJECT_PREFIX} — 시트 '{sheet_name}': {reason}"
 
 
 def _is_blank(value) -> bool:

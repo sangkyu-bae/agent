@@ -6,20 +6,12 @@ General Chat 과 같은 get_memory_assembler() 싱글톤을 공유해야 한다.
 import ast
 from pathlib import Path
 
+from tests.api._composition_sources import composition_calls
+
 
 def _run_agent_uc_keywords() -> dict[str, ast.expr]:
-    src = (Path(__file__).resolve().parents[2] / "src" / "api" / "main.py").read_text(
-        encoding="utf-8"
-    )
-    tree = ast.parse(src)
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "RunAgentUseCase"
-        ):
-            return {kw.arg: kw.value for kw in node.keywords}
-    raise AssertionError("RunAgentUseCase(...) 생성 호출이 main.py 에 없다")
+    call = composition_calls("RunAgentUseCase")[0]
+    return {kw.arg: kw.value for kw in call.keywords}
 
 
 def test_W1_run_agent_uc_receives_memory_assembler_singleton():

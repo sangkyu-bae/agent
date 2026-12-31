@@ -29,15 +29,28 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
     # 응답 바디 로깅 크기 제한 (4KB) — 이 이상은 잘라서 로깅
     _MAX_RESPONSE_BODY_BYTES = 4096
 
-    def __init__(self, app, logger: LoggerInterface):
+    def __init__(
+        self,
+        app,
+        logger: LoggerInterface,
+        body_excluded_prefixes: tuple[str, ...] = (),
+    ):
         """미들웨어 초기화.
 
         Args:
             app: FastAPI 앱
             logger: 로거 인스턴스
+            body_excluded_prefixes: 본문과 쿼리를 기록하지 않을 경로. 하위 경로를 포함한다.
         """
         super().__init__(app)
         self._logger = logger
+        self._body_excluded_prefixes = body_excluded_prefixes
+
+    def _is_body_excluded(self, path: str) -> bool:
+        return any(
+            path == prefix or path.startswith(f"{prefix}/")
+            for prefix in self._body_excluded_prefixes
+        )
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """요청 처리 및 로깅.
@@ -93,7 +106,9 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         process_time_ms = (time.perf_counter() - start_time) * 1000
 
         # JSON 응답 바디 캡처 (클라이언트에 전달할 Response 재구성 포함)
-        response_body, response = await self._capture_response_body(response)
+        response_body = None
+        if not self._is_body_excluded(request.url.path):
+            response_body, response = await self._capture_response_body(response)
 
         # 응답 로깅
         self._log_response(
@@ -170,6 +185,15 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             request: HTTP 요청
             request_id: 요청 추적 ID
         """
+        if self._is_body_excluded(request.url.path):
+            self._logger.info(
+                "Request received",
+                request_id=request_id,
+                method=request.method,
+                endpoint=request.url.path,
+            )
+            return
+
         # 쿼리 파라미터 추출
         query_params = dict(request.query_params)
 

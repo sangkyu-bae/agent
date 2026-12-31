@@ -1,0 +1,1323 @@
+[
+ {
+  "case": "unknown op",
+  "rule": "R1",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "run_program",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "unknown step field",
+  "rule": "R1",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}",
+     "index": 2
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "numeric op",
+  "rule": "R1",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": 1,
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "missing value",
+  "rule": "R1",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     }
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "field of another op",
+  "rule": "R1",
+  "step": 3,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true,
+     "value": "z"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "enum without options",
+  "rule": "R1",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "enum",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "undeclared placeholder",
+  "rule": "R2",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{b}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "placeholder in target",
+  "rule": "R2",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "{a}"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "stray brace",
+  "rule": "R2",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "duplicate param",
+  "rule": "R2",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "no target",
+  "rule": "R3",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "empty target",
+  "rule": "R3",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {},
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "control type only",
+  "rule": "R3",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "control_type": "button"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "no expect before confirm",
+  "rule": "R4",
+  "step": 2,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "no expect after confirm",
+  "rule": "R4",
+  "step": 3,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    }
+   ]
+  }
+ },
+ {
+  "case": "no steps",
+  "rule": "R5",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": []
+  }
+ },
+ {
+  "case": "51 steps",
+  "rule": "R5",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    },
+    {
+     "op": "read",
+     "target": {
+      "name": "n"
+     },
+     "label": "l"
+    }
+   ]
+  }
+ },
+ {
+  "case": "timeout 0",
+  "rule": "R5",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}",
+     "timeout_seconds": 0
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "timeout 61",
+  "rule": "R5",
+  "step": 1,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}",
+     "timeout_seconds": 61
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "broken pattern",
+  "rule": "R6",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true,
+     "pattern": "("
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ },
+ {
+  "case": "long pattern",
+  "rule": "R6",
+  "step": null,
+  "definition": {
+   "target": {
+    "process": "PracticeApp",
+    "window": "W"
+   },
+   "params": [
+    {
+     "name": "a",
+     "label": "A",
+     "type": "string",
+     "required": true,
+     "pattern": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   ],
+   "steps": [
+    {
+     "op": "set_value",
+     "target": {
+      "automation_id": "x"
+     },
+     "value": "{a}"
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "x"
+     },
+     "equals": "{a}"
+    },
+    {
+     "op": "invoke",
+     "target": {
+      "automation_id": "s"
+     },
+     "confirm": true
+    },
+    {
+     "op": "expect",
+     "target": {
+      "automation_id": "m"
+     },
+     "equals": "ok"
+    }
+   ]
+  }
+ }
+]
