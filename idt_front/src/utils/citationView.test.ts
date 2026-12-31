@@ -61,3 +61,38 @@ describe('buildCitationView', () => {
     expect(buildCitationView([a]).rows).toHaveLength(1);
   });
 });
+
+// web-search-freshness §6.2 — 쓰지 않은 웹 자료 분리 (F1)
+describe('buildCitationView — 웹 자료 구분', () => {
+  const webOf = (id: string, used?: boolean | null): DocumentSource => ({ ...web, chunk_id: id, used });
+
+  it('used=false 인 웹 자료만 webUnused 로 나눈다', () => {
+    const view = buildCitationView([webOf('a', true), webOf('b', false), webOf('c'), webOf('d', null)]);
+    expect(view.status).toBeNull();
+    expect(view.hasWebUsage).toBe(true);
+    expect(view.webUnused.map((s) => s.chunk_id)).toEqual(['b']);
+    expect(view.others.map((s) => s.chunk_id)).toEqual(['a', 'c', 'd']);
+  });
+
+  it('used 가 없거나 null 이면 구분 정보가 없는 메시지다', () => {
+    const view = buildCitationView([webOf('a'), webOf('b', null)]);
+    expect(view.hasWebUsage).toBe(false);
+    expect(view.webUnused).toEqual([]);
+  });
+
+  it('웹이 아닌 근거의 used 는 보지 않는다', () => {
+    const view = buildCitationView([{ ...doc('a'), used: false }]);
+    expect(view.hasWebUsage).toBe(false);
+    expect(view.webUnused).toEqual([]);
+    expect(view.others).toHaveLength(1);
+  });
+
+  it('문서 인용과 함께 있어도 문서 미사용과 웹 미사용을 섞지 않는다', () => {
+    const view = buildCitationView([
+      doc('a', { status: 'verified', entries: [] }), webOf('b', false), webOf('c', true),
+    ]);
+    expect(view.unused.map((s) => s.chunk_id)).toEqual(['a']);
+    expect(view.webUnused.map((s) => s.chunk_id)).toEqual(['b']);
+    expect(view.others.map((s) => s.chunk_id)).toEqual(['c']);
+  });
+});

@@ -103,3 +103,65 @@ describe('SourceCitation — 인용 검증', () => {
     expect(screen.queryByRole('list', { name: '답변 근거' })).not.toBeInTheDocument();
   });
 });
+
+// web-search-freshness §6.2 — 답변에 쓴 웹 자료와 쓰지 않은 자료 (F2~F4, SC-4)
+describe('SourceCitation — 웹 자료 구분', () => {
+  const webOf = (name: string, used?: boolean | null): DocumentSource => ({
+    ...web, source: name, chunk_id: name, url: `https://example.com/${name}`, used,
+  });
+  const WEB_TOGGLE = /검색했지만 답변에 쓰지 않은 자료 2건/;
+
+  it('쓴 자료만 보이고 쓰지 않은 자료는 접힌다', async () => {
+    const user = userEvent.setup();
+    renderSources([webOf('new', true), webOf('old-1', false), webOf('old-2', false)]);
+    expect(screen.getByText('답변 근거')).toBeInTheDocument();
+    expect(screen.queryByText('참고 문서')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /new/ })).toBeInTheDocument();
+    expect(screen.queryByText('old-1')).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: WEB_TOGGLE });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: /old-1/ })).toHaveAttribute('href', 'https://example.com/old-1');
+  });
+
+  it('쓴 자료가 하나도 없으면 제목 없이 접힌 줄만 보인다', () => {
+    renderSources([webOf('old-1', false), webOf('old-2', false)]);
+    expect(screen.getByRole('button', { name: WEB_TOGGLE })).toBeInTheDocument();
+    expect(screen.queryByText('답변 근거')).not.toBeInTheDocument();
+    expect(screen.queryByText('참고 문서')).not.toBeInTheDocument();
+  });
+
+  it('쓴 자료와 알 수 없는 자료는 함께 보이고 쓰지 않은 자료만 접힌다', () => {
+    renderSources([webOf('new', true), webOf('raw', null), webOf('old', false)]);
+    expect(screen.getByText('답변 근거')).toBeInTheDocument();
+    expect(screen.getByText('new')).toBeInTheDocument();
+    expect(screen.getByText('raw')).toBeInTheDocument();
+    expect(screen.queryByText('old')).not.toBeInTheDocument();
+  });
+
+  it('쓰지 않은 자료가 없으면 접힌 줄이 없다', () => {
+    renderSources([webOf('new', true)]);
+    expect(screen.getByText('답변 근거')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('문서 인용과 함께 있으면 구절과 웹 자료를 따로 접는다', () => {
+    renderSources([cited, unused, webOf('new', true), webOf('old-1', false), webOf('old-2', false)]);
+    expect(screen.getAllByText('답변 근거')).toHaveLength(1);
+    expect(screen.getByRole('list', { name: '답변 근거' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /new/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /쓰지 않은 구절 1건/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: WEB_TOGGLE })).toBeInTheDocument();
+  });
+
+  it.each([undefined, null])('used 가 %s 이면 기존 화면과 같다', (used) => {
+    renderSources([webOf('a', used), webOf('b', used)]);
+    expect(screen.getByText('참고 문서')).toBeInTheDocument();
+    expect(screen.queryByText('답변 근거')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+});

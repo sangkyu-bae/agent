@@ -23,14 +23,24 @@ export interface CitationView {
   unused: DocumentSource[];
   /** 문서가 아닌 칩(웹·위키·도구) 등 인용과 무관한 근거 */
   others: DocumentSource[];
+  /** web-search-freshness §6.2 — 검색했지만 답변에 쓰지 않은 웹 자료 */
+  webUnused: DocumentSource[];
+  /** 웹 자료를 썼는지 구분할 수 있는 메시지인가 */
+  hasWebUsage: boolean;
 }
 
 const isCitedDocument = (s: DocumentSource) => s.kind === SOURCE_KIND.DOCUMENT && !!s.citation;
+const isWeb = (s: DocumentSource) => s.kind === SOURCE_KIND.WEB;
+const isUnusedWeb = (s: DocumentSource) => isWeb(s) && s.used === false;
 
 export const buildCitationView = (sources: DocumentSource[]): CitationView => {
   const documents = sources.filter(isCitedDocument);
-  const others = sources.filter((s) => !isCitedDocument(s));
-  if (documents.length === 0) return { status: null, rows: [], unused: [], others };
+  const others = sources.filter((s) => !isCitedDocument(s) && !isUnusedWeb(s));
+  const webUnused = sources.filter(isUnusedWeb);
+  const hasWebUsage = sources.some((s) => isWeb(s) && typeof s.used === 'boolean');
+  if (documents.length === 0) {
+    return { status: null, rows: [], unused: [], others, webUnused, hasWebUsage };
+  }
 
   const status = documents[0].citation!.status;
   const seen = new Set<number>();
@@ -46,5 +56,5 @@ export const buildCitationView = (sources: DocumentSource[]): CitationView => {
     });
   });
   rows.sort((a, b) => a.no - b.no);
-  return { status, rows, unused, others };
+  return { status, rows, unused, others, webUnused, hasWebUsage };
 };
