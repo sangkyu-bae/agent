@@ -85,3 +85,8 @@ docs/presentations/
 .claude/commands/Present.md
 .claude/agents/presentation-builder.md
 scripts/render_pdf.py
+
+# .NET (idt_desktop)
+idt_desktop/**/bin/
+idt_desktop/**/obj/
+idt_desktop/src/Desktop.App/policy.json
