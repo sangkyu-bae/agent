@@ -2,7 +2,7 @@
 
 > **측정일**: 2026-12-30
 > **대상**: 연습용 프로그램(가상 고객 30명), 개발자 PC 1대, 로컬 백엔드
-> **기준**: [계획서](../01-plan/features/windows-desktop-agent.plan.md) §4.1
+> **기준**: [계획서](windows-desktop-agent.plan.md) §4.1
 > **원본 결과**: `idt_desktop/tools/Measure/results/2026-12-30-*.json`
 
 ## 1. 판정

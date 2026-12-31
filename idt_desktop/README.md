@@ -16,10 +16,10 @@ PC 작업 앱  ──요청문──▶  백엔드(8031)  ──▶  LLM: 절차
 |---|---|
 | Windows, .NET SDK 10 | `dotnet --version`이 `10.`으로 시작 |
 | 로컬 MySQL | Docker Desktop을 켜고 DB 컨테이너가 실행 중인지 확인. `V127` 마이그레이션과 연습용 절차 3개가 들어 있어야 한다 |
-| 백엔드 `.env`와 가상환경 | 메인 체크아웃의 `idt/.env`, `idt/.venv`를 사용한다 |
+| 백엔드 `.env`와 가상환경 | `idt/.env`, `idt/.venv`를 사용한다 |
 | 로그인 계정 | 승인된 사용자 계정 |
 
-아래 명령은 모두 PowerShell에서 실행하고, 시작 위치는 이 작업 폴더의 최상위(`wt\windows-desktop-agent`)다.
+아래 명령은 모두 PowerShell에서 실행하고, 시작 위치는 저장소의 최상위 폴더다.
 
 ## 2. 처음 한 번만 할 일
 
@@ -71,10 +71,9 @@ $env:PYTHONUTF8 = "1"
 $env:DESKTOP_AGENT_ENABLED = "true"
 $env:DESKTOP_AGENT_LLM_MODEL_ID = "01a4c23b-ea23-11f1-a233-faa788cf91de"
 $env:DESKTOP_AGENT_EXTERNAL_LLM_TEST_DEVICES = "7:$device"
-$main = "..\..\..\agent\idt"
 $opt = @("--port", "8031", "--lifespan", "off")
-$opt += @("--env-file", "$main\.env")
-& "$main\.venv\Scripts\python.exe" -m uvicorn src.api.main:app @opt
+$opt += @("--env-file", ".env")
+& ".venv\Scripts\python.exe" -m uvicorn src.api.main:app @opt
 ```
 
 `Uvicorn running on http://127.0.0.1:8031`이 나올 때까지 기다린다. 1분 정도 걸릴 수 있다. 모델 ID는 로컬 DB `llm_model` 테이블의 Claude Sonnet 5.5다. `--lifespan off`는 예약 작업이 함께 실행되지 않게 한다.
@@ -161,6 +160,6 @@ dotnet run --project tools\Measure -- run --device $device --out tools\Measure\r
 - 토큰은 15분 뒤 만료된다. 만료되면 다시 발급한다.
 - 실행 기록이 `desktop_run` 테이블에 남는다.
 
-결과와 한계는 `docs/03-analysis/windows-desktop-agent.measurement.md`에 있다.
+결과와 한계는 `docs/archive/2026-12/windows-desktop-agent/windows-desktop-agent.measurement.md`에 있다.
 
-설계와 검증 결과는 `docs/02-design/features/windows-desktop-agent.design.md`에 있다.
+설계와 검증 결과는 `docs/archive/2026-12/windows-desktop-agent/windows-desktop-agent.design.md`에 있다.
