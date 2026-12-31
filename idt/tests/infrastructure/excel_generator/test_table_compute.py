@@ -76,3 +76,43 @@ class TestCompute:
         gen, _ = _gen(reader=False)
         with pytest.raises(ExcelGenerateError):
             await _compute(gen, _FakeLLM(_sum_plan(3)), _raw_source(10))
+
+
+class TestComputeNotes:
+    """excel-join-reject-surface §3.6 (T8): 표 계산 결과도 메모를 싣는다."""
+
+    def _gen_ratio1(self):
+        gen = ExcelGenerator(
+            exporter=StyledExcelExporter(MagicMock()), attachment_store=MagicMock(),
+            logger=MagicMock(), preview_reader=ExcelPreviewReader(),
+            join_max_row_ratio=1,
+        )
+        return gen
+
+    @pytest.mark.asyncio
+    async def test_rejection_and_skipped_file_in_notes(self):
+        from tests.infrastructure.excel_generator.test_generator_multi_source import (
+            _JOIN_PLAN,
+            _PREFIX,
+            _SPLIT_PLAN,
+            _dup_source,
+        )
+        from tests.infrastructure.excel_generator.test_generator_multi_source import (
+            _FakeLLM as _SeqLLM,
+        )
+
+        source = _dup_source()
+        source[0]["excel"]["metadata"]["skipped"] = [
+            {"file": "b.xlsx", "reason": "손상"},
+        ]
+        result = await _compute(
+            self._gen_ratio1(), _SeqLLM(_JOIN_PLAN, _SPLIT_PLAN), source,
+        )
+        assert any("b.xlsx" in n for n in result.notes)
+        assert any(n.startswith(_PREFIX) for n in result.notes)
+
+    @pytest.mark.asyncio
+    async def test_no_notes_by_default(self):
+        gen, _ = _gen()
+        result = await _compute(gen, _FakeLLM(_sum_plan(3)), _raw_source(10))
+        assert result.notes == ()
