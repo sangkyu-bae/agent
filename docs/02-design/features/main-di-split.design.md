@@ -5,7 +5,7 @@
 > **프로젝트**: sangplusbot (백엔드 `idt/`)
 > **작성자**: 배상규
 > **작성일**: 2026-12-30
-> **상태**: 초안 (v0.1)
+> **상태**: 초안 (v0.2)
 > **계획서**: [main-di-split.plan.md](../../01-plan/features/main-di-split.plan.md)
 > **선택한 설계안**: C. 역할별 분리
 
@@ -94,14 +94,14 @@ PII와 프롬프트 가드를 한 파일에 두면 LLM 파일과 서로 import�
 
 ### 2.3 공용 파일별 담당
 
-옮기면서 다른 파일이 쓰게 되는 함수는 이름 앞의 `_`를 뗀다.
+옮기면서 다른 파일이 쓰게 되는 함수는 이름 앞의 `_`를 뗀다. 두 가지는 예외다. `_identity_headers`는 `main.py`에 같은 이름의 지역 변수가 있어 `make_identity_headers`로 바꿨다. `_llm_factory`는 지역 변수와 겹치기도 하고 마스킹이 없는 팩토리임을 드러내기 위해 `raw_llm_factory`로 바꿨다.
 
 | 파일 | 옮기는 대상 |
 |------|-------------|
-| `core_di.py` | `get_app_logger`, `get_extension_hooks`, `mcp_cipher`, `identity_headers` |
+| `core_di.py` | `get_app_logger`, `get_extension_hooks`, `mcp_cipher`, `make_identity_headers` |
 | `clients_di.py` | (신규) `get_qdrant_client`, `get_es_client`, `get_openai_embedding` |
 | `pii_di.py` | `get_pii_masker`, `get_pii_inspector`, `pii_guard_masker`, `pii_tracing_conflict`, `_build_pii_masker` |
-| `llm_di.py` | `llm_factory`, `pii_llm_factory`, `get_utility_llm_provider`, 근거 판정 LLM 공급자 2개, `build_search_pipeline_llm_model`과 키 이름 상수 |
+| `llm_di.py` | `raw_llm_factory`, `pii_llm_factory`, `get_utility_llm_provider`, 근거 판정 LLM 공급자 2개, `build_search_pipeline_llm_model`과 키 이름 상수 |
 | `runtime_di.py` | `get_prompt_guard`, `get_run_tracker`, `get_tracker_cost_calculator`, `get_memory_assembler`, `get_memory_extraction_service`, `get_middleware_provider`, `make_tool_access_resolver`, `assemble_user_auth_context`, 실행 근거·도구 내역 서비스, 분석 스냅샷 정책, 승인 게이트 설정, 테마 적용기, `create_attachment_store`, lifespan 슬롯 4개(§3.2) |
 
 Agent Builder만 쓰는 함수(빈 결과 패턴, 능력 부정 패턴, 문서 양식 보관 경로, 배치 서비스, 승인 저장소, 이미지 블록 빌더)는 공용 파일이 아니라 M5에서 `agent_run_di.py` 또는 `agent_builder_di.py`로 옮긴다.
@@ -148,7 +148,7 @@ def set_hybrid_search_use_case(use_case: HybridSearchUseCase | None) -> None:
 
 def get_configured_hybrid_search_use_case() -> HybridSearchUseCase:
     if _hybrid_search_use_case is None:
-        raise RuntimeError("Hybrid search use case not initialized")
+        raise RuntimeError("HybridSearchUseCase not initialized")
     return _hybrid_search_use_case
 ```
 
@@ -276,7 +276,7 @@ M1 측정 결과 (2026-12-30, 로컬, 청크 조회 API, 응답 23,938바이트�
 | T-2 | setter로 넣은 값이 getter에 반영되고, 비우면 기존과 같은 오류 발생 | M2 | SC-3 |
 | T-3 | `src/api/*_di.py`가 `main.py`를 import하지 않고, 공용 파일이 §2.1의 방향을 지킴 (함수 안 import 포함) | M2 | SC-4 |
 | T-4 | 다른 모듈이 `runtime_di`의 슬롯 변수를 직접 import하지 않음 | M2 | SC-3 |
-| T-5 | `/agents/pipeline`, `/agents/my/sidebar` 요청이 `/{agent_id}`에 가로채이지 않음 | M2 | SC-2 |
+| T-5 | 앱 전체에서 고정 경로가 먼저 등록된 변수 경로에 가로채이지 않음 (예: `/agents/my`와 `/agents/{agent_id}`) | M2 | SC-2 |
 | T-6 | `main.py` 줄 수가 상한 이하 | M6 | SC-5 |
 
 ### 8.3 기존 테스트 수정
@@ -400,3 +400,4 @@ DB나 설정 변경이 없으므로 문제가 생긴 모듈의 PR만 되돌리�
 | 버전 | 날짜 | 변경 | 작성자 |
 |------|------|------|--------|
 | 0.1 | 2026-12-30 | 초안. C안 선택 | 배상규 |
+| 0.2 | 2026-12-30 | module-2 구현 반영: 함수 이름 2개, T-5를 전체 경로 검사로 변경(처음 고른 두 경로는 등록 순서를 바꿔도 결과가 같았음) | 배상규 |

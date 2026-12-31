@@ -9,9 +9,10 @@ import ast
 from collections import Counter
 from pathlib import Path
 
+from tests.api._composition_sources import composition_trees
+
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src"
-MAIN = SRC / "api" / "main.py"
 _CHAT_MODELS = {
     "ChatOpenAI", "ChatAnthropic", "ChatOllama",
     # claude-agent-e2e-fixes §5.2: 강제 tool_choice 거부 모델용 하위 클래스도 직접 생성으로 센다
@@ -86,9 +87,9 @@ ALLOWED_DIRECT_CONSTRUCTION: dict[str, tuple[int, str]] = {
 }
 
 
-# Check G-1 — main.py 에서 raw `_llm_factory` 를 받는 소비자. 팩토리를 받아
+# Check G-1 — 조립 파일에서 `raw_llm_factory` 를 받는 소비자. 팩토리를 받아
 # create() 로 직접 호출하는 우회는 위 직접 생성 검사로 잡히지 않는다.
-# 새 소비자는 `_pii_llm_factory` 를 받거나 여기에 사유를 적는다.
+# 새 소비자는 `pii_llm_factory` 를 받거나 여기에 사유를 적는다.
 ALLOWED_RAW_FACTORY_CONSUMERS: dict[str, str] = {
     "WorkflowCompiler": "D-09 — create_agent 에 프록시를 주면 bind_tools 가 깨진다. "
     "compiler 가 런 scope 로 직접 감싼다",
@@ -105,6 +106,12 @@ ALLOWED_RAW_FACTORY_CONSUMERS: dict[str, str] = {
 
 def _tree(path: Path) -> ast.AST:
     return ast.parse(path.read_text(encoding="utf-8"))
+
+
+def _composition() -> ast.Module:
+    """조립 파일(main.py + *_di.py) 전체를 한 트리로 본다 (main-di-split §8.3)."""
+    body = [node for tree in composition_trees().values() for node in tree.body]
+    return ast.Module(body=body, type_ignores=[])
 
 
 def _call_name(node: ast.Call) -> str | None:
@@ -166,16 +173,16 @@ def test_general_chat_stream_prepends_pii_middleware():
 
 
 def test_main_wires_guarded_factory_into_utility_providers():
-    tree = _tree(MAIN)
+    tree = _composition()
     providers = _calls(tree, "UtilityLLMProvider")
     assert len(providers) == 2
     for call in providers:
         value = _kw(call, "llm_factory")
-        assert isinstance(value, ast.Name) and value.id == "_pii_llm_factory"
+        assert isinstance(value, ast.Name) and value.id == "pii_llm_factory"
 
 
 def test_main_guards_conversation_llm_adapters():
-    tree = _tree(MAIN)
+    tree = _composition()
     for name in ("LangChainSummarizer", "LangChainConversationLLM"):
         calls = _calls(tree, name)
         assert calls, name
@@ -185,7 +192,7 @@ def test_main_guards_conversation_llm_adapters():
 
 
 def test_main_wires_pii_inspector_into_every_mcp_loader_and_executor():
-    tree = _tree(MAIN)
+    tree = _composition()
     for name in ("MCPToolLoader", "McpActionExecutor"):
         calls = _calls(tree, name)
         assert calls, name
@@ -194,7 +201,7 @@ def test_main_wires_pii_inspector_into_every_mcp_loader_and_executor():
 
 
 def test_main_wires_masker_into_general_chat():
-    tree = _tree(MAIN)
+    tree = _composition()
     calls = _calls(tree, "GeneralChatUseCase")
     assert calls and all(
         _is_call_to(_kw(c, "pii_masker"), "get_pii_masker") for c in calls
@@ -202,43 +209,52 @@ def test_main_wires_masker_into_general_chat():
 
 
 def _raw_factory_consumers(tree: ast.AST) -> Counter:
-    """`_llm_factory` 를 인자(위치·키워드)로 받는 호출 대상 이름별 횟수."""
+    """`raw_llm_factory` 를 인자(위치·키워드)로 받는 호출 대상 이름별 횟수.
+
+    `llm_di.raw_llm_factory` 처럼 모듈을 거친 참조도 센다.
+    """
     found: Counter = Counter()
     for call in ast.walk(tree):
         if not isinstance(call, ast.Call):
             continue
         values = list(call.args) + [k.value for k in call.keywords]
-        if any(isinstance(v, ast.Name) and v.id == "_llm_factory" for v in values):
+        if any(
+            (isinstance(v, ast.Name) and v.id == "raw_llm_factory")
+            or (isinstance(v, ast.Attribute) and v.attr == "raw_llm_factory")
+            for v in values
+        ):
             found[_call_name(call)] += 1
     return found
 
 
 def test_raw_llm_factory_consumers_match_allowlist():
-    found = _raw_factory_consumers(_tree(MAIN))
+    found = _raw_factory_consumers(_composition())
     assert set(found) == set(ALLOWED_RAW_FACTORY_CONSUMERS), (
-        "raw _llm_factory 소비자가 바뀌었다 — _pii_llm_factory 를 쓰거나 "
+        "raw_llm_factory 소비자가 바뀌었다 — pii_llm_factory 를 쓰거나 "
         "ALLOWED_RAW_FACTORY_CONSUMERS 에 사유를 적는다"
     )
 
 
 def test_raw_factory_check_detects_new_consumer():
     # 변이 — 대화 경로 use case 가 raw 팩토리를 받으면 검출된다.
-    tree = ast.parse("NewChatUseCase(llm_factory=_llm_factory)\nf(_llm_factory)")
+    tree = ast.parse(
+        "NewChatUseCase(llm_factory=raw_llm_factory)\nf(llm_di.raw_llm_factory)"
+    )
     assert _raw_factory_consumers(tree) == Counter({"NewChatUseCase": 1, "f": 1})
 
 
 def test_compiler_keeps_raw_llm_factory():
     # compiler에 guarded 팩토리를 넘기면 create_agent가 프록시를 받아
     # bind_tools가 깨진다.
-    tree = _tree(MAIN)
+    tree = _composition()
     for call in _calls(tree, "WorkflowCompiler"):
         value = _kw(call, "llm_factory")
-        assert isinstance(value, ast.Name) and value.id == "_llm_factory"
+        assert isinstance(value, ast.Name) and value.id == "raw_llm_factory"
 
 
 # llm-routing-hardcoded-openai §8.2 K-2·K-3: 보조 LLM 은 관리자 설정 공급자를 거친다.
 def test_main_wires_utility_provider_into_conversation_llm_adapters():
-    tree = _tree(MAIN)
+    tree = _composition()
     for name in ("LangChainSummarizer", "LangChainConversationLLM"):
         calls = _calls(tree, name)
         assert calls, name
@@ -249,7 +265,7 @@ def test_main_wires_utility_provider_into_conversation_llm_adapters():
 
 
 def test_main_wires_resolver_into_agent_composer_and_planner():
-    tree = _tree(MAIN)
+    tree = _composition()
     for name in ("AgentComposer", "AgentPlanner"):
         calls = _calls(tree, name)
         assert calls, name
