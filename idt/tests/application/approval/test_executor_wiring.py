@@ -18,6 +18,8 @@ from src.domain.approval.entity import ApprovalRequest, ResumeSnapshot
 from src.domain.approval.interfaces import ExecutionResult
 from src.infrastructure.approval.composite_executor import CompositeActionExecutor
 
+from tests.api._composition_sources import composition_calls, composition_source
+
 _NOW = datetime(2026, 9, 21, 9, 0, 0)
 _KEY = "r1:w1:tc1"
 
@@ -125,7 +127,9 @@ class TestNoExecutorNeverMarksExecuted:
 class TestProductionWiring:
     def test_프로덕션_배선에_Mock이_없다(self):
         """Plan SC-8 — supports()=True 인 집행기가 다시 꽂히지 않게 한다."""
-        source = Path("src/api/main.py").read_text(encoding="utf-8")
+        # 집행기 조립이 다른 *_di.py 로 옮겨져도 검사가 따라간다 (main-di-split §8.3)
+        assert composition_calls("McpActionExecutor")
+        source = composition_source()
         assert "MockActionExecutor" not in source
         assert "mock_executor" not in source
 

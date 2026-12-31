@@ -8,7 +8,7 @@ import os
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI
@@ -22,10 +22,52 @@ load_dotenv()
 
 from src.config import settings
 from src.api.clients_di import get_es_client, get_qdrant_client
+from src.api.core_di import (
+    get_app_logger,
+    get_extension_hooks,
+    make_identity_headers,
+    mcp_cipher,
+)
+from src.api.pii_di import (
+    get_pii_inspector,
+    get_pii_masker,
+    pii_tracing_conflict,
+)
+from src.api.llm_di import (
+    SEARCH_PIPELINE_API_KEY_ENV,
+    build_search_pipeline_llm_model,
+    get_grounding_judge_llm_provider,
+    get_utility_llm_provider,
+    pii_llm_factory,
+    raw_llm_factory,
+)
+from src.api.runtime_di import (
+    assemble_user_auth_context,
+    create_attachment_store,
+    get_attachment_store,
+    get_configured_excel_analysis_workflow,
+    get_configured_hybrid_search_use_case,
+    get_configured_routed_retrieval_use_case,
+    get_memory_assembler,
+    get_memory_extraction_service,
+    get_middleware_provider,
+    get_prompt_guard,
+    get_run_tracker,
+    get_tracker_cost_calculator,
+    make_analysis_snapshot_policy,
+    make_run_sources_service,
+    make_run_tool_trace_service,
+    make_theme_applier,
+    make_tool_access_resolver,
+    resolve_approval_gate_config,
+    set_attachment_store,
+    set_hybrid_search_use_case,
+    set_routed_retrieval_use_case,
+    set_supervisor_excel_workflow,
+)
 # source-passage-viewer §11.2 #5 — 원문 뷰어 조립 접근자. 기능 제거 시 이 import 와
 # wire 호출 1곳·주입 4곳(sink 3, enricher 1)을 지운다. 끄기만 할 때는 SOURCE_VIEWER_ENABLED=false.
 from src.api.source_viewer_di import (
-    source_viewer_enricher,
     source_viewer_sink,
     wire_source_viewer,
 )
@@ -45,7 +87,6 @@ from src.api.market_analysis_di import (
 # 기능 제거 시 이 import 와 주입 3곳(labeler·service·enricher)을 지운다.
 # 끄기만 할 때는 ANSWER_CITATION_ENABLED=false.
 from src.api.answer_citation_di import (
-    answer_citation_enricher,
     answer_citation_labeler,
     answer_citation_service,
 )
@@ -265,7 +306,6 @@ from src.application.image_generation.use_case import GenerateImageUseCase
 from src.infrastructure.image_generation.openai_image_generator import (
     OpenAIImageGenerator,
 )
-from src.infrastructure.agent_attachment.store import AgentAttachmentStore
 from src.application.agent_run.ws_auth_context import WsAuthContextResolver
 from src.infrastructure.general_chat.stream_cache import InMemoryChatStreamCache
 from src.infrastructure.websocket.connection_manager import ConnectionManager
@@ -353,9 +393,6 @@ from src.application.eval.use_cases import (
 )
 from src.infrastructure.eval.repository import MessageFeedbackRepository
 from src.application.memory.crud_use_case import MemoryCrudUseCase
-from src.application.memory.context_assembler import MemoryContextAssembler
-from src.application.memory.extraction_service import MemoryExtractionService
-from src.infrastructure.memory.extractor import MemoryCandidateExtractor
 from src.infrastructure.memory.repository import MemoryRepository
 from src.application.wiki.distill_use_case import DistillToWikiUseCase
 from src.application.wiki.feedback_service import FeedbackWikiService
@@ -479,16 +516,9 @@ from src.application.agent_builder.update_agent_use_case import UpdateAgentUseCa
 from src.application.agent_builder.run_agent_use_case import RunAgentUseCase
 from src.application.agent_run.aggregator import UsageAggregator
 from src.application.agent_run.cost_calculator import CostCalculator
-from src.application.agent_run.model_name_resolver import ModelNameResolver
-from src.application.agent_run.run_sources import RunSourcesService
-from src.application.agent_run.run_tool_trace import RunToolTraceService
 from src.application.agent_run.schemas import RunObservabilityConfig
-from src.application.agent_run.tracker import RunTracker
 from src.infrastructure.agent_run.run_sources_reader import SessionScopedRunSourcesReader
 from src.infrastructure.agent_run.run_tool_trace_reader import SessionScopedRunToolTraceReader
-from src.infrastructure.doc_browse.document_metadata_repository import (
-    DocumentMetadataRepository,
-)
 from src.application.agent_builder.get_agent_use_case import GetAgentUseCase
 from src.application.agent_builder.list_agents_use_case import ListAgentsUseCase
 from src.application.agent_builder.delete_agent_use_case import DeleteAgentUseCase
@@ -543,8 +573,6 @@ from src.infrastructure.logging.middleware import (
 )
 from src.infrastructure.config.analysis_config import AnalysisConfig
 from src.infrastructure.excel.pandas_excel_parser import PandasExcelParser
-from src.infrastructure.llm.llm_factory import LLMFactory
-from src.application.pii_masking.guarded_llm_factory import PiiGuardedLLMFactory
 from src.infrastructure.tool_selection.adapters.langchain_filter import (
     LangChainToolFilter,
 )
@@ -561,7 +589,7 @@ from src.infrastructure.search_decision.judgment_adapter import (
     JudgmentSearchDecisionAdapter,
 )
 from src.domain.judgment.interfaces import JudgmentPort
-from src.domain.extension_hooks import ExtensionHooks, SupplementalGrant
+from src.domain.extension_hooks import SupplementalGrant
 from src.infrastructure.persistence.database import (
     get_engine,
     get_session,
@@ -573,7 +601,6 @@ from src.infrastructure.persistence.repositories.conversation_repository import 
 from src.infrastructure.persistence.repositories.conversation_summary_repository import (
     SQLAlchemyConversationSummaryRepository,
 )
-from src.domain.conversation.analysis_snapshot_policy import AnalysisSnapshotPolicy
 from src.domain.conversation.policies import SummarizationPolicy
 from src.application.workflows.excel_analysis_workflow import ExcelAnalysisWorkflow
 from src.application.use_cases.analyze_excel_use_case import AnalyzeExcelUseCase
@@ -639,70 +666,8 @@ from src.infrastructure.visualization.llm_classifier import (
 )
 from src.infrastructure.mcp_registry.mcp_server_repository import MCPServerRepository
 from src.infrastructure.mcp_registry.mcp_tool_loader import MCPToolLoader
-from src.infrastructure.mcp_registry.identity_headers import (
-    IdentityHeaderProviderFactory,
-    SessionScopedUserReader,
-)
-from src.infrastructure.mcp_registry.identity_token import HmacIdentityTokenSigner
-from src.infrastructure.security.secret_cipher import SecretCipher
 
 
-def _make_run_sources_service(session: AsyncSession, logger) -> RunSourcesService:
-    """답변 근거 서비스 조립 — 저장소 3종이 같은 세션을 쓴다 (DB-001)."""
-    return RunSourcesService(
-        SqlAlchemyAgentRunRepository(session),
-        DocumentMetadataRepository(session, logger),
-        ToolCatalogRepository(session, logger),
-        logger,
-        max_items=settings.agent_run_sources_max_items,
-        viewer_enricher=source_viewer_enricher(),
-        citation_enricher=answer_citation_enricher(session, logger),
-    )
-
-
-def _make_run_tool_trace_service(session: AsyncSession, logger) -> RunToolTraceService:
-    """도구 실행 내역 서비스 조립 (agent-run-tool-trace §2.1) — 저장소가 같은 세션을 쓴다."""
-    return RunToolTraceService(
-        SqlAlchemyAgentRunRepository(session),
-        ToolCatalogRepository(session, logger),
-        logger,
-        max_items=settings.agent_run_tool_trace_max_items,
-    )
-
-
-def _mcp_cipher() -> SecretCipher | None:
-    """settings.mcp_secret_key가 설정돼 있으면 SecretCipher를, 없으면 None을 반환한다.
-
-    빈 키면 암호화 비활성(SSE 등 시크릿 없는 서버는 그대로 동작).
-    """
-    key = settings.mcp_secret_key
-    return SecretCipher(key) if key else None
-
-
-def _identity_headers(
-    logger, *, user_cache_ttl: float | None = None
-) -> IdentityHeaderProviderFactory:
-    """mcp-identity-header §2.1 — 도구를 실제로 '실행'하는 경로에만 주입한다.
-
-    일반 채팅(MCPToolCache)은 도구를 전 사용자 공용 키로 캐시하므로 주입하지
-    않는다 — 사용자별 공급자가 캐시되면 신원이 섞인다. 그 경로의 신원 서버
-    도구는 배선 오류로 실패하고 헤더 없이 나가지 않는다.
-    """
-    user_reader = SessionScopedUserReader(
-        session_factory=get_session_factory(), logger=logger
-    )
-    if user_cache_ttl is not None:
-        # 시장 분석만 — 호출마다 실행자를 다시 읽지 않는다 (lookup_cache 참고)
-        from src.infrastructure.cache.ttl_lookup_cache import (
-            CachedUserReader,
-        )
-
-        user_reader = CachedUserReader(user_reader, ttl_seconds=user_cache_ttl)
-    return IdentityHeaderProviderFactory(
-        user_reader=user_reader,
-        signer=HmacIdentityTokenSigner(),
-        logger=logger,
-    )
 from src.api.routes.auth_router import (
     router as auth_router,
     get_register_use_case,
@@ -799,9 +764,7 @@ from src.application.llm_model.list_llm_models_use_case import ListLlmModelsUseC
 from src.application.llm_model.update_llm_model_pricing_use_case import (
     UpdateLlmModelPricingUseCase,
 )
-from src.application.llm_model.utility_llm_provider import UtilityLLMProvider
 from src.domain.llm.interfaces import UtilityLLMProviderPort
-from src.infrastructure.cache.in_memory_cache import InMemoryCache
 from src.application.agent_run.use_cases.get_run_detail_use_case import (
     GetRunDetailUseCase,
 )
@@ -851,7 +814,6 @@ from src.interfaces.dependencies.auth import (
 )
 from src.application.auth.register_use_case import RegisterUseCase
 from src.application.permission.assemble_auth_context import AssembleAuthContextUseCase
-from src.domain.logging.interfaces.logger_interface import LoggerInterface
 from src.application.permission.grant_revoke import (
     GrantPermissionUseCase,
     RevokePermissionUseCase,
@@ -888,15 +850,10 @@ _document_processor: Optional[GraphDocumentProcessor] = None
 # Global analysis use case instance (initialized on startup)
 _analyze_excel_use_case: Optional[AnalyzeExcelUseCase] = None
 
-# excel-chart-routing-dedup: Supervisor 재사용용 차트 OFF 워크플로우.
-# 시각화는 상위 Supervisor chart_router가 전담하므로 내부 차트 서브그래프 미등록(중복 제거).
-_supervisor_excel_workflow: Optional[ExcelAnalysisWorkflow] = None
 
 # Global excel upload use case instance (initialized on startup)
 _excel_upload_use_case: Optional[ExcelUploadUseCase] = None
 
-# ws-agent-excel-attachment: Global attachment store (initialized on startup)
-_attachment_store: Optional[AgentAttachmentStore] = None
 # chat-image-attachment D-08: 무상태 빌더 — 컴파일러·RunAgentUseCase 가 공유
 _image_block_builder = VendorImageBlockBuilder()
 
@@ -906,9 +863,6 @@ _background_job_worker = None
 # Global retrieval use case instance (initialized on startup)
 _retrieval_use_case: Optional[RetrievalUseCase] = None
 
-# Global hybrid search use case instance (initialized on startup)
-_hybrid_search_use_case: Optional[HybridSearchUseCase] = None
-_routed_retrieval_use_case = None  # RoutedRetrievalUseCase (summary-routed-retrieval)
 
 # Global chunk-and-index use case instance (initialized on startup)
 _chunk_index_use_case: Optional[ChunkAndIndexUseCase] = None
@@ -933,244 +887,8 @@ _auto_build_use_case: Optional[AutoBuildUseCase] = None
 _auto_build_reply_use_case: Optional[AutoBuildReplyUseCase] = None
 _auto_build_session_repository: Optional[AutoBuildSessionRepository] = None
 
-# graph-rag-foundation §3.1 / D11: 코어 확장 지점 단일 레지스트리. 확장 모듈은 기동 시
-# 한 번 등록하고, 아무것도 등록하지 않으면 모든 슬롯이 None(기존 동작과 동일).
-_extension_hooks: ExtensionHooks = ExtensionHooks()
-
-
-def get_extension_hooks() -> ExtensionHooks:
-    return _extension_hooks
-
-
-# Global LLM factory and default model (initialized on startup)
-_llm_factory: LLMFactory = LLMFactory(
-        anthropic_default_max_output_tokens=settings.anthropic_default_max_output_tokens
-    )
+# Global default LLM model (initialized on startup)
 _default_llm_model: Optional[LlmModel] = None
-# pii-masking-integration §11.1: 앱 싱글턴 보조 LLM 소비자용.
-# 만드는 모델을 GuardedLlm 으로 감싼다. masker 는 호출 시점에 조회한다.
-# WorkflowCompiler 에는 넘기지 않는다 — 컴파일러는 raw 모델이 필요하고
-# 스스로 런 scope 로 감싼다.
-_pii_llm_factory = PiiGuardedLLMFactory(_llm_factory, lambda: _pii_guard_masker())
-
-# admin-default-llm-routing: 보조 LLM 공급자 (앱 수명 싱글톤, lazy).
-# 관리자가 지정한 기본/보조 모델을 요청 시점마다 해석해 어댑터에 공급한다.
-# _default_llm_model 과 달리 부팅 시 고정되지 않는다 — 재시작 없는 교체가 목적.
-_utility_llm_provider: Optional[UtilityLLMProvider] = None
-
-
-def get_utility_llm_provider() -> UtilityLLMProvider:
-    """보조 LLM 공급자 lazy 싱글톤 (admin-default-llm-routing §2.1).
-
-    세션은 보유하지 않는다 — 캐시 미스 시에만 session_factory 로 단기 읽기
-    세션을 연다 (Design §9.4).
-    """
-    global _utility_llm_provider
-    if _utility_llm_provider is None:
-        app_logger = get_app_logger()
-        cache = InMemoryCache(
-            default_ttl_seconds=settings.llm_model_cache_ttl_seconds,
-            max_entries=64,
-        )
-        _utility_llm_provider = UtilityLLMProvider(
-            cache=cache,
-            # pii-masking-integration §11.1: 보조 LLM 전부가 이 공급자를 거친다.
-            llm_factory=_pii_llm_factory,
-            session_factory=get_session_factory(),
-            repo_builder=lambda session: LlmModelRepository(
-                session=session, logger=app_logger
-            ),
-            logger=app_logger,
-            utility_model_name=settings.utility_llm_model_name,
-            ttl_seconds=settings.llm_model_cache_ttl_seconds,
-            max_instances=settings.llm_instance_cache_max_entries,
-        )
-        # llm-routing-hardcoded-openai FR-06: .env 값이 관리자 기본 모델보다
-        # 우선한다는 사실을 부팅 로그로 드러낸다(규칙은 그대로 유지).
-        app_logger.info(
-            "Utility LLM source",
-            request_id="utility-llm-provider",
-            # Act-1 G-3: 설정 출처일 뿐 — env 모델이 비활성·미등록이면 공급자가
-            # 관리자 기본 모델로 내려가며 별도 warning 을 남긴다.
-            configured_source=(
-                "env" if settings.utility_llm_model_name else "admin_default"
-            ),
-            configured_model_name=settings.utility_llm_model_name,
-        )
-    return _utility_llm_provider
-
-
-# draft-grounding-check: 근거 판정 전용 공급자 (앱 수명 싱글톤, lazy).
-_grounding_judge_llm_provider: Optional[UtilityLLMProvider] = None
-# answer-citation-verification D-15·D-16: 관리자 설정 모델 → 위 env 공급자 순으로 해석.
-_admin_grounding_judge_llm_provider: UtilityLLMProviderPort | None = None
-
-
-def get_grounding_judge_llm_provider() -> UtilityLLMProviderPort:
-    """근거 판정기 LLM 공급자 — 관리자 설정 모델 우선, 없으면 env 공급자.
-
-    관리자 화면(grounding_judge_setting)에서 고른 활성 채팅 모델을 먼저 쓰고,
-    비었거나 쓸 수 없으면 기존 env 공급자(_env_grounding_judge_llm_provider)로 내려간다.
-    """
-    global _admin_grounding_judge_llm_provider
-    if _admin_grounding_judge_llm_provider is None:
-        from src.api.grounding_judge_di import build_grounding_judge_provider
-
-        _admin_grounding_judge_llm_provider = build_grounding_judge_provider(
-            fallback=_env_grounding_judge_llm_provider(),
-            # pii-masking-integration §8.6: 판정 경로는 마스킹 팩토리를 쓴다.
-            llm_factory=_pii_llm_factory,
-            session_factory=get_session_factory(),
-            logger=get_app_logger(),
-            ttl_seconds=settings.llm_model_cache_ttl_seconds,
-        )
-    return _admin_grounding_judge_llm_provider
-
-
-def _env_grounding_judge_llm_provider() -> UtilityLLMProvider:
-    """env 판정 공급자 — settings.grounding_judge_model 을 이름으로 해석.
-
-    유틸리티 공급자와 같은 해석 규칙(활성 모델 이름 일치 → 실패 시 기본 모델)을
-    쓰되 모델만 분리한다. 빈 값이면 유틸리티 공급자를 그대로 쓴다.
-    관리자 모델 수정은 TTL(llm_model_cache_ttl_seconds) 후 반영된다.
-    """
-    global _grounding_judge_llm_provider
-    if not settings.grounding_judge_model:
-        return get_utility_llm_provider()
-    if _grounding_judge_llm_provider is None:
-        app_logger = get_app_logger()
-        _grounding_judge_llm_provider = UtilityLLMProvider(
-            cache=InMemoryCache(
-                default_ttl_seconds=settings.llm_model_cache_ttl_seconds,
-                max_entries=8,
-            ),
-            # pii-masking-integration §8.6: module-3 실런에서 원문 누출이 확인된 경로.
-            llm_factory=_pii_llm_factory,
-            session_factory=get_session_factory(),
-            repo_builder=lambda session: LlmModelRepository(
-                session=session, logger=app_logger
-            ),
-            logger=app_logger,
-            utility_model_name=settings.grounding_judge_model,
-            ttl_seconds=settings.llm_model_cache_ttl_seconds,
-            max_instances=4,
-        )
-    return _grounding_judge_llm_provider
-
-
-if TYPE_CHECKING:  # prompt-guard: 타입 전용 — 런타임 import 는 _build_prompt_guard 안에서
-    from src.application.pii_masking.message_masker import PiiMessageMasker
-    from src.application.prompt_guard.service import PromptGuardService
-    from src.domain.pii_masking.interfaces import PiiInspectPort
-
-# prompt-guard Design §4.4: 채팅 입력 인젹션 가드 (앱 수명 싱글톤, lazy).
-# 킬스위치 off 또는 조립 실패 시 None — 두 채팅 유스케이스는 가드 없는 기존 동작
-# (탈착형 이음매). 실패는 한 번만 기록하고 재시도하지 않는다.
-_prompt_guard: Optional["PromptGuardService"] = None
-_prompt_guard_built = False
-
-
-def get_prompt_guard() -> Optional["PromptGuardService"]:
-    """prompt-guard Design §4.4 — None 이면 가드 비활성 (FR-10)."""
-    global _prompt_guard, _prompt_guard_built
-    if _prompt_guard_built:
-        return _prompt_guard
-    _prompt_guard_built = True
-    if not settings.prompt_guard_enabled:
-        return None
-    try:
-        _prompt_guard = _build_prompt_guard()
-    except Exception as e:  # noqa: BLE001 — 가드 조립 실패가 앱 기동을 막으면 안 된다
-        get_app_logger().warning(
-            "prompt_guard assembly failed — guard disabled", exception=e
-        )
-    return _prompt_guard
-
-
-# pii-masking-integration Design §2.1, §6.2: 외부 LLM 경계 PII 마스킹 (앱 수명 싱글톤).
-# 소비 지점: WorkflowCompiler(pii_masker=), RunAgentUseCase(pii_masker=), lifespan.
-# prompt guard 와 달리 on 모드 조립 실패는 올린다 — 보호를 켰다고 믿는 상태에서
-# 경계가 조용히 빠지는 쪽이 더 위험하다(D-02, prompt guard G-10 교훈).
-_pii_masker: Optional["PiiMessageMasker"] = None
-_pii_masker_built = False
-
-
-def get_pii_masker() -> Optional["PiiMessageMasker"]:
-    """None 이면 해제 (D-03). on 모드 조립 실패는 예외, shadow 는 경고 후 None."""
-    global _pii_masker, _pii_masker_built
-    if _pii_masker_built:
-        return _pii_masker
-    if not settings.pii_masking_enabled:
-        _pii_masker_built = True
-        return None
-    try:
-        _pii_masker = _build_pii_masker()
-    except Exception as e:  # noqa: BLE001 — 모드별 처리가 목적
-        if settings.pii_masking_mode == "on":
-            raise
-        get_app_logger().warning(
-            "pii_masking assembly failed in shadow mode — masking disabled",
-            exception=e,
-        )
-    _pii_masker_built = True
-    return _pii_masker
-
-
-def _build_pii_masker() -> "PiiMessageMasker":
-    from src.application.pii_masking.message_masker import PiiMessageMasker
-    from src.application.pii_masking.pii_masking_service import PiiMaskingService
-    from src.application.pii_masking.schemas import PiiMaskingConfig
-    from src.infrastructure.pii_masking.regex_detectors import RegexPiiDetector
-
-    config = PiiMaskingConfig.from_settings(
-        mode=settings.pii_masking_mode, types_csv=settings.pii_masking_types,
-    )
-    service = PiiMaskingService(
-        detector=RegexPiiDetector(), logger=get_app_logger(), config=config,
-    )
-    return PiiMessageMasker(service)
-
-
-def get_pii_inspector() -> Optional["PiiInspectPort"]:
-    """FR-10 — MCP 경계 검사기. 마스킹 해제면 None(검사·고아 차단 모두 꺼짐)."""
-    masker = get_pii_masker()
-    return masker.inspector if masker is not None else None
-
-
-def _pii_guard_masker() -> Optional["PiiMessageMasker"]:
-    """PiiGuardedLLMFactory 용 지연 조회 — 호출 시점의 masker 를 쓴다."""
-    return get_pii_masker()
-
-
-def _pii_tracing_conflict() -> bool:
-    """D-06 — LangSmith 체인 추적은 상태 원본을 기록해 모델 경계로 막을 수 없다."""
-    return (
-        bool(settings.langsmith_tracing)
-        and settings.pii_masking_enabled
-        and settings.pii_masking_mode == "on"
-    )
-
-
-def _build_prompt_guard() -> "PromptGuardService":
-    from src.application.prompt_guard.service import PromptGuardService
-    from src.domain.prompt_guard.policies import PromptGuardPolicy
-    from src.domain.prompt_guard.rules import DEFAULT_RULES
-    from src.infrastructure.prompt_guard.llm_judge import LlmInjectionJudge
-
-    app_logger = get_app_logger()
-    judge = (
-        LlmInjectionJudge(get_utility_llm_provider(), app_logger)
-        if settings.prompt_guard_judge_enabled
-        else None
-    )
-    return PromptGuardService(
-        policy=PromptGuardPolicy(DEFAULT_RULES),
-        judge=judge,
-        mode=settings.prompt_guard_mode,
-        judge_timeout_seconds=settings.prompt_guard_judge_timeout_seconds,
-        judge_max_chars=settings.prompt_guard_judge_max_chars,
-        logger=app_logger,
-    )
 
 
 # judgment-backend Design §4.4: 타입 판정 백엔드(Jev/AnyJev) 앱 수명 싱글톤, lazy.
@@ -1233,23 +951,6 @@ async def _close_judgment_backend() -> None:
         get_app_logger().warning("judgment backend close failed", exception=e)
 
 
-# Global logger instance
-_app_logger: Optional[StructuredLogger] = None
-
-
-def get_app_logger() -> StructuredLogger:
-    """Get the application logger instance.
-
-    Returns:
-        StructuredLogger instance.
-    """
-    global _app_logger
-    if _app_logger is None:
-        log_level = logging.DEBUG if settings.debug else logging.INFO
-        _app_logger = StructuredLogger(name="idt_api", level=log_level)
-    return _app_logger
-
-
 def get_configured_analyze_excel_use_case() -> AnalyzeExcelUseCase:
     """Get the configured excel analysis use case.
 
@@ -1262,17 +963,6 @@ def get_configured_analyze_excel_use_case() -> AnalyzeExcelUseCase:
     if _analyze_excel_use_case is None:
         raise RuntimeError("Excel analysis use case not initialized")
     return _analyze_excel_use_case
-
-
-def get_configured_excel_analysis_workflow():
-    """analysis-node-agent: 분석 노드의 엑셀 분기용 ExcelAnalysisWorkflow.
-
-    excel-chart-routing-dedup: 차트 OFF 인스턴스(`_supervisor_excel_workflow`)를 반환한다.
-    시각화는 상위 Supervisor chart_router/chart_builder가 전담하므로 내부 차트 노드를
-    태우지 않아 중복(폐기되는 chart_builder LLM 호출)을 제거한다.
-    미초기화 시 None 반환 → 분석 노드가 문맥 분석으로 graceful fallback.
-    """
-    return _supervisor_excel_workflow
 
 
 def get_configured_excel_upload_use_case() -> ExcelUploadUseCase:
@@ -1290,18 +980,6 @@ def get_configured_excel_upload_use_case() -> ExcelUploadUseCase:
 
 
 # ── ws-agent-excel-attachment: 첨부 저장소/유스케이스 와이어링 ──────────────
-
-def create_attachment_store() -> AgentAttachmentStore:
-    """첨부 임시 저장소 생성. config 경로가 비면 시스템 tmp 하위로 해석."""
-    import os
-    import tempfile
-
-    upload_dir = settings.agent_attachment_upload_dir or os.path.join(
-        tempfile.gettempdir(), "agent_attachments"
-    )
-    return AgentAttachmentStore(
-        upload_dir, ttl_seconds=settings.agent_attachment_ttl_seconds
-    )
 
 
 def _document_template_archive_dir() -> str:
@@ -1337,7 +1015,7 @@ def create_document_extractor_factories():
 
     app_logger = get_app_logger()
     slot_extractor = SlotExtractor(
-        llm_factory=_llm_factory,
+        llm_factory=raw_llm_factory,
         llm_model_repository=SessionScopedLlmModelRepository(
             session_factory=get_session_factory(), logger=app_logger
         ),
@@ -1355,14 +1033,14 @@ def create_document_extractor_factories():
                 logger=app_logger, pii_inspector=get_pii_inspector(),
             ),
             mcp_repository=MCPServerRepository(
-                session=session, logger=app_logger, cipher=_mcp_cipher()
+                session=session, logger=app_logger, cipher=mcp_cipher()
             ),
             logger=app_logger,
             # fix-doc-generator-korean-font §11.1 — html→doc 변환 시 한글 폰트 보장
             font_embedder=font_embedder,
         )
         return ExtractDocumentUseCase(
-            attachment_store=_attachment_store,
+            attachment_store=get_attachment_store(),
             conversion_adapter=adapter,
             slot_extractor=slot_extractor,
             logger=app_logger,
@@ -1388,10 +1066,11 @@ def create_document_extractor_factories():
 
 
 def get_configured_upload_attachment_use_case() -> UploadAttachmentUseCase:
-    if _attachment_store is None:
+    store = get_attachment_store()
+    if store is None:
         raise RuntimeError("Attachment store not initialized")
     return UploadAttachmentUseCase(
-        store=_attachment_store,
+        store=store,
         max_bytes=settings.agent_attachment_max_bytes,
         logger=get_app_logger(),
         # chat-image-attachment Design §2.1: 이미지는 업로드 시 서버 리사이즈 (D-07)
@@ -1404,9 +1083,10 @@ def get_configured_upload_attachment_use_case() -> UploadAttachmentUseCase:
 
 
 def get_configured_ws_attachment_resolver() -> AttachmentResolver:
-    if _attachment_store is None:
+    store = get_attachment_store()
+    if store is None:
         raise RuntimeError("Attachment store not initialized")
-    return AttachmentResolver(store=_attachment_store, logger=get_app_logger())
+    return AttachmentResolver(store=store, logger=get_app_logger())
 
 
 def get_configured_processor() -> DocumentProcessor:
@@ -1472,7 +1152,6 @@ def create_analyze_excel_use_case() -> AnalyzeExcelUseCase:
     Returns:
         Configured AnalyzeExcelUseCase instance.
     """
-    global _supervisor_excel_workflow
     app_logger = get_app_logger()
     analysis_config = AnalysisConfig()
     retry_policy = analysis_config.get_retry_policy()
@@ -1504,7 +1183,7 @@ def create_analyze_excel_use_case() -> AnalyzeExcelUseCase:
     # _default_llm_model 미로드(None) 시 빌더 비활성 → chart_router→END 하위호환.
     excel_chart_builder = None
     if _default_llm_model is not None:
-        excel_viz_llm = _pii_llm_factory.create(_default_llm_model, temperature=0)
+        excel_viz_llm = pii_llm_factory.create(_default_llm_model, temperature=0)
         excel_chart_builder = LangChainChartBuilder(
             llm=excel_viz_llm,
             logger=app_logger,
@@ -1533,20 +1212,22 @@ def create_analyze_excel_use_case() -> AnalyzeExcelUseCase:
 
     # excel-chart-routing-dedup: Supervisor 재사용 경로 — 차트 OFF.
     # 의존성은 공유(stateless)하되 차트 서브그래프를 등록하지 않아 상위 노드와의 중복 제거.
-    _supervisor_excel_workflow = ExcelAnalysisWorkflow(
-        excel_parser=excel_parser,
-        llm_provider=excel_llm_provider,
-        analysis_temperature=settings.excel_analysis_temperature,
-        tavily_search=tavily_search,
-        hallucination_evaluator=hallucination_evaluator,
-        search_decision=search_decision,
-        logger=app_logger,
-        retry_policy=retry_policy,
-        quality_threshold=quality_threshold,
-        chart_builder=None,
-        enable_visualization=False,
-        agent_timezone=settings.agent_timezone,
-        analysis_input_max_chars=settings.excel_analysis_input_max_chars,
+    set_supervisor_excel_workflow(
+        ExcelAnalysisWorkflow(
+            excel_parser=excel_parser,
+            llm_provider=excel_llm_provider,
+            analysis_temperature=settings.excel_analysis_temperature,
+            tavily_search=tavily_search,
+            hallucination_evaluator=hallucination_evaluator,
+            search_decision=search_decision,
+            logger=app_logger,
+            retry_policy=retry_policy,
+            quality_threshold=quality_threshold,
+            chart_builder=None,
+            enable_visualization=False,
+            agent_timezone=settings.agent_timezone,
+            analysis_input_max_chars=settings.excel_analysis_input_max_chars,
+        )
     )
 
     return AnalyzeExcelUseCase(
@@ -1595,7 +1276,7 @@ def create_conversation_use_case_factory():
             api_key=settings.openai_api_key,
             logger=app_logger,
             # pii-masking-integration §11.1: 대화 원문 요약 — 외부 LLM 경계
-            llm_guard=_pii_llm_factory.guard,
+            llm_guard=pii_llm_factory.guard,
             # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
             llm_provider=get_utility_llm_provider(),
         )
@@ -1603,7 +1284,7 @@ def create_conversation_use_case_factory():
             model_name=settings.openai_llm_model,
             api_key=settings.openai_api_key,
             logger=app_logger,
-            llm_guard=_pii_llm_factory.guard,
+            llm_guard=pii_llm_factory.guard,
             # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
             llm_provider=get_utility_llm_provider(),
         )
@@ -1618,20 +1299,6 @@ def create_conversation_use_case_factory():
         )
 
     return _factory
-
-
-def get_configured_hybrid_search_use_case() -> HybridSearchUseCase:
-    """Get the configured hybrid search use case."""
-    if _hybrid_search_use_case is None:
-        raise RuntimeError("HybridSearchUseCase not initialized")
-    return _hybrid_search_use_case
-
-
-def get_configured_routed_retrieval_use_case():
-    """Get the configured routed retrieval use case (summary-routed-retrieval)."""
-    if _routed_retrieval_use_case is None:
-        raise RuntimeError("RoutedRetrievalUseCase not initialized")
-    return _routed_retrieval_use_case
 
 
 def get_configured_retrieval_use_case() -> RetrievalUseCase:
@@ -1742,7 +1409,7 @@ def create_rag_agent_use_case() -> RAGAgentUseCase:
 
     return RAGAgentUseCase(
         hybrid_search_use_case=hybrid_search_uc,
-        llm_factory=_llm_factory,
+        llm_factory=raw_llm_factory,
         llm_model=_default_llm_model,
         logger=app_logger,
         # ★ runtime-datetime-context D3: [현재 날짜] 블록 기준 타임존
@@ -2085,7 +1752,7 @@ def create_auto_build_components():
     session_repo = AutoBuildSessionRepository(redis=redis_repo)
 
     inference_service = AgentSpecInferenceService(
-        llm_factory=_llm_factory,
+        llm_factory=raw_llm_factory,
         llm_model=_default_llm_model,
         logger=app_logger,
     )
@@ -2624,7 +2291,7 @@ def create_session_sources_factory():
         return GetSessionSourcesUseCase(
             message_repo=SQLAlchemyConversationMessageRepository(session),
             agent_run_repo=SqlAlchemyAgentRunRepository(session),
-            sources=_make_run_sources_service(session, app_logger),
+            sources=make_run_sources_service(session, app_logger),
             logger=app_logger,
         )
 
@@ -2641,7 +2308,7 @@ def create_session_tool_traces_factory():
         return GetSessionToolTracesUseCase(
             message_repo=SQLAlchemyConversationMessageRepository(session),
             agent_run_repo=SqlAlchemyAgentRunRepository(session),
-            traces=_make_run_tool_trace_service(session, app_logger),
+            traces=make_run_tool_trace_service(session, app_logger),
             logger=app_logger,
         )
 
@@ -2755,22 +2422,6 @@ def create_history_use_case_factory():
     return _factory
 
 
-def _make_analysis_snapshot_policy() -> AnalysisSnapshotPolicy:
-    """analysis-data-continuity D8: settings 기반 스냅샷 정책 (하드코딩 금지)."""
-    return AnalysisSnapshotPolicy(
-        item_max_chars=settings.analysis_snapshot_item_max_chars,
-        total_max_chars=settings.analysis_snapshot_total_max_chars,
-        retention=settings.analysis_snapshot_retention,
-        raw_source_max_chars=settings.analysis_snapshot_raw_source_max_chars,
-        raw_source_total_max_chars=settings.analysis_snapshot_raw_source_total_max_chars,
-        raw_source_max_rows=settings.analysis_snapshot_raw_source_max_rows,
-        # analysis-source-carryover §4 C-3
-        source_max_cells=settings.analysis_snapshot_source_max_cells,
-        # followup-reinjection-trim §3.4
-        carried_preview_rows=settings.analysis_snapshot_carried_preview_rows,
-    )
-
-
 def _analysis_snapshot_excluded_tools() -> frozenset[str]:
     """analysis-data-continuity D8: General Chat 수집 제외 도구 (콤마 구분 설정)."""
     return frozenset(
@@ -2805,63 +2456,6 @@ def _capability_denial_patterns() -> tuple[str, ...]:
     )
 
 
-# retrieval-observability §4.5: RunTracker lazy singleton.
-# agent_run(create_agent_builder_factories)과 general_chat factory가 동일 인스턴스를
-# 공유한다 — 상태 없는 파사드(session_factory만 보유)라 공유 안전.
-_run_tracker_singleton: RunTracker | None = None
-_tracker_cost_calculator: CostCalculator | None = None
-
-
-def get_run_tracker() -> RunTracker:
-    global _run_tracker_singleton, _tracker_cost_calculator
-    if _run_tracker_singleton is None:
-        app_logger = get_app_logger()
-        from src.infrastructure.llm_model.session_scoped_llm_model_repository import (
-            SessionScopedLlmModelRepository,
-        )
-
-        scoped_llm_model_repo = SessionScopedLlmModelRepository(
-            session_factory=get_session_factory(),
-            logger=app_logger,
-        )
-        _tracker_cost_calculator = CostCalculator(
-            llm_model_repo=scoped_llm_model_repo,
-            config=RunObservabilityConfig(),
-        )
-        _run_tracker_singleton = RunTracker(
-            session_factory=get_session_factory(),
-            cost_calculator=_tracker_cost_calculator,
-            model_name_resolver=ModelNameResolver(
-                llm_model_repo=scoped_llm_model_repo,
-                logger=app_logger,
-            ),
-            logger=app_logger,
-        )
-    return _run_tracker_singleton
-
-
-def get_tracker_cost_calculator() -> CostCalculator:
-    """M4 가격 PATCH invalidate 공유용 — tracker와 동일 CostCalculator."""
-    get_run_tracker()
-    return _tracker_cost_calculator
-
-
-# agent-memory §3-4: 주입용 assembler lazy singleton.
-# 상태 없는 파사드(session_factory만 보유)라 앱 전역 공유 안전 — RunTracker 선례.
-_memory_assembler_singleton: MemoryContextAssembler | None = None
-
-
-def get_memory_assembler() -> MemoryContextAssembler:
-    global _memory_assembler_singleton
-    if _memory_assembler_singleton is None:
-        _memory_assembler_singleton = MemoryContextAssembler(
-            session_factory=get_session_factory(),
-            logger=get_app_logger(),
-            token_cap=settings.memory_inject_token_cap,
-        )
-    return _memory_assembler_singleton
-
-
 def create_memory_factories():
     """Return per-request DI factory for Memory CRUD use case (agent-memory)."""
     app_logger = get_app_logger()
@@ -2876,33 +2470,6 @@ def create_memory_factories():
         )
 
     return crud_factory
-
-
-# agent-memory-extraction §3-4: 추출 서비스 lazy singleton.
-# enabled 판정은 서비스 내부(kickoff no-op) — off여도 주입은 항상(코드 경로 단일화).
-_memory_extraction_singleton: MemoryExtractionService | None = None
-
-
-def get_memory_extraction_service() -> MemoryExtractionService:
-    global _memory_extraction_singleton
-    if _memory_extraction_singleton is None:
-        app_logger = get_app_logger()
-        extractor = MemoryCandidateExtractor.from_openai(
-            model_name=settings.memory_extraction_model_name,
-            api_key=settings.openai_api_key,
-            logger=app_logger,
-            llm_provider=get_utility_llm_provider(),
-        )
-        _memory_extraction_singleton = MemoryExtractionService(
-            session_factory=get_session_factory(),
-            extractor=extractor,
-            logger=app_logger,
-            enabled=settings.memory_extraction_enabled,
-            max_per_turn=settings.memory_extraction_max_per_turn,
-            pending_cap=settings.memory_max_pending_per_user,
-            feedback_enabled=settings.eval_feedback_extraction_enabled,
-        )
-    return _memory_extraction_singleton
 
 
 # wiki-feedback-loop §3-6: 위키 환류 서비스 lazy singleton.
@@ -2942,43 +2509,6 @@ def get_feedback_wiki_service() -> FeedbackWikiService:
     return _feedback_wiki_singleton
 
 
-# builtin-middleware D6/D7: MiddlewareProvider lazy singleton.
-# 컴파일러/General Chat(앱 싱글톤)이 공유 — 세션은 session-scoped 어댑터가
-# 매 호출 새로 연다 (SessionScopedDocumentTemplateRepository 패턴).
-_middleware_provider_singleton = None
-
-
-def get_middleware_provider():
-    global _middleware_provider_singleton
-    if _middleware_provider_singleton is None:
-        from src.application.middleware.middleware_provider import (
-            MiddlewareProvider,
-        )
-        from src.infrastructure.llm_model.session_scoped_llm_model_repository import (
-            SessionScopedLlmModelRepository,
-        )
-        from src.infrastructure.middleware.session_scoped import (
-            SessionScopedAgentMiddlewareRepository,
-            SessionScopedMiddlewareCatalogRepository,
-        )
-
-        app_logger = get_app_logger()
-        _middleware_provider_singleton = MiddlewareProvider(
-            catalog_repo=SessionScopedMiddlewareCatalogRepository(
-                session_factory=get_session_factory(), logger=app_logger
-            ),
-            agent_middleware_repo=SessionScopedAgentMiddlewareRepository(
-                session_factory=get_session_factory(), logger=app_logger
-            ),
-            llm_model_repo=SessionScopedLlmModelRepository(
-                session_factory=get_session_factory(), logger=app_logger
-            ),
-            llm_factory=_llm_factory,
-            logger=app_logger,
-        )
-    return _middleware_provider_singleton
-
-
 def create_general_chat_use_case_factory():
     """Return a per-request factory for GeneralChatUseCase.
 
@@ -2996,7 +2526,7 @@ def create_general_chat_use_case_factory():
             api_key=settings.openai_api_key,
             logger=app_logger,
             # pii-masking-integration §11.1: 대화 원문 요약 — 외부 LLM 경계
-            llm_guard=_pii_llm_factory.guard,
+            llm_guard=pii_llm_factory.guard,
             # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
             llm_provider=get_utility_llm_provider(),
         )
@@ -3020,7 +2550,7 @@ def create_general_chat_use_case_factory():
 
         # 도구: MCP Tools (LoadMCPToolsUseCase via DB) — 동일 세션 공유
         mcp_repo = MCPServerRepository(
-            session=session, logger=app_logger, cipher=_mcp_cipher()
+            session=session, logger=app_logger, cipher=mcp_cipher()
         )
         mcp_loader = MCPToolLoader(logger=app_logger, pii_inspector=get_pii_inspector())
         load_mcp_uc = LoadMCPToolsUseCase(
@@ -3041,7 +2571,7 @@ def create_general_chat_use_case_factory():
         )
 
         # chart-builder DI (Design §6): 추출용 LLM 1개를 분류기/빌더가 공유.
-        viz_llm = _pii_llm_factory.create(_default_llm_model, temperature=0)
+        viz_llm = pii_llm_factory.create(_default_llm_model, temperature=0)
         chart_builder = LangChainChartBuilder(
             llm=viz_llm,
             logger=app_logger,
@@ -3063,7 +2593,7 @@ def create_general_chat_use_case_factory():
             summarizer=summarizer,
             summarization_policy=policy,
             logger=app_logger,
-            llm_factory=_llm_factory,
+            llm_factory=raw_llm_factory,
             llm_model=_default_llm_model,
             # AGENT-OBS-001 fix 미러링: 메시지 별도 세션 즉시 commit —
             # tracker attach의 FK 검사가 요청 세션 미커밋 row에 1205로 막히지 않게.
@@ -3072,7 +2602,7 @@ def create_general_chat_use_case_factory():
             viz_classifier=viz_classifier,
             chart_builder=chart_builder,
             chart_transformer=chart_transformer,
-            snapshot_policy=_make_analysis_snapshot_policy(),
+            snapshot_policy=make_analysis_snapshot_policy(),
             snapshot_excluded_tools=_analysis_snapshot_excluded_tools(),
             tracker=get_run_tracker(),
             memory_assembler=get_memory_assembler(),
@@ -3095,15 +2625,6 @@ def create_general_chat_use_case_factory():
     return _factory
 
 
-# search-node-query-pipeline: provider별 API 키 환경변수 매핑.
-# LLMFactory는 provider/model_name/api_key_env만 사용한다 (llm_factory.py).
-_SEARCH_PIPELINE_API_KEY_ENV = {
-    "openai": "OPENAI_API_KEY",
-    "anthropic": "ANTHROPIC_API_KEY",
-    "ollama": "",  # ollama는 API 키 불필요
-}
-
-
 def _build_tool_selector_llm_model() -> LlmModel | None:
     """settings → 도구 선별용 경량 LlmModel (DB 미등록 인라인 엔티티).
 
@@ -3120,7 +2641,7 @@ def _build_tool_selector_llm_model() -> LlmModel | None:
         model_name=model_name,
         display_name=f"Tool Selector ({model_name})",
         description=None,
-        api_key_env=_SEARCH_PIPELINE_API_KEY_ENV.get(provider, "OPENAI_API_KEY"),
+        api_key_env=SEARCH_PIPELINE_API_KEY_ENV.get(provider, "OPENAI_API_KEY"),
         max_tokens=None,
         is_active=True,
         is_default=False,
@@ -3146,7 +2667,7 @@ def _build_tool_filter():
         return None
     try:
         selector = LLMToolSelector(
-            llm_factory=_pii_llm_factory,
+            llm_factory=pii_llm_factory,
             llm_model=llm_model,
             logger=logger,
             top_k=settings.tool_selector_top_k,
@@ -3179,7 +2700,7 @@ def _build_pipeline_tool_selector(cfg):
         return NullToolSelector()
     try:
         return LLMToolSelector(
-            llm_factory=_pii_llm_factory,
+            llm_factory=pii_llm_factory,
             llm_model=llm_model,
             logger=logger,
             top_k=cfg.AGENT_PIPELINE_SELECTOR_TOP_K,
@@ -3210,7 +2731,7 @@ def _build_pipeline_role_planner(cfg):
         return NullRolePlanner()
     try:
         return LLMRolePlanner(
-            llm_factory=_pii_llm_factory,
+            llm_factory=pii_llm_factory,
             llm_model=llm_model,
             logger=logger,
             timeout_sec=cfg.AGENT_PIPELINE_ROLE_PLANNER_TIMEOUT_SEC,
@@ -3238,7 +2759,7 @@ def _build_pipeline_sub_agent_matcher(cfg):
         return NullSubAgentMatcher()
     try:
         return LLMSubAgentMatcher(
-            llm_factory=_pii_llm_factory,
+            llm_factory=pii_llm_factory,
             llm_model=llm_model,
             logger=logger,
             timeout_sec=cfg.AGENT_PIPELINE_SUBAGENT_MATCHER_TIMEOUT_SEC,
@@ -3248,32 +2769,6 @@ def _build_pipeline_sub_agent_matcher(cfg):
             "Pipeline sub-agent matcher build failed — null matcher", exception=e
         )
         return NullSubAgentMatcher()
-
-
-def _build_search_pipeline_llm_model() -> LlmModel | None:
-    """settings → search 파이프라인용 경량 LlmModel (DB 미등록 인라인 엔티티).
-
-    provider/model 미설정 시 None → WorkflowCompiler가 per-run LLM 사용 (D3).
-    API 키 부재 등 생성 실패는 compile 시점 fallback이 흡수한다.
-    """
-    provider = settings.search_pipeline_provider
-    model_name = settings.search_pipeline_model_name
-    if not provider or not model_name:
-        return None
-    now = datetime.now()
-    return LlmModel(
-        id="search-pipeline-llm",
-        provider=provider,
-        model_name=model_name,
-        display_name=f"Search Pipeline ({model_name})",
-        description=None,
-        api_key_env=_SEARCH_PIPELINE_API_KEY_ENV.get(provider, "OPENAI_API_KEY"),
-        max_tokens=None,
-        is_active=True,
-        is_default=False,
-        created_at=now,
-        updated_at=now,
-    )
 
 
 def make_agent_placement_service(session: AsyncSession, logger):
@@ -3408,14 +2903,14 @@ def create_agent_builder_factories():
     # ToolFactory/DocumentConversionAdapter는 앱 싱글톤이라 per-request 세션을
     # 들 수 없다 — 매 호출마다 세션을 여는 세션 스코프 저장소를 공유한다.
     _mcp_tool_loader = MCPToolLoader(
-        logger=app_logger, identity_headers=_identity_headers(app_logger),
+        logger=app_logger, identity_headers=make_identity_headers(app_logger),
         # pii-masking-integration §4.6 (FR-10): 에이전트 런의 MCP 호출·수신 검사.
         pii_inspector=get_pii_inspector(),
     )
     _mcp_runtime_repo = SessionScopedMcpServerRepository(
         session_factory=get_session_factory(),
         logger=app_logger,
-        cipher=_mcp_cipher(),
+        cipher=mcp_cipher(),
     )
 
     tool_factory = ToolFactory(
@@ -3466,25 +2961,25 @@ def create_agent_builder_factories():
     from src.infrastructure.document_extractor.docx_filler import DocxFiller
     _dt_composer = DocumentComposer(
         conversion_adapter=_dt_conversion_adapter,
-        attachment_store=_attachment_store or create_attachment_store(),
+        attachment_store=get_attachment_store() or create_attachment_store(),
         logger=app_logger,
         docx_filler=DocxFiller(app_logger),
     )
     _dt_archiver = SourceFileArchiver(
-        attachment_store=_attachment_store or create_attachment_store(),
+        attachment_store=get_attachment_store() or create_attachment_store(),
         archive_dir=_document_template_archive_dir(),
         logger=app_logger,
     )
     # doc-generator §4-6: 변환 어댑터·첨부 저장소는 기존 인스턴스 공유 (신규 생성 금지).
     _dg_generator = DocumentGenerator(
         conversion_adapter=_dt_conversion_adapter,
-        attachment_store=_attachment_store or create_attachment_store(),
+        attachment_store=get_attachment_store() or create_attachment_store(),
         logger=app_logger,
         default_html_to_doc_tool_id=settings.document_generator_html_to_doc_tool_id,
         fallback_html_to_doc_tool_id=settings.document_extractor_html_to_doc_tool_id,
         llm_input_max_chars=settings.document_generator_llm_input_max_chars,
         # document-theme §2.2: 연결 테마를 PDF(CSS)·Word(기준 docx)로 입힌다
-        theme_applier=_make_theme_applier(app_logger),
+        theme_applier=make_theme_applier(app_logger),
     )
     # document-theme D12: 생성 노드의 실행 시 테마 조회 (요청 세션 밖 → 호출마다 세션)
     from src.infrastructure.document_theme.document_theme_repository import (
@@ -3505,7 +3000,7 @@ def create_agent_builder_factories():
 
     _eg_generator = ExcelGenerator(
         exporter=_EgExporter(app_logger),
-        attachment_store=_attachment_store or create_attachment_store(),
+        attachment_store=get_attachment_store() or create_attachment_store(),
         logger=app_logger,
         excel_parser=PandasExcelParser(),
         # excel-generator-node Act-1 (D-5): 문서생성기와 동일 상한 설정 공유
@@ -3527,7 +3022,7 @@ def create_agent_builder_factories():
     )
     _bp_presentation_generator = build_presentation_generation_use_case(
         conversion_adapter=_dt_conversion_adapter,
-        attachment_store=_attachment_store or create_attachment_store(),
+        attachment_store=get_attachment_store() or create_attachment_store(),
         logger=app_logger,
         input_max_chars=settings.document_generator_llm_input_max_chars,
     )
@@ -3559,7 +3054,7 @@ def create_agent_builder_factories():
         llm_model_repo=SessionScopedLlmModelRepository(
             session_factory=get_session_factory(), logger=app_logger,
         ),
-        store=_attachment_store or create_attachment_store(),
+        store=get_attachment_store() or create_attachment_store(),
         tracker=get_run_tracker(),
         logger=app_logger,
         max_prompt_chars=settings.image_generation_max_prompt_chars,
@@ -3568,7 +3063,7 @@ def create_agent_builder_factories():
     )
 
     workflow_compiler = WorkflowCompiler(
-        tool_factory=tool_factory, llm_factory=_llm_factory, logger=app_logger,
+        tool_factory=tool_factory, llm_factory=raw_llm_factory, logger=app_logger,
         # ★ image-generation-tool Design §4.3: 이미지 생성 전용 노드 의존
         image_generation_use_case=_ig_use_case,
         image_generation_max_per_turn=settings.image_generation_max_per_turn,
@@ -3586,7 +3081,7 @@ def create_agent_builder_factories():
         tool_catalog_repository=_tool_catalog_runtime_repo,
         excel_analysis_workflow_getter=get_configured_excel_analysis_workflow,
         chart_max_count=settings.chart_max_count,
-        pipeline_llm_model=_build_search_pipeline_llm_model(),
+        pipeline_llm_model=build_search_pipeline_llm_model(),
         search_compress_threshold=settings.search_compress_threshold,
         # agent-stream-noise-fix §4.6: 큰 표는 워커 LLM에 요약만 (원천은 원문)
         table_summary_policy=TableSummaryPolicy(
@@ -3757,7 +3252,7 @@ def create_agent_builder_factories():
             theme_access_checker=_make_theme_access_checker(session),
             # nl-agent-composer FR-08: mcp_* tool_id 메타 해석
             mcp_server_repo=MCPServerRepository(
-                session=session, logger=app_logger, cipher=_mcp_cipher()
+                session=session, logger=app_logger, cipher=mcp_cipher()
             ),
             # kb-rag-filter D7: kb_id 검증·scope clamp·컬렉션 고정
             kb_repo=_make_kb_repo(session),
@@ -3810,7 +3305,7 @@ def create_agent_builder_factories():
                 session=session, logger=app_logger
             ),
             mcp_server_repo=MCPServerRepository(
-                session=session, logger=app_logger, cipher=_mcp_cipher()
+                session=session, logger=app_logger, cipher=mcp_cipher()
             ),
             # agent-opener D4.4
             opener_repo=_make_agent_opener_repo(session),
@@ -3828,7 +3323,7 @@ def create_agent_builder_factories():
             api_key=settings.openai_api_key,
             logger=app_logger,
             # pii-masking-integration §11.1: 대화 원문 요약 — 외부 LLM 경계
-            llm_guard=_pii_llm_factory.guard,
+            llm_guard=pii_llm_factory.guard,
             # llm-routing-hardcoded-openai: 관리자 설정 모델 우선(없으면 위 guard 폴백)
             llm_provider=get_utility_llm_provider(),
         )
@@ -3849,11 +3344,11 @@ def create_agent_builder_factories():
             # skill-agent-integration Phase A: 부착 Skill instruction 주입
             agent_skill_repo=_make_agent_skill_repo(session),
             # analysis-data-continuity D8: 분석 데이터 스냅샷 영속·재주입
-            snapshot_policy=_make_analysis_snapshot_policy(),
+            snapshot_policy=make_analysis_snapshot_policy(),
             # approval-gate Design §2.1 ④: 게이트 발동 시 승인 요청 적재.
             approval_repo_factory=_make_approval_repo,
             # Check G4: 만료·타임존을 에이전트별 게이트 설정에서 해석
-            approval_gate_config_resolver=_resolve_approval_gate_config,
+            approval_gate_config_resolver=resolve_approval_gate_config,
             # prompt-guard Design §4.5: 킬스위치 off면 None → 가드 비활성
             prompt_guard=get_prompt_guard(),
             # chat-image-attachment D-05: 이미지 사전 검사·블록 조립
@@ -3873,13 +3368,13 @@ def create_agent_builder_factories():
             # agent-run-source-citations §2.1: 답변 근거는 별도 세션에서 읽는다.
             run_sources=SessionScopedRunSourcesReader(
                 get_session_factory(),
-                lambda s: _make_run_sources_service(s, app_logger),
+                lambda s: make_run_sources_service(s, app_logger),
                 app_logger,
             ),
             # agent-run-tool-trace §2.2: 근거와 같이 별도 세션으로 런 1개를 조립한다.
             run_tool_trace=SessionScopedRunToolTraceReader(
                 get_session_factory(),
-                lambda s: _make_run_tool_trace_service(s, app_logger),
+                lambda s: make_run_tool_trace_service(s, app_logger),
                 app_logger,
             ),
             # tool-access-control §2.1 (FR-09·10): 실행 경로 8종(REST·SSE·WS·웹훅·잡·
@@ -3996,35 +3491,6 @@ def create_agent_builder_factories():
     )
 
 
-async def _resolve_approval_gate_config(
-    session: AsyncSession, agent_id: str, request_id: str
-) -> dict:
-    """approval-gate 게이트 config 해석 — 적재(RunAgentUseCase)와 승인
-    (DecideApprovalUseCase)이 공유하는 **단일 출처** (Check G4).
-
-    카탈로그 default_config ∪ 에이전트 override 를 MergePolicy 로 병합한다.
-    게이트가 적용 목록에 없으면 빈 dict (도메인 기본값이 쓰인다).
-    """
-    from src.domain.middleware.entities import MiddlewareType
-    from src.domain.middleware.policies import MiddlewareMergePolicy
-    from src.infrastructure.middleware.repository import (
-        AgentMiddlewareRepository,
-        MiddlewareCatalogRepository,
-    )
-
-    logger = get_app_logger()
-    catalog = await MiddlewareCatalogRepository(session, logger).list_all(request_id)
-    records = await AgentMiddlewareRepository(session, logger).list_by_agent(
-        agent_id, request_id
-    )
-    applied = MiddlewareMergePolicy.merge(records, catalog)
-    gate = next(
-        (a for a in applied if a.middleware_type is MiddlewareType.APPROVAL_GATE),
-        None,
-    )
-    return dict(gate.config) if gate is not None else {}
-
-
 def _make_approval_repo(session: AsyncSession):
     """approval_request 리포지토리 팩토리 — RunAgentUseCase 적재용."""
     from src.infrastructure.approval.repository import ApprovalRepository
@@ -4055,12 +3521,12 @@ def _build_approval_executor(app_logger):
 
     config = ApprovalExecutionConfig()
     timeout = config.get_timeout()
-    identity_headers = _identity_headers(app_logger)
+    identity_headers = make_identity_headers(app_logger)
     mcp_executor = McpActionExecutor(
         server_repo=SessionScopedMcpServerRepository(
             session_factory=get_session_factory(),
             logger=app_logger,
-            cipher=_mcp_cipher(),
+            cipher=mcp_cipher(),
         ),
         client_factory=lambda registration, subject_user_id, request_id: (
             build_execution_client(
@@ -4115,11 +3581,11 @@ def _market_analysis_platform(
     app_logger = get_app_logger()
     session_factory = get_session_factory()
     server_repo = SessionScopedMcpServerRepository(
-        session_factory=session_factory, logger=app_logger, cipher=_mcp_cipher()
+        session_factory=session_factory, logger=app_logger, cipher=mcp_cipher()
     )
     timeout = ApprovalExecutionConfig().get_timeout()
     # 회차 안에서 MCP 호출마다 서버 등록·실행자를 다시 읽지 않는다 (DB 풀 대기)
-    identity_headers = _identity_headers(
+    identity_headers = make_identity_headers(
         app_logger, user_cache_ttl=DEFAULT_TTL_SECONDS
     )
     tavily: list = []
@@ -4193,7 +3659,7 @@ def create_approval_factories(build_run_agent_uc):
     class _GateConfigReader:
         """승인 시 execute_after·timezone 을 읽는다.
 
-        적재 쪽과 같은 _resolve_approval_gate_config 에 위임한다 (Check G4) —
+        적재 쪽과 같은 resolve_approval_gate_config 에 위임한다 (Check G4) —
         두 곳이 다르게 해석하면 적재 때와 승인 때의 만료·시각이 어긋난다.
         """
 
@@ -4201,7 +3667,7 @@ def create_approval_factories(build_run_agent_uc):
             self._session = session
 
         async def resolve_gate_config(self, agent_id: str, request_id: str) -> dict:
-            return await _resolve_approval_gate_config(
+            return await resolve_approval_gate_config(
                 self._session, agent_id, request_id
             )
 
@@ -4552,33 +4018,6 @@ def create_agent_webhook_factories(build_run_agent_uc):
         enable_f, get_f, rotate_f, update_f, disable_f, invoke_f,
         deliveries_f, outbound_dispatcher,
     )
-
-
-async def assemble_user_auth_context(
-    session_factory, user_id: str, request_id: str, logger: LoggerInterface
-):
-    """user_id → AuthContext 재조립 (요청 밖 실행 경로용) — 미존재/비활성이면 None.
-
-    백그라운드 잡(D3)과 RAGAS 에이전트 평가가 함께 쓴다. auth_ctx 없이 에이전트를
-    돌리면 내부 문서 검색 도구가 public_anonymous 로 판단해 검색을 거부한다.
-    """
-    from src.domain.auth.entities import UserStatus
-
-    async with session_factory() as session:
-        user_repo = UserRepository(session=session, logger=logger)
-        try:
-            user = await user_repo.find_by_id(int(user_id))
-        except (TypeError, ValueError):
-            return None
-        if user is None or user.status != UserStatus.APPROVED:
-            return None
-        assemble_uc = AssembleAuthContextUseCase(
-            profile_repo=UserProfileRepository(session=session, logger=logger),
-            department_repo=DepartmentRepository(session=session, logger=logger),
-            permission_repo=PermissionRepository(session=session, logger=logger),
-            logger=logger,
-        )
-        return await assemble_uc.execute(user, request_id)
 
 
 def create_background_job_factories(
@@ -5890,23 +5329,6 @@ def _general_chat_tool_id_resolver():
     return DefaultToolIdResolver()
 
 
-def make_tool_access_resolver(session: AsyncSession, logger):
-    """tool-access-control §2.1 — 요청 세션 하나로 묶인 ToolAccessResolver (DB-001).
-
-    목록·저장·포크·상세·추천 후보 팩토리가 모두 이 함수로만 만든다 —
-    주입 여부는 tests/api/test_tool_access_di_wiring.py 가 고정한다.
-    """
-    from src.application.tool_access.resolver import ToolAccessResolver
-    from src.infrastructure.tool_access.repository import ToolAccessRepository
-
-    return ToolAccessResolver(
-        grant_repo=ToolAccessRepository(session=session, logger=logger),
-        user_repo=UserRepository(session=session, logger=logger),
-        department_repo=DepartmentRepository(session=session, logger=logger),
-        logger=logger,
-    )
-
-
 def create_tool_access_factories():
     """tool-access-control §9.1: 관리자 도구 권한 UseCase per-request 팩토리."""
     from src.application.tool_access.admin_use_cases import (
@@ -5955,13 +5377,13 @@ def create_tool_catalog_factories():
             access_resolver=make_tool_access_resolver(session, app_logger),
             # tool-recommendation-coverage: 응답 mcp_server_name (위저드 묶음 제목 등)
             server_repository=MCPServerRepository(
-                session=session, logger=app_logger, cipher=_mcp_cipher()
+                session=session, logger=app_logger, cipher=mcp_cipher()
             ),
         )
 
     def sync_factory(session: AsyncSession = Depends(get_session)):
         tool_catalog_repo = ToolCatalogRepository(session=session, logger=app_logger)
-        mcp_repo = MCPServerRepository(session=session, logger=app_logger, cipher=_mcp_cipher())
+        mcp_repo = MCPServerRepository(session=session, logger=app_logger, cipher=mcp_cipher())
         mcp_loader = MCPToolLoader(logger=app_logger, pii_inspector=get_pii_inspector())
         return SyncMcpToolsUseCase(
             tool_catalog_repo=tool_catalog_repo,
@@ -6046,7 +5468,7 @@ def create_agent_composer_factories():
     # 호출 시점에 쓴다. 공급자가 모델을 못 주면 기존 OpenAI 모델로 내려가고
     # warning 을 남긴다. 폴백도 PII 가드를 거친다(공급자 경로와 같은 경계).
     def _composer_fallback_llm():
-        return _pii_llm_factory.guard(
+        return pii_llm_factory.guard(
             ChatOpenAI(
                 model=settings.openai_llm_model,
                 api_key=settings.openai_api_key,
@@ -6080,7 +5502,7 @@ def create_agent_composer_factories():
                 session=session, logger=app_logger
             ),
             mcp_server_repo=MCPServerRepository(
-                session=session, logger=app_logger, cipher=_mcp_cipher()
+                session=session, logger=app_logger, cipher=mcp_cipher()
             ),
             llm_model_repository=LlmModelRepository(
                 session=session, logger=app_logger
@@ -6173,10 +5595,10 @@ def create_mcp_registry_factories():
     app_logger = get_app_logger()
 
     # 암호화 키 설정 여부 — streamable_http 시크릿 저장 가능 여부를 결정한다.
-    secrets_enabled = _mcp_cipher() is not None
+    secrets_enabled = mcp_cipher() is not None
 
     def _make_repo(session: AsyncSession):
-        return MCPServerRepository(session=session, logger=app_logger, cipher=_mcp_cipher())
+        return MCPServerRepository(session=session, logger=app_logger, cipher=mcp_cipher())
 
     def _make_sync_uc(session: AsyncSession):
         """mcp-tool-auto-sync Design Ref: §11.4 — DB-001 준수.
@@ -6413,14 +5835,6 @@ def create_skill_builder_factories():
     )
 
 
-def _make_theme_applier(logger):
-    """document-theme §2.2: 테마 → 변환 입력 준비기 (상태 없음 — 공유 가능)."""
-    from src.infrastructure.document_theme.docx_theme_builder import DocxThemeBuilder
-    from src.infrastructure.document_theme.theme_applier import ThemeApplier
-
-    return ThemeApplier(docx_builder=DocxThemeBuilder(), logger=logger)
-
-
 def create_document_theme_factories():
     """document-theme Design §4·§9: 문서 테마 UseCase per-request 팩토리.
 
@@ -6497,7 +5911,7 @@ def create_document_theme_factories():
     )
 
     font_embedder = create_html_font_embedder(settings, app_logger)
-    theme_applier = _make_theme_applier(app_logger)
+    theme_applier = make_theme_applier(app_logger)
 
     def preview_factory(session: AsyncSession = Depends(get_session)):
         adapter = DocumentConversionAdapter(
@@ -6505,7 +5919,7 @@ def create_document_theme_factories():
                 logger=app_logger, pii_inspector=get_pii_inspector(),
             ),
             mcp_repository=MCPServerRepository(
-                session=session, logger=app_logger, cipher=_mcp_cipher()
+                session=session, logger=app_logger, cipher=mcp_cipher()
             ),
             logger=app_logger,
             font_embedder=font_embedder,
@@ -6608,13 +6022,13 @@ def create_middleware_agent_factories():
         # 에이전트 빌더와 동일하게 세션 스코프 저장소를 주입한다.
         # 이 경로는 실행 주체를 모른다 — 신원 서버 도구는 no_subject 안내로 끝난다.
         mcp_tool_loader=MCPToolLoader(
-            logger=app_logger, identity_headers=_identity_headers(app_logger),
+            logger=app_logger, identity_headers=make_identity_headers(app_logger),
             pii_inspector=get_pii_inspector(),
         ),
         mcp_repository=SessionScopedMcpServerRepository(
             session_factory=get_session_factory(),
             logger=app_logger,
-            cipher=_mcp_cipher(),
+            cipher=mcp_cipher(),
         ),
     )
     middleware_builder = MiddlewareBuilder(logger=app_logger)
@@ -6661,7 +6075,7 @@ def create_load_mcp_tools_factory():
     app_logger = get_app_logger()
 
     def _factory(session: AsyncSession = Depends(get_session)):
-        mcp_repo = MCPServerRepository(session=session, logger=app_logger, cipher=_mcp_cipher())
+        mcp_repo = MCPServerRepository(session=session, logger=app_logger, cipher=mcp_cipher())
         mcp_loader = MCPToolLoader(logger=app_logger, pii_inspector=get_pii_inspector())
         return LoadMCPToolsUseCase(
             repository=mcp_repo,
@@ -6760,13 +6174,10 @@ async def _ensure_es_index() -> None:
 async def lifespan(app: FastAPI):
     """Application lifespan handler for startup/shutdown."""
     global _document_processor, _analyze_excel_use_case, _excel_upload_use_case
-    global _supervisor_excel_workflow
-    global _retrieval_use_case, _hybrid_search_use_case, _chunk_index_use_case
-    global _routed_retrieval_use_case
+    global _retrieval_use_case, _chunk_index_use_case
     global _morph_index_use_case, _rag_agent_use_case, _ingest_use_case
     global _doc_chunk_use_case
     global _advanced_ingest_use_case
-    global _attachment_store
     global _auto_build_use_case, _auto_build_reply_use_case, _auto_build_session_repository
 
     # uvicorn access log 억제 (RequestLoggingMiddleware가 중복 로깅하므로)
@@ -6777,11 +6188,11 @@ async def lifespan(app: FastAPI):
     # Startup: Initialize processor
     _document_processor = await create_processor()
     _excel_upload_use_case = create_excel_upload_use_case()
-    _attachment_store = create_attachment_store()
+    set_attachment_store(create_attachment_store())
     _retrieval_use_case = create_retrieval_use_case()
-    _hybrid_search_use_case = create_hybrid_search_use_case()
+    set_hybrid_search_use_case(create_hybrid_search_use_case())
     # summary-routed-retrieval: 3계층 하강 라우팅 검색 (폴백=위 하이브리드 getter)
-    _routed_retrieval_use_case = create_routed_retrieval_use_case()
+    set_routed_retrieval_use_case(create_routed_retrieval_use_case())
     _chunk_index_use_case = create_chunk_index_use_case()
     _morph_index_use_case = create_morph_index_use_case()
     _rag_agent_use_case = create_rag_agent_use_case()
@@ -6800,7 +6211,7 @@ async def lifespan(app: FastAPI):
         enabled=_startup_masker is not None,
         mode=settings.pii_masking_mode,
     )
-    if _pii_tracing_conflict():
+    if pii_tracing_conflict():
         get_app_logger().warning(
             "pii_masking on with LangSmith tracing — chain traces keep original PII"
         )
@@ -6868,12 +6279,12 @@ async def lifespan(app: FastAPI):
     # Shutdown: Cleanup (if needed)
     _document_processor = None
     _analyze_excel_use_case = None
-    _supervisor_excel_workflow = None
+    set_supervisor_excel_workflow(None)
     _excel_upload_use_case = None
-    _attachment_store = None
+    set_attachment_store(None)
     _retrieval_use_case = None
-    _hybrid_search_use_case = None
-    _routed_retrieval_use_case = None
+    set_hybrid_search_use_case(None)
+    set_routed_retrieval_use_case(None)
     _chunk_index_use_case = None
     _morph_index_use_case = None
     _rag_agent_use_case = None
@@ -7056,7 +6467,7 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_extract_document_use_case] = _de_extract_f
     app.dependency_overrides[get_refine_slots_use_case] = _de_refine_f
     app.dependency_overrides[get_document_attachment_store] = (
-        lambda: _attachment_store
+        lambda: get_attachment_store()
     )
     # excel-preview Design §4.3: 산출 .xlsx 프리뷰 (store는 다운로드와 동일 인스턴스)
     # store 는 lifespan 에서 채워지므로 요청 시점에 읽는다 (create_app 시점엔 None).
@@ -7064,7 +6475,7 @@ def create_app() -> FastAPI:
     _excel_preview_logger = StructuredLogger("excel_preview")
     app.dependency_overrides[get_excel_preview_use_case] = (
         lambda: PreviewExcelUseCase(
-            store=_attachment_store,
+            store=get_attachment_store(),
             reader=_excel_preview_reader,
             max_rows=settings.excel_preview_max_rows,
             max_cols=settings.excel_preview_max_cols,
@@ -7248,7 +6659,7 @@ def create_app() -> FastAPI:
                     # cipher 를 넘겨야 한다 — 없으면 신원 헤더가 있는 서버마다
                     # "identity_config unreadable" ERROR 가 위저드 호출마다 찍힌다.
                     server_repository=MCPServerRepository(
-                        session=session, logger=logger, cipher=_mcp_cipher()
+                        session=session, logger=logger, cipher=mcp_cipher()
                     ),
                 ),
                 tool_selector=_pipeline_selector,
@@ -7763,7 +7174,7 @@ def create_app() -> FastAPI:
     from src.api.multimodal_di import wire_multimodal
 
     wire_multimodal(
-        app, get_session=get_session, llm_factory=_llm_factory, logger=get_app_logger()
+        app, get_session=get_session, llm_factory=raw_llm_factory, logger=get_app_logger()
     )
     # graph-rag-foundation D11: 그래프 RAG 모듈 — 이 호출을 지우면 코어 훅은
     # 비고 기능이 사라진다 (Plan SC-9).
@@ -7791,7 +7202,7 @@ def create_app() -> FastAPI:
     wire_blueprint(
         app,
         get_session=get_session,
-        llm_factory=_llm_factory,
+        llm_factory=raw_llm_factory,
         logger=get_app_logger(),
         settings=settings,
     )

@@ -32,7 +32,7 @@ from src.infrastructure.security.secret_cipher import SecretCipher
 
 
 def _cipher() -> SecretCipher | None:
-    """settings.mcp_secret_key가 있으면 복호화기를, 없으면 None (main._mcp_cipher와 동일 규칙)."""
+    """settings.mcp_secret_key가 있으면 복호화기를, 없으면 None (core_di.mcp_cipher와 동일 규칙)."""
     key = settings.mcp_secret_key
     return SecretCipher(key) if key else None
 
