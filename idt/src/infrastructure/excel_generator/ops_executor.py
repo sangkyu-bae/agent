@@ -486,7 +486,8 @@ def _check_join_limit(
         "키를 더 지정하거나 연결 없이 시트를 나누세요",
         reason=(
             f"연결 결과가 {expected}행으로 상한 {limit}행을 넘습니다 — {ref}의 키 "
-            f"{', '.join(keys)}가 중복됩니다({top})"
+            f"{', '.join(keys)}가 중복됩니다({top}). 이 상한은 요청으로 늘릴 수 "
+            f"없습니다. 연결하려면 {ref}에서 같은 키가 한 행만 남도록 줄여야 합니다"
         ),
         ref=str(ref),
     )
