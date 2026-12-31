@@ -7,7 +7,8 @@
 | 항목 | 내용 |
 |------|------|
 | Base URL | `/api/v1/conversations` |
-| Auth | `Authorization: Bearer {token}` |
+| Auth | `Authorization: Bearer {token}` (필수) |
+| 조회 범위 | 토큰의 사용자 본인 기록만. `user_id` 쿼리는 받지 않는다 |
 
 ---
 
@@ -29,12 +30,10 @@
 
 **Request**
 
-| 파라미터 | 위치 | 타입 | 필수 | 설명 |
-|----------|------|------|------|------|
-| user_id | query | string | Y | 사용자 ID |
+파라미터 없음
 
 ```json
-GET /api/v1/conversations/agents?user_id=user123
+GET /api/v1/conversations/agents
 Authorization: Bearer {token}
 ```
 
@@ -64,7 +63,7 @@ Authorization: Bearer {token}
 
 | 코드 | 설명 |
 |------|------|
-| 422 | user_id 미전달 (FastAPI Query 검증) |
+| 401 | 토큰이 없거나 유효하지 않음 |
 
 ---
 
@@ -77,10 +76,9 @@ Authorization: Bearer {token}
 | 파라미터 | 위치 | 타입 | 필수 | 설명 |
 |----------|------|------|------|------|
 | agent_id | path | string | Y | 에이전트 ID (`"super"` 또는 UUID) |
-| user_id | query | string | Y | 사용자 ID |
 
 ```json
-GET /api/v1/conversations/agents/super/sessions?user_id=user123
+GET /api/v1/conversations/agents/super/sessions
 Authorization: Bearer {token}
 ```
 
@@ -105,7 +103,7 @@ Authorization: Bearer {token}
 
 | 코드 | 설명 |
 |------|------|
-| 422 | user_id 미전달 또는 agent_id 빈 문자열 (AgentId VO 검증) |
+| 401 | 토큰이 없거나 유효하지 않음 |
 
 ---
 
@@ -119,10 +117,9 @@ Authorization: Bearer {token}
 |----------|------|------|------|------|
 | agent_id | path | string | Y | 에이전트 ID |
 | session_id | path | string | Y | 세션 ID |
-| user_id | query | string | Y | 사용자 ID |
 
 ```json
-GET /api/v1/conversations/agents/super/sessions/sess-abc/messages?user_id=user123
+GET /api/v1/conversations/agents/super/sessions/sess-abc/messages
 Authorization: Bearer {token}
 ```
 
@@ -156,4 +153,4 @@ Authorization: Bearer {token}
 
 | 코드 | 설명 |
 |------|------|
-| 422 | user_id 미전달 또는 agent_id/session_id 빈 문자열 |
+| 401 | 토큰이 없거나 유효하지 않음 |

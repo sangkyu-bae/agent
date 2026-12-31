@@ -147,11 +147,10 @@ describe('useSessionMessages (CHAT-HIST-001)', () => {
   it('M3: 같은 (sessionId, userId) 로 두 번 마운트해도 fetch 는 1회만 수행된다 (staleTime 캐시 재사용)', async () => {
     let callCount = 0;
     server.use(
-      http.get('*/api/v1/conversations/sessions/:sessionId/messages', ({ params, request }) => {
+      http.get('*/api/v1/conversations/sessions/:sessionId/messages', ({ params }) => {
         callCount += 1;
-        const url = new URL(request.url);
         return HttpResponse.json({
-          user_id: url.searchParams.get('user_id'),
+          user_id: 'user-001',
           session_id: params.sessionId,
           messages: [
             { id: 1, role: 'user', content: '캐시 테스트', turn_index: 1, created_at: '2026-04-17T10:00:00Z' },
@@ -184,10 +183,9 @@ describe('useSessionMessages (CHAT-HIST-001)', () => {
     server.use(
       http.get(
         '*/api/v1/conversations/sessions/:sessionId/messages',
-        ({ params, request }) => {
-          const url = new URL(request.url);
+        ({ params }) => {
           return HttpResponse.json({
-            user_id: url.searchParams.get('user_id'),
+            user_id: 'user-001',
             session_id: params.sessionId,
             messages: [],
           });
