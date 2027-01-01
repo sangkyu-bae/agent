@@ -36,6 +36,9 @@ class SupervisorState(TypedDict):
     retry_counts: dict[str, int]
     max_retries_per_worker: int
 
+    # attachment-force-once: 마지막으로 강제 라우팅한 워커. 실행 시작 때만 비운다.
+    # AttachmentRoutingHooks 가 "이번 실행에서 이미 강제했는가"를 이 값으로 판정하므로
+    # LLM 결정 경로에서 비우면 첨부 강제가 되살아난다.
     forced_worker: str
     skipped_workers: list[str]
 

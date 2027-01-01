@@ -228,8 +228,8 @@ _SPLIT_PLAN = _plan([
     {"source": "raw:2", "sheet_name": "기준"},
 ])
 _PREFIX = (
-    "처음 계획한 연산은 실행하지 않고 계획을 바꿨습니다"
-    "(같은 요청으로 다시 만들어도 결과는 같습니다)"
+    "처음 계획한 연산은 상한을 넘어 실행하지 않았고, "
+    "다른 방식으로 파일을 만들었습니다"
 )
 
 
@@ -241,6 +241,7 @@ class TestRejectionSurfaced:
         result = await _generate(gen, llm, _dup_source())
         assert result.sheet_count == 2
         notes = [n for n in result.notes if n.startswith(_PREFIX)]
+        assert all("결과는 같습니다" not in n for n in result.notes)  # T9
         assert len(notes) == 1
         note = notes[0]
         assert "시트 '등급 연결'" in note and "상한 3행" in note
