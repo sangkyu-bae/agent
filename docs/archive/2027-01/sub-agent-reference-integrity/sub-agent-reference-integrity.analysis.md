@@ -4,7 +4,7 @@
 >
 > **작성일**: 2026-12-31
 > **일치율**: 91% → 100% (수정 후, §6)
-> **계획서**: [plan](../01-plan/features/sub-agent-reference-integrity.plan.md) · **설계서**: [design](../02-design/features/sub-agent-reference-integrity.design.md)
+> **계획서**: [plan](sub-agent-reference-integrity.plan.md) · **설계서**: [design](sub-agent-reference-integrity.design.md)
 
 ---
 
