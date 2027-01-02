@@ -43,6 +43,7 @@
 | builder-save-robustness | completed | 98.5% (Structural 100 · Functional 97 · Contract 97 · Runtime 100, Act 0회, SC 7/7, 에이전트 생성·수정·삭제 세션 응답 전 커밋(`scope="function"`)으로 연속 수정 500·직후 조회 옛 상태 해소(실서버 재현으로 원인 확정, TestClient 는 재현 불가), worker_id 중복 제거, 지침 상한 8,000 도메인 상수 하나, 목록 조회 실패 시 위저드 초안 보류·다시 시도, 저장 후 [목록으로]·[테스트하기], 마이그레이션 0, PR #285) | 2026-12-12 | [builder-save-robustness/](builder-save-robustness/) |
 | ma-missing-price-levels | completed | 98.8% (Check 95% → Act-1 Minor 8, SC 8/8, 12월 누락 12건 재계산 후보 12/12·채워도 진입 0, 회차 #1524 기록·화면 확인, PR #294) | 2026-12-23 | [ma-missing-price-levels/](ma-missing-price-levels/) |
 | ma-outcome-tracking | completed | 정적 100% · 실행 포함 91.3% (Check 98.6% → Act-1 G-1·G-5·G-8, SC 8/8, 로컬 109건 채움·KIS 대조 5/5, 화면 확인, PR #292·#293) | 2026-12-24 | [ma-outcome-tracking/](ma-outcome-tracking/) |
+| pipeline-trace-tree | completed | 92.9% (Check 89.6% → Act-1 Important 2·Minor 6, SC 5/8·3 부분(화면 확인 대기), LangSmith 화면에서 요청 2건=2행·스레드 2턴 확인, PR #291·#297) | 2026-12-26 | [pipeline-trace-tree/](pipeline-trace-tree/) |
 | ma-high-position | completed | 정적 99.3% (Structural 100 · Functional 98 · Contract 100, Act-1 Minor 8, SC 8/8, 107건 재현 일치, 회차 #1590 기록·화면 확인, 추가 차단 0건, PR #299) | 2026-12-29 | [ma-high-position/](ma-high-position/) |
 | ma-level-fill-outcome | completed | 정적 100% · 실측 9/9 (Check 97% → Act-1 G-2·G-3, SC 7/8·SC-6 은 테스트로만, 채움 14건 도달 목표 먼저 7·손절 먼저 6·판정 전 1, KIS 대조 14/14, 가격 조건 통과 1건은 손절 먼저, 화면 확인, V124, PR #298·#300) | 2026-12-29 | [ma-level-fill-outcome/](ma-level-fill-outcome/) |
 | grounding-computed-values | completed | 98.25% (Check 86% → Act-1 규칙 보완 → 화면 재실측, SC 6/6 — SC-5 는 "화면에서 재현되지 않음"까지 확인, 재실측 때 판정 모델이 gpt-4o → claude-sonnet-5-5 로 바뀌어 보정 개입 여부는 미확인, PR #238·#241·#304) | 2026-12-29 | [grounding-computed-values/](grounding-computed-values/) |
@@ -236,6 +237,12 @@
 | ma-outcome-tracking | 실데이터의 액면분할 사례 미확인(로컬에 없음). 배포는 V122 → 백엔드 → 프론트 → '지금 갱신' 1회 | 확인·배포 | 배포 시 |
 | ma-outcome-tracking | 관심종목 목록 표가 1536px 폭에서 '체제' 열이 잘림(가로 스크롤) | 화면 | 목록 표 손볼 때 |
 | ma-outcome-tracking | `index_chart._load` 61줄(40줄 규칙 초과, 기존 본문 이동), 갱신 중 회차 시작 시 KIS 한도 미확인 | 경미 | 주변 수정 시 |
+| pipeline-trace-tree | 운영 주소 HTTPS 확인 — 위저드가 `crypto.randomUUID` 를 써서 HTTP 로 운영하면 화면이 열리지 않는다(채팅 화면도 같은 함수 사용) | 확인·배포 | 배포 전 |
+| pipeline-trace-tree | Act-1 이후 코드의 LangSmith 화면 재확인 — 화면 확인은 수정 전 코드로 했다 | 실측 | 메인 폴더에서 백엔드 재시작 뒤 위저드 1회 |
+| pipeline-trace-tree | SC-3(create·bind 단계)·SC-4(되묻기 포함 스레드)·SC-5(실패 단계 표시) 화면 확인 — 자동 테스트로만 확인 | 실측 | 테스트 에이전트를 저장해도 될 때 |
+| pipeline-trace-tree | 의도 단계 degraded 사유에 LLM 이 쓴 문장이 들어갈 여지(분석 G-7). 현재는 어댑터가 빈 값을 주어 상수로 대체됨 | 경미 | 의도 어댑터 수정 시 |
+| pipeline-trace-tree | `LANGSMITH_TRACING=false` 인데 트레이스가 올라가는 이유 미조사 | 조사 | 추적 설정을 손볼 때 |
+| pipeline-trace-tree | 의도 분석 10.86초(기본 제한 10초 초과)·프롬프트 생성 24.5초 — 요청 약 40초 중 35초 | 후속 후보 | 위저드 응답 시간을 줄이려 할 때 |
 | ma-high-position | live 전환 판단 — Plan §4.2 의 세 조건(20거래일 결과가 막힘 대상·비대상 각 20건 이상 등)과 판단 장치 표의 추가 차단 수로 본다. 2026-12-29 까지 추가 차단 0건 | 설정 결정 | 20거래일 표본이 쌓인 뒤 |
 | ma-high-position | 판단 장치 표의 '적용 건수' 열 (Plan 범위 밖) | 후속 후보 | 표 손볼 때 |
 | ma-high-position | 배포는 V124 → V125 → 백엔드 → 프론트 | 배포 | 배포 시 |

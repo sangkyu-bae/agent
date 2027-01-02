@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (Agent Builder)
 > **Analyst**: gap-detector(정적 대조) + 직접 재현·실측
 > **Date**: 2026-12-17
-> **Design Doc**: [pipeline-trace-tree.design.md](../02-design/features/pipeline-trace-tree.design.md)
+> **Design Doc**: [pipeline-trace-tree.design.md](pipeline-trace-tree.design.md)
 
 ---
 
