@@ -9,16 +9,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from src.application.retrieval.retrieval_use_case import RetrievalUseCase
+from src.domain.auth.entities import User
 from src.domain.retrieval.schemas import RetrievalRequest
+from src.interfaces.dependencies.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/retrieval", tags=["retrieval"])
 
 
 class SearchRequest(BaseModel):
-    """Request schema for document search."""
+    """Request schema for document search. The user comes from the token."""
 
     query: str = Field(..., description="User question for document search")
-    user_id: str = Field(..., description="User identifier for filtering")
     top_k: int = Field(default=10, ge=1, le=50, description="Max documents to return")
     document_id: Optional[str] = Field(default=None, description="Filter by document ID")
     use_query_rewrite: bool = Field(default=False, description="Rewrite query before search")
@@ -54,6 +55,7 @@ def get_retrieval_use_case() -> RetrievalUseCase:
 @router.post("/search", response_model=SearchResponse)
 async def search_documents(
     request: SearchRequest,
+    current_user: User = Depends(get_current_user),
     use_case: RetrievalUseCase = Depends(get_retrieval_use_case),
 ) -> SearchResponse:
     """Search documents based on user query.
@@ -65,6 +67,7 @@ async def search_documents(
 
     Args:
         request: Search options including query and filters.
+        current_user: Token user. Only documents this user uploaded are searched.
         use_case: Injected RetrievalUseCase.
 
     Returns:
@@ -74,7 +77,7 @@ async def search_documents(
 
     domain_request = RetrievalRequest(
         query=request.query,
-        user_id=request.user_id,
+        user_id=str(current_user.id),
         request_id=request_id,
         top_k=request.top_k,
         document_id=request.document_id,

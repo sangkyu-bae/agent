@@ -288,11 +288,12 @@
 **설명**: RAG 파이프라인으로 문서를 검색합니다.
 옵션: 쿼리 재작성, LLM 압축, Parent 문서 컨텍스트 보강
 
+**인증**: `Authorization: Bearer {token}` 필수
+
 #### Request Body
 ```json
 {
   "query": "금융 규정 위반 시 제재 기준은?",
-  "user_id": "user-001",
   "top_k": 10,
   "document_id": null,
   "use_query_rewrite": false,
@@ -304,7 +305,6 @@
 | 필드 | 타입 | 필수 | 기본값 | 설명 |
 |------|------|------|--------|------|
 | query | string | ✅ | - | 검색 쿼리 |
-| user_id | string | ✅ | - | 사용자 ID |
 | top_k | integer | ❌ | 10 | 최대 반환 문서 수 (1–50) |
 | document_id | string | ❌ | null | 특정 문서 필터 |
 | use_query_rewrite | boolean | ❌ | false | 쿼리 재작성 여부 |
@@ -342,6 +342,8 @@
 ### `POST /api/v1/hybrid-search/search`
 
 **설명**: ES BM25 + Qdrant 벡터 검색을 RRF(Reciprocal Rank Fusion)로 병합합니다.
+
+**인증**: `Authorization: Bearer {token}` 필수
 
 #### Request Body
 ```json
@@ -479,11 +481,12 @@ BM25 하이브리드 검색 품질 향상용.
 **설명**: LangGraph ReAct 에이전트 기반 내부 문서 질의응답.
 BM25(ES) + Vector(Qdrant) 5:5 하이브리드 검색으로 관련 문서를 찾고, ChatOpenAI가 답변을 생성합니다.
 
+**인증**: `Authorization: Bearer {token}` 필수
+
 #### Request Body
 ```json
 {
   "query": "투자자 보호를 위한 주요 규정은 무엇인가요?",
-  "user_id": "user-001",
   "top_k": 5
 }
 ```
@@ -491,7 +494,6 @@ BM25(ES) + Vector(Qdrant) 5:5 하이브리드 검색으로 관련 문서를 찾�
 | 필드 | 타입 | 필수 | 기본값 | 설명 |
 |------|------|------|--------|------|
 | query | string | ✅ | - | 질의 내용 (1자 이상) |
-| user_id | string | ✅ | - | 사용자 ID |
 | top_k | integer | ❌ | 5 | 검색 결과 수 (1–20) |
 
 #### Response `200`
@@ -522,10 +524,11 @@ BM25(ES) + Vector(Qdrant) 5:5 하이브리드 검색으로 관련 문서를 찾�
 6턴 초과 시 오래된 히스토리를 LLM으로 요약하고, (요약본 + 최근 3턴)만 컨텍스트로 사용합니다.
 대화 기록은 MySQL에 저장됩니다.
 
+**인증**: `Authorization: Bearer {token}` 필수
+
 #### Request Body
 ```json
 {
-  "user_id": "user-001",
   "session_id": "session-abc",
   "message": "금리 인상이 채권 가격에 미치는 영향을 설명해주세요."
 }

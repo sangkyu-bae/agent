@@ -49,9 +49,9 @@ export const chatService = {
   agentChat: (agentId: string, payload: AgentChatRequest) =>
     authClient.post<AgentChatResponse>(API_ENDPOINTS.AGENT_CHAT_RUN(agentId), payload),
 
-  /** CONV-001: 멀티턴 대화 API */
+  /** CONV-001: 멀티턴 대화 API — 서버가 토큰으로 사용자를 정한다 (authClient 필수) */
   conversationChat: (payload: ConversationChatRequest) =>
-    apiClient.post<ConversationChatResponse>(API_ENDPOINTS.CONVERSATION_CHAT, payload),
+    authClient.post<ConversationChatResponse>(API_ENDPOINTS.CONVERSATION_CHAT, payload),
 
   getSessions: () =>
     apiClient.get<PaginatedResponse<ChatSession>>(API_ENDPOINTS.CHAT_SESSIONS),
