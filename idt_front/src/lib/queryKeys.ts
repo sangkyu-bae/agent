@@ -267,6 +267,12 @@ export const queryKeys = {
       [...queryKeys.agentBuilder.all, 'documentTemplate', agentId] as const,
   },
 
+  /**
+   * 하위 에이전트 사용처 (sub-agent-reference-integrity §5.2).
+   * agentBuilder.all 밖에 둔다 — 삭제 성공 뒤 무효화가 방금 지운 에이전트를 다시 조회하지 않게.
+   */
+  agentUsages: (agentId: string) => ['agentUsages', agentId] as const,
+
   // ── Agent Schedules (agent-schedule) ───────────────────
   agentSchedules: {
     all: ['agentSchedules'] as const,

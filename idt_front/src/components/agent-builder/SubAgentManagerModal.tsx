@@ -3,6 +3,8 @@ import { useAvailableSubAgents } from '@/hooks/useAgentBuilder';
 import type { LlmModel } from '@/types/llmModel';
 import type { SubAgentCandidate, SubAgentConfig } from '@/types/agentBuilder';
 import Modal from '@/components/common/Modal';
+import { DELETED_SUB_AGENT_HINT } from '@/utils/subAgentReference';
+import DeletedSubAgentBadge from './DeletedSubAgentBadge';
 
 const MAX_SUB_AGENTS = 3;
 
@@ -105,6 +107,7 @@ const SubAgentManagerModal = ({
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-800">
                         {s.name}
                       </span>
+                      {s.deleted && <DeletedSubAgentBadge />}
                       <button
                         type="button"
                         onClick={() => onRemove(s.ref_agent_id)}
@@ -116,6 +119,9 @@ const SubAgentManagerModal = ({
                     </li>
                   ))}
                 </ul>
+              )}
+              {selected.some((s) => s.deleted) && (
+                <p className="mt-2 text-[12px] text-warning">{DELETED_SUB_AGENT_HINT}</p>
               )}
             </div>
           </div>

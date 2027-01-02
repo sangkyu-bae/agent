@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 
 import { useAgentDetail } from '@/hooks/useAgentStore';
+import { subAgentLabel } from '@/utils/subAgentReference';
 import { useAgentSkills } from '@/hooks/useAgentSkills';
 import { useToolCatalog } from '@/hooks/useToolCatalog';
 import { useWikiTree } from '@/hooks/useWiki';
@@ -100,7 +101,7 @@ const SubAgentsSection = ({ workers }: { workers: WorkerInfo[] }) => {
       {subAgents.map((w) => (
         <li key={w.worker_id} className="rounded-2xl border border-zinc-200 bg-white p-4">
           <p className="text-sm font-medium text-zinc-800">
-            {w.ref_agent_name ?? w.description}
+            {subAgentLabel(w.ref_agent_name ?? w.description, w.ref_agent_deleted)}
           </p>
           <p className="mt-0.5 text-[12px] text-zinc-400">{w.description}</p>
         </li>

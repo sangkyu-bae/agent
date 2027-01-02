@@ -30,6 +30,7 @@ from src.application.agent_builder.get_agent_document_template_use_case import (
 )
 from src.application.agent_builder.schemas import (
     AgentDocumentTemplateResponse,
+    AgentUsagesResponse,
     AvailableSubAgentsResponse,
     AvailableToolsResponse,
     CreateAgentRequest,
@@ -89,6 +90,10 @@ def get_list_agents_use_case():
 
 
 def get_delete_agent_use_case():
+    raise NotImplementedError
+
+
+def get_agent_usages_use_case():
     raise NotImplementedError
 
 
@@ -457,6 +462,30 @@ async def delete_agent(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(e)
         )
+
+
+@router.get("/{agent_id}/usages", response_model=AgentUsagesResponse)
+async def get_agent_usages(
+    agent_id: str,
+    current_user: User = Depends(get_current_user),
+    use_case=Depends(get_agent_usages_use_case),
+):
+    """이 에이전트를 하위로 쓰는 에이전트 (삭제 확인창용, 삭제 권한 필요)."""
+    try:
+        return await use_case.execute(
+            agent_id=agent_id,
+            viewer_user_id=str(current_user.id),
+            viewer_role=current_user.role.value,
+            request_id=str(uuid.uuid4()),
+        )
+    except PermissionError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="삭제 권한 없음"
+        ) from e
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(e)
+        ) from e
 
 
 # ── 구독 / 포크 엔드포인트 ──────────────────────────────────────

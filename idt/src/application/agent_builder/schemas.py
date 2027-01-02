@@ -124,8 +124,24 @@ class WorkerInfo(BaseModel):
     worker_type: str = "tool"
     ref_agent_id: str | None = None
     ref_agent_name: str | None = None
+    # sub-agent-reference-integrity FR-08 (additive): 참조하던 하위가 삭제됐는지.
+    ref_agent_deleted: bool = False
     # compose-tool-instructions FR-03: 도구별 사용 지침 (compose 초안 전달용)
     instruction: str = ""
+
+
+class AgentUsageItem(BaseModel):
+    agent_id: str
+    name: str
+
+
+class AgentUsagesResponse(BaseModel):
+    """이 에이전트를 하위로 쓰는 에이전트 (sub-agent-reference-integrity §4.2).
+
+    다른 사람의 에이전트는 이름·ID 를 싣지 않고 수만 준다.
+    """
+    owned: list[AgentUsageItem] = []
+    other_count: int = 0
 
 
 class SubAgentConfigRequest(BaseModel):
@@ -434,6 +450,9 @@ class RunAgentResponse(BaseModel):
     assistant_message_id: int | None = None
     # tool-access-control FR-11 (additive): 실행자 권한이 없어 이번 실행에서 뺀 도구.
     excluded_tools: list[ExcludedToolInfo] = []
+    # sub-agent-reference-integrity FR-05 (additive): 삭제되어 뺀 하위 에이전트 이름.
+    # 실행자가 볼 수 없는 중첩 하위는 "비공개 하위 에이전트 N개" 항목으로 온다.
+    missing_sub_agents: list[str] = []
 
 
 class ToolMetaResponse(BaseModel):

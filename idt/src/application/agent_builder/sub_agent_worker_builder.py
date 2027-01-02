@@ -14,6 +14,7 @@ from src.domain.agent_builder.policies import (
 )
 from src.domain.agent_builder.rag_tool_config import sanitize_llm_name
 from src.domain.agent_builder.schemas import AgentDefinition, WorkerDefinition
+from src.domain.agent_builder.sub_agent_reference import is_missing
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
 
 
@@ -34,7 +35,12 @@ class SubAgentWorkerBuilder:
         existing_tool_count: int,
         request_id: str,
         parent_agent_id: str | None = None,
+        kept_ref_ids: frozenset[str] = frozenset(),
     ) -> list[WorkerDefinition]:
+        """kept_ref_ids — 이미 붙어 있던 하위(DB 값). 삭제됐어도 참조를 보존한다.
+
+        Design Ref: sub-agent-reference-integrity §3.5
+        """
         workers: list[WorkerDefinition] = []
         for i, config in enumerate(configs):
             sub_agent = await self._validate_candidate(
@@ -43,6 +49,7 @@ class SubAgentWorkerBuilder:
                 parent_department_ids=parent_department_ids,
                 parent_agent_id=parent_agent_id,
                 request_id=request_id,
+                kept_ref_ids=kept_ref_ids,
             )
             description = config.description or sub_agent.description
             workers.append(WorkerDefinition(
@@ -64,16 +71,26 @@ class SubAgentWorkerBuilder:
         parent_department_ids: list[str],
         parent_agent_id: str | None,
         request_id: str,
-    ):
+        kept_ref_ids: frozenset[str],
+    ) -> AgentDefinition:
         if parent_agent_id and config.ref_agent_id == parent_agent_id:
             raise ValueError("에이전트는 자기 자신을 서브에이전트로 추가할 수 없습니다")
 
         sub_agent = await self._repository.find_by_id(
             config.ref_agent_id, request_id
         )
-        if sub_agent is None or sub_agent.status == "deleted":
+        if sub_agent is None:
             raise ValueError(
                 f"서브 에이전트를 찾을 수 없습니다: {config.ref_agent_id}"
+            )
+        if is_missing(sub_agent):
+            if config.ref_agent_id in kept_ref_ids:
+                # Plan SC-4: 실행에서 제외되는 참조라 권한·순환을 다시 묻지 않는다.
+                return sub_agent
+            # Plan SC-5: 라우터가 "찾을 수 없" 문구를 404 로 바꾸므로 쓰지 않는다(422).
+            raise ValueError(
+                "삭제된 에이전트는 서브에이전트로 추가할 수 없습니다: "
+                f"{config.ref_agent_id}"
             )
 
         ctx = AccessCheckInput(

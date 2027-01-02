@@ -112,3 +112,17 @@ describe('buildEdges', () => {
     expect((sub.style as { stroke: string }).stroke).toBe(EDGE_COLOR.subagent);
   });
 });
+
+describe('buildNodes — 삭제된 하위 에이전트 (sub-agent-reference-integrity §5.1)', () => {
+  it('긴 이름이 잘려도 보이도록 이름 앞에 삭제됨을 붙인다', () => {
+    const form = {
+      ...FORM,
+      subAgents: [
+        { ref_agent_id: 'a1', name: '리서처', description: '' },
+        { ref_agent_id: 'b', name: 'B', description: '', deleted: true },
+      ],
+    };
+    const items = buildNodes(form, CATALOG, MODELS).map((n) => n.data.items);
+    expect(items).toContainEqual(['리서처', '(삭제됨) B']);
+  });
+});

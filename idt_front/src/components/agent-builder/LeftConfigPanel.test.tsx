@@ -549,3 +549,28 @@ describe('LeftConfigPanel — 저장 시 생성할 하위 에이전트 (wizard-r
     );
   });
 });
+
+describe('LeftConfigPanel — 삭제된 하위 에이전트 (sub-agent-reference-integrity FR-08)', () => {
+  const LIVE = { ref_agent_id: 'c', name: 'C', description: '' };
+  const GONE = { ref_agent_id: 'b', name: 'B', description: '', deleted: true };
+  const HINT = '삭제된 에이전트는 실행할 때 제외됩니다. 제거하거나 다른 에이전트로 바꿔 주세요.';
+
+  it('삭제된 하위에만 배지를 붙이고 안내한다', () => {
+    renderPanel({ subAgents: [LIVE, GONE] });
+    expect(screen.getAllByText('삭제됨')).toHaveLength(1);
+    expect(screen.getByText('B').closest('li')).toHaveTextContent('삭제됨');
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+  });
+
+  it('제거하면 폼에서 빠진다', async () => {
+    const { onChange } = renderPanel({ subAgents: [LIVE, GONE] });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'B 제거' }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ subAgents: [LIVE] }));
+  });
+
+  it('삭제된 하위가 없으면 배지와 안내가 없다', () => {
+    renderPanel({ subAgents: [LIVE] });
+    expect(screen.queryByText('삭제됨')).not.toBeInTheDocument();
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+});

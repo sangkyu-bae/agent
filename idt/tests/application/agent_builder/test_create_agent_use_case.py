@@ -759,7 +759,7 @@ class TestSubAgentComposition:
                 SubAgentConfigRequest(ref_agent_id="sub-1")
             ],
         )
-        with pytest.raises(ValueError, match="서브 에이전트를 찾을 수 없습니다"):
+        with pytest.raises(ValueError, match="삭제된 에이전트"):
             await use_case.execute(request, "req-1")
 
     @pytest.mark.asyncio

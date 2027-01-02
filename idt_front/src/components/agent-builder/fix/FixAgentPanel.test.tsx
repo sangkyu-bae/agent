@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/__tests__/mocks/server';
 import { createWrapper } from '@/__tests__/mocks/wrapper';
@@ -134,6 +135,25 @@ describe('FixAgentPanel (fix-agent-composer F3~F6)', () => {
 
     expect(captured[0].current_config?.sub_agents).toEqual([
       { name: '공시·재무 담당', description: '공시와 재무 조회' },
+      { name: '시세 담당', description: '주가 조회' },
+    ]);
+  });
+
+  it('삭제된 하위 에이전트는 현재 담당으로 보내지 않는다 (sub-agent-reference-integrity §5.1)', async () => {
+    const captured = captureCompose();
+    renderPanel({
+      form: {
+        ...form,
+        subAgents: [
+          { ref_agent_id: 'a1', name: '삭제된 담당', description: '', deleted: true },
+          { ref_agent_id: 'a2', name: '시세 담당', description: '주가 조회' },
+        ],
+      },
+    });
+
+    await userEvent.type(screen.getByRole('textbox'), '프롬프트 간결하게{enter}');
+    expect(await screen.findByRole('button', { name: '적용하기' })).toBeInTheDocument();
+    expect(captured[0].current_config?.sub_agents).toEqual([
       { name: '시세 담당', description: '주가 조회' },
     ]);
   });

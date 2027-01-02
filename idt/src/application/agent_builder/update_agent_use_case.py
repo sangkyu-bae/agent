@@ -635,6 +635,11 @@ class UpdateAgentUseCase:
         owner_id = viewer_user_id or agent.user_id
         dept_ids = await self._resolve_department_ids(owner_id, request_id)
         tool_count = sum(1 for w in agent.workers if w.worker_type == "tool")
+        # Design Ref: sub-agent-reference-integrity §3.5 — 보존 판단은 요청이 아니라
+        # DB 에서 읽은 현재 하위로 한다.
+        kept_ref_ids = frozenset(
+            w.ref_agent_id for w in agent.workers if w.worker_type == "sub_agent"
+        )
         sub_workers = await self._sub_agent_builder.build(
             configs=configs,
             parent_user_id=owner_id,
@@ -642,6 +647,7 @@ class UpdateAgentUseCase:
             existing_tool_count=tool_count,
             request_id=request_id,
             parent_agent_id=agent.id,
+            kept_ref_ids=kept_ref_ids,
         )
         agent.replace_sub_agents(sub_workers)
         AgentBuilderPolicy.validate_worker_count(agent.workers)

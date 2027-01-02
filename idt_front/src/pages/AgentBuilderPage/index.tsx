@@ -9,9 +9,11 @@ import {
   useCreateBuilderAgent,
   useUpdateBuilderAgent,
   useDeleteBuilderAgent,
+  useAgentUsages,
 } from '@/hooks/useAgentBuilder';
 import { useCreateSchedule } from '@/hooks/useAgentSchedules';
 import StudioLayout from '@/components/agent-builder/StudioLayout';
+import AgentUsageWarning from '@/components/agent-builder/AgentUsageWarning';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import IconButton from '@/components/ui/IconButton';
 import type { StagedSchedule } from '@/types/agentSchedule';
@@ -155,6 +157,7 @@ const AgentBuilderPage = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<AgentBuilderFormData>(DEFAULT_FORM);
   const [deleteTarget, setDeleteTarget] = useState<StoreAgentSummary | null>(null);
+  const deleteUsages = useAgentUsages(deleteTarget?.agent_id ?? null);
   // builder-save-robustness §5: 성공이면 저장된 agent_id 를 함께 둔다 ('테스트하기'·닫기에서 편집 화면을 연다)
   const [saveResult, setSaveResult] = useState<
     { type: 'success' | 'error'; message: string; agentId?: string } | null
@@ -965,6 +968,11 @@ const AgentBuilderPage = () => {
             <span className="font-semibold">{deleteTarget?.name}</span> 에이전트를 삭제하시겠습니까?
             <br />
             이 작업은 되돌릴 수 없습니다.
+            <AgentUsageWarning
+              usages={deleteUsages.data}
+              isLoading={deleteUsages.isLoading}
+              isError={deleteUsages.isError}
+            />
           </>
         }
         confirmLabel="삭제"
@@ -972,6 +980,7 @@ const AgentBuilderPage = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
         isPending={deleteMutation.isPending}
+        confirmDisabled={deleteUsages.isLoading}
         error={deleteMutation.isError ? '삭제에 실패했습니다. 다시 시도해주세요.' : null}
       />
 

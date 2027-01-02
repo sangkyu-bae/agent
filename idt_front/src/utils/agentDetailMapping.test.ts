@@ -207,6 +207,28 @@ describe('mapDetailToForm — 서브에이전트/스킬 회귀 고정', () => {
     ]);
   });
 
+  it('삭제된 하위는 deleted 로 표시한다 (sub-agent-reference-integrity FR-08)', () => {
+    const form = mapDetailToForm(
+      makeDetail({
+        workers: [
+          makeWorker({
+            tool_id: 'sub_agent_x',
+            worker_type: 'sub_agent',
+            ref_agent_id: 'sub-1',
+            ref_agent_name: 'B',
+            description: '역할',
+            ref_agent_deleted: true,
+          }),
+        ],
+      }),
+      [makeModel()],
+      [],
+    );
+    expect(form.subAgents).toEqual([
+      { ref_agent_id: 'sub-1', name: 'B', description: '역할', deleted: true },
+    ]);
+  });
+
   it('ref_agent_name이 없으면 ref_agent_id로 폴백한다', () => {
     const form = mapDetailToForm(
       makeDetail({

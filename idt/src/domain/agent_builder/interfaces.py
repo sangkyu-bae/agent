@@ -2,6 +2,7 @@
 from abc import ABC, abstractmethod
 
 from src.domain.agent_builder.schemas import AgentDefinition
+from src.domain.agent_builder.sub_agent_reference import AgentUsageRef
 from src.domain.agent_builder.subscription import Subscription
 
 
@@ -56,6 +57,16 @@ class AgentDefinitionRepositoryInterface(ABC):
     @abstractmethod
     async def count_subscribers(self, agent_id: str, request_id: str) -> int:
         """특정 에이전트의 구독자 수."""
+
+
+class SubAgentUsageReaderInterface(ABC):
+    """하위 에이전트 사용처 조회 (sub-agent-reference-integrity §3.1)."""
+
+    @abstractmethod
+    async def find_parents(
+        self, agent_id: str, request_id: str
+    ) -> list[AgentUsageRef]:
+        """agent_id 를 하위로 직접 쓰는 삭제되지 않은 에이전트."""
 
 
 class SubscriptionRepositoryInterface(ABC):

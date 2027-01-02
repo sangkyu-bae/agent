@@ -37,6 +37,8 @@ export interface WorkerInfo {
   worker_type?: 'tool' | 'sub_agent';
   ref_agent_id?: string | null;
   ref_agent_name?: string | null;
+  /** sub-agent-reference-integrity FR-08: 참조하던 하위가 삭제됐는지 (구 서버는 필드 없음) */
+  ref_agent_deleted?: boolean;
 }
 
 export interface AgentDetail {

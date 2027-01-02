@@ -14,6 +14,8 @@ import DocumentExtractorConfigModal from './DocumentExtractorConfigModal';
 import DocumentGeneratorConfigModal from './DocumentGeneratorConfigModal';
 import PresentationGeneratorConfigModal from './PresentationGeneratorConfigModal';
 import ImageGenerationConfigModal from './ImageGenerationConfigModal';
+import DeletedSubAgentBadge from './DeletedSubAgentBadge';
+import { DELETED_SUB_AGENT_HINT } from '@/utils/subAgentReference';
 import SubAgentManagerModal from './SubAgentManagerModal';
 import NewSubAgentDraftList from './NewSubAgentDraftList';
 import KnowledgeDocsBlock from './KnowledgeDocsBlock';
@@ -361,6 +363,7 @@ const LeftConfigPanel = ({
                   <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-700">
                     {sa.name}
                   </span>
+                  {sa.deleted && <DeletedSubAgentBadge />}
                   <button
                     type="button"
                     onClick={() => handleRemoveSubAgent(sa.ref_agent_id)}
@@ -377,6 +380,10 @@ const LeftConfigPanel = ({
               서브에이전트가 없습니다
             </p>
           ) : null}
+          {/* sub-agent-reference-integrity §5.1 */}
+          {subAgents.some((sa) => sa.deleted) && (
+            <p className="mt-2 text-[12px] text-warning">{DELETED_SUB_AGENT_HINT}</p>
+          )}
           {/* wizard-role-subagents §5.2 — 저장 시 함께 만들 하위 에이전트 초안 */}
           {newSubAgents.length > 0 && (
             <div className={subAgents.length > 0 ? 'mt-2' : ''}>

@@ -1326,6 +1326,11 @@ export const handlers = [
     });
   }),
 
+  // sub-agent-reference-integrity: 하위로 쓰는 에이전트 (기본: 없음)
+  http.get('*/api/v1/agents/:agentId/usages', () =>
+    HttpResponse.json({ owned: [], other_count: 0 }),
+  ),
+
   // AGENT-STORE: 에이전트 상세
   http.get('*/api/v1/agents/:agentId', ({ params }) =>
     HttpResponse.json({

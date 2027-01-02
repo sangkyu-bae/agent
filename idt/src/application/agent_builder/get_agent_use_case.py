@@ -14,6 +14,7 @@ from src.application.agent_builder.schemas import (
 )
 from src.domain.agent_builder.interfaces import AgentDefinitionRepositoryInterface
 from src.domain.agent_builder.policies import AccessCheckInput, VisibilityPolicy
+from src.domain.agent_builder.sub_agent_reference import is_missing
 from src.domain.agent_skill.interfaces import AgentSkillRepositoryInterface
 from src.domain.department.interfaces import DepartmentRepositoryInterface
 from src.domain.agent_opener.interfaces import AgentOpenerRepositoryInterface
@@ -91,11 +92,13 @@ class GetAgentUseCase:
             workers_info: list[WorkerInfo] = []
             for w in agent.workers:
                 ref_name: str | None = None
+                ref_deleted = False
                 if w.worker_type == "sub_agent" and w.ref_agent_id:
                     sub = await self._repository.find_by_id(
                         w.ref_agent_id, request_id
                     )
                     ref_name = sub.name if sub else "(삭제됨)"
+                    ref_deleted = is_missing(sub)
                 workers_info.append(WorkerInfo(
                     tool_id=w.tool_id,
                     worker_id=w.worker_id,
@@ -105,6 +108,7 @@ class GetAgentUseCase:
                     worker_type=w.worker_type,
                     ref_agent_id=w.ref_agent_id,
                     ref_agent_name=ref_name,
+                    ref_agent_deleted=ref_deleted,
                 ))
 
             skill_ids: list[str] = []
