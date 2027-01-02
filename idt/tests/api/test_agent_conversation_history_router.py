@@ -1,6 +1,6 @@
 """에이전트별 대화 히스토리 API 엔드포인트 테스트 (AGENT-CHAT-001)."""
 from datetime import datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -17,12 +17,15 @@ from src.domain.conversation.history_schemas import (
     MessageItem,
     SessionSummary,
 )
+from src.interfaces.dependencies.auth import get_current_user
 
 
 def _build_app(mock_uc) -> FastAPI:
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_history_use_case] = lambda: mock_uc
+    # 인증과 본인 확인은 test_conversation_history_auth.py 가 확인한다
+    app.dependency_overrides[get_current_user] = lambda: MagicMock(id=1)
     return app
 
 
@@ -50,7 +53,7 @@ class TestGetAgents:
         )
         client = TestClient(_build_app(mock_uc))
 
-        resp = client.get("/api/v1/conversations/agents?user_id=u-1")
+        resp = client.get("/api/v1/conversations/agents")
 
         assert resp.status_code == 200
         body = resp.json()
@@ -59,15 +62,6 @@ class TestGetAgents:
         assert body["agents"][0]["agent_id"] == "super"
         assert body["agents"][0]["agent_name"] == "일반 채팅"
         assert body["agents"][1]["agent_id"] == "a1b2c3d4"
-
-    def test_missing_user_id_returns_422(self):
-        mock_uc = AsyncMock()
-        client = TestClient(_build_app(mock_uc))
-
-        resp = client.get("/api/v1/conversations/agents")
-
-        assert resp.status_code == 422
-
 
 class TestGetAgentSessions:
     """TC-R3, TC-R4: GET /api/v1/conversations/agents/{agent_id}/sessions"""
@@ -89,7 +83,7 @@ class TestGetAgentSessions:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/agents/super/sessions?user_id=u-1"
+            "/api/v1/conversations/agents/super/sessions"
         )
 
         assert resp.status_code == 200
@@ -109,7 +103,7 @@ class TestGetAgentSessions:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/agents/unknown-agent/sessions?user_id=u-1"
+            "/api/v1/conversations/agents/unknown-agent/sessions"
         )
 
         assert resp.status_code == 200
@@ -145,7 +139,7 @@ class TestGetAgentSessionMessages:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/agents/super/sessions/s-abc/messages?user_id=u-1"
+            "/api/v1/conversations/agents/super/sessions/s-abc/messages"
         )
 
         assert resp.status_code == 200
@@ -179,7 +173,7 @@ class TestGetAgentSessionMessages:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/agents/agent-x/sessions/s-abc/messages?user_id=u-1"
+            "/api/v1/conversations/agents/agent-x/sessions/s-abc/messages"
         )
 
         assert resp.status_code == 200
@@ -196,7 +190,7 @@ class TestGetAgentSessionMessages:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/agents/super/sessions/no-msgs/messages?user_id=u-1"
+            "/api/v1/conversations/agents/super/sessions/no-msgs/messages"
         )
 
         assert resp.status_code == 200

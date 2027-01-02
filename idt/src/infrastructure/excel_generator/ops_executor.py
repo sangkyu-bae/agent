@@ -54,6 +54,19 @@ _COMPARATORS: dict[str, Callable[[Any, Any], bool]] = {
 SourceLookup = Callable[[int], tuple[list[str], list[list], str]]
 
 
+class OpRejectedError(ValueError):
+    """상한 초과처럼 계획이 아니라 데이터·정책 때문에 실행하지 않은 연산.
+
+    excel-join-reject-surface §3.1: str(e) 는 재요청용 원문, reason 은 답변용
+    (지시문 없음), ref 는 reason 안의 원천 참조("raw:0", 없으면 "").
+    """
+
+    def __init__(self, message: str, *, reason: str, ref: str = "") -> None:
+        super().__init__(message)
+        self.reason = reason
+        self.ref = ref
+
+
 @dataclass(frozen=True)
 class OpsOutcome:
     """run_ops 결과 — notes 는 사용자에게 알릴 실행 메모(Design §3.7)."""
@@ -326,8 +339,11 @@ def _pivot_columns(series: pd.Series, order: str, index: list[str]) -> list[str]
     ordered = sort_pivot_labels(list(first_raw.values()), order)
     labels = [pivot_label(v) for v in ordered]
     if len(labels) > MAX_PIVOT_COLUMNS:
-        raise ValueError(
-            f"pivot 펼친 열이 상한({MAX_PIVOT_COLUMNS}개)을 넘습니다: {len(labels)}개"
+        raise OpRejectedError(
+            f"pivot 펼친 열이 상한({MAX_PIVOT_COLUMNS}개)을 넘습니다: {len(labels)}개",
+            reason=(
+                f"펼친 열이 {len(labels)}개로 상한 {MAX_PIVOT_COLUMNS}개를 넘습니다"
+            ),
         )
     clash = sorted(set(labels) & set(index))
     if clash:
@@ -463,10 +479,17 @@ def _check_join_limit(
     if expected <= limit:
         return
     top_key, top_rows = max(index.items(), key=lambda kv: len(kv[1]))
-    raise ValueError(
+    top = f"최다 '{'/'.join(top_key)}' {len(top_rows)}건"
+    raise OpRejectedError(
         f"join 결과가 {expected}행으로 상한 {limit}행을 넘습니다 — 원천 {ref}의 키 "
-        f"{keys}가 중복됩니다(최다 '{'/'.join(top_key)}' {len(top_rows)}건). "
-        "키를 더 지정하거나 연결 없이 시트를 나누세요"
+        f"{keys}가 중복됩니다({top}). "
+        "키를 더 지정하거나 연결 없이 시트를 나누세요",
+        reason=(
+            f"연결 결과가 {expected}행으로 상한 {limit}행을 넘습니다 — {ref}의 키 "
+            f"{', '.join(keys)}가 중복됩니다({top}). 이 상한은 요청으로 늘릴 수 "
+            f"없습니다. 연결하려면 {ref}에서 같은 키가 한 행만 남도록 줄여야 합니다"
+        ),
+        ref=str(ref),
     )
 
 

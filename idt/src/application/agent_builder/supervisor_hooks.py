@@ -51,8 +51,9 @@ class AttachmentRoutingHooks:
       → supervisor LLM이 검색 결과만으로 FINISH 해 차트 경로
         (analysis → chart_router → chart_builder)를 건너뛰는 것을 차단.
 
-    분석 워커 1회 실행 뒤에는 강제하지 않아(루프 방지) LLM이 결과를
-    종합/FINISH 하도록 둔다.
+    첨부 트리거는 실행당 1회만 강제한다(attachment-force-once). 시각화 트리거는
+    분석 워커 직후만 막는다 — 검색 뒤 분석을 다시 강제하는 것이 그 경로의 목적이다.
+    강제 뒤에는 LLM이 결과를 종합/FINISH 하거나 분석 워커를 직접 다시 고른다.
     """
 
     # 강제 라우팅 대상 첨부 타입 (현재 excel만; 추후 확장)
@@ -79,11 +80,23 @@ class AttachmentRoutingHooks:
             return None
         if state.get("visualization_done"):
             return None
-        if self._has_routable_attachment(state):
+        # attachment-force-once Design §3.1: 첨부 강제는 실행당 1회 (Plan SC-1).
+        attachment = self._has_routable_attachment(state)
+        if attachment and not self._already_forced(state, target):
             return target
         if self._viz_intent_with_search_results(state):
             return target
         return None
+
+    @staticmethod
+    def _already_forced(state: SupervisorState, target: str) -> bool:
+        """이번 실행에서 target 을 이미 강제했는가.
+
+        forced_worker 는 강제할 때 기록되고 실행 시작 때만 비워진다. 다른 워커가
+        끝날 때마다 분석 워커를 다시 강제하면 그 워커의 연속 호출 횟수가 매번 1 로
+        돌아가 반복 상한이 작동하지 않는다(엑셀 워커 12회 호출, 2026-12-30 실측).
+        """
+        return state.get("forced_worker") == target
 
     def _has_routable_attachment(self, state: SupervisorState) -> bool:
         attachments = state.get("attachments", []) or []

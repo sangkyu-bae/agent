@@ -8,6 +8,7 @@ _attachment_store 를 채우기 전 값(None)이 고정되어 프리뷰가 500
 from unittest.mock import MagicMock
 
 import src.api.main as main_module
+from src.api import runtime_di
 from src.api.routes.document_extractor_router import get_excel_preview_use_case
 
 
@@ -15,7 +16,7 @@ def test_preview_use_case_uses_store_assigned_by_lifespan(monkeypatch):
     app = main_module.create_app()
     lifespan_store = MagicMock(name="attachment_store")
     # create_app() 이후 lifespan 이 전역 저장소를 채우는 상황
-    monkeypatch.setattr(main_module, "_attachment_store", lifespan_store)
+    monkeypatch.setattr(runtime_di, "_attachment_store", lifespan_store)
 
     use_case = app.dependency_overrides[get_excel_preview_use_case]()
 

@@ -1,0 +1,33 @@
+{
+  "command": "faults",
+  "Model": "Claude Sonnet 5.5",
+  "Boundary": "external",
+  "today": "2026-12-30",
+  "requests_sha256": null,
+  "summary": {
+    "total": 4,
+    "passed": 4
+  },
+  "rows": [
+    {
+      "Id": "SlowWindow",
+      "Pass": true,
+      "Detail": "TargetNotFound window_not_found 저장변경=False"
+    },
+    {
+      "Id": "ErrorPopup",
+      "Pass": true,
+      "Detail": "ResultUnknown unexpected_value 저장변경=False"
+    },
+    {
+      "Id": "DuplicateButton",
+      "Pass": true,
+      "Detail": "TargetNotFound element_ambiguous 저장변경=False"
+    },
+    {
+      "Id": "SaveFails",
+      "Pass": true,
+      "Detail": "ResultUnknown unexpected_value 저장변경=False"
+    }
+  ]
+}

@@ -208,3 +208,75 @@ class TestSkippedNotes:
             {"type": "excel", "file_path": "/x/a", "file_name": "a.xlsx"},
         ])
         assert "0. [첨부] 시트 'S'" in llm.prompt_text()
+
+
+# ── excel-join-reject-surface §3.2~§3.5, §8.1 T3~T7 ─────────────────────────
+def _dup_source() -> list[dict]:
+    source = _merged_source()
+    source[0]["excel"]["sheets"]["기준.xlsx / Sheet1"] = _sheet(
+        ["코드", "등급"], [[1, "A"], [1, "A2"], [1, "A3"], [2, "B"]],
+    )
+    return source
+
+
+_JOIN_PLAN = _plan([{
+    "source": "raw:0", "sheet_name": "등급 연결",
+    "ops": [{"op": "join", "source": "raw:2", "on": ["코드"]}],
+}])
+_SPLIT_PLAN = _plan([
+    {"source": "raw:0", "sheet_name": "거래"},
+    {"source": "raw:2", "sheet_name": "기준"},
+])
+_PREFIX = (
+    "처음 계획한 연산은 상한을 넘어 실행하지 않았고, "
+    "다른 방식으로 파일을 만들었습니다"
+)
+
+
+class TestRejectionSurfaced:
+    @pytest.mark.asyncio
+    async def test_rejected_then_replanned_notes_reason(self, tmp_path):  # T3
+        gen, _ = _generator(tmp_path, join_max_row_ratio=1)
+        llm = _FakeLLM(_JOIN_PLAN, _SPLIT_PLAN)
+        result = await _generate(gen, llm, _dup_source())
+        assert result.sheet_count == 2
+        notes = [n for n in result.notes if n.startswith(_PREFIX)]
+        assert all("결과는 같습니다" not in n for n in result.notes)  # T9
+        assert len(notes) == 1
+        note = notes[0]
+        assert "시트 '등급 연결'" in note and "상한 3행" in note
+        assert "「기준.xlsx / Sheet1」" in note
+        assert "raw:" not in note and "키를 더 지정" not in note
+        assert "raw:2" in llm.prompt_text(1)  # 재요청 문장은 원문 그대로
+
+    @pytest.mark.asyncio
+    async def test_first_plan_ok_has_no_rejection_note(self, tmp_path):  # T4
+        gen, _ = _generator(tmp_path)
+        result = await _generate(gen, _FakeLLM(_SPLIT_PLAN), _dup_source())
+        assert result.notes == ()
+
+    @pytest.mark.asyncio
+    async def test_parse_failure_retry_has_no_rejection_note(self, tmp_path):  # T5
+        gen, _ = _generator(tmp_path)
+        llm = _FakeLLM("JSON 이 아님", _SPLIT_PLAN)
+        result = await _generate(gen, llm, _dup_source())
+        assert len(llm.calls) == 2 and result.notes == ()
+
+    @pytest.mark.asyncio
+    async def test_plan_mistake_retry_has_no_rejection_note(self, tmp_path):  # T6
+        gen, _ = _generator(tmp_path)
+        bad = _plan([{
+            "source": "raw:0", "sheet_name": "s",
+            "ops": [
+                {"op": "pivot", "index": ["코드"], "columns": "코드", "values": "금액"},
+            ],
+        }])
+        llm = _FakeLLM(bad, _SPLIT_PLAN)
+        result = await _generate(gen, llm, _dup_source())
+        assert len(llm.calls) == 2 and result.notes == ()
+
+    @pytest.mark.asyncio
+    async def test_rejected_twice_still_raises(self, tmp_path):  # T7
+        gen, _ = _generator(tmp_path, join_max_row_ratio=1)
+        with pytest.raises(ExcelGenerateError, match="상한"):
+            await _generate(gen, _FakeLLM(_JOIN_PLAN, _JOIN_PLAN), _dup_source())

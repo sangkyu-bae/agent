@@ -26,9 +26,10 @@ _DECLARED_CONSUMERS = {
     "api/source_viewer_di.py",
     "api/routes/source_viewer_router.py",
 }
-# 조립 모듈을 부르는 곳은 main.py 하나 — 기능 제거 시 import·wire 호출·주입 4곳만 지운다.
+# 조립 모듈을 부르는 곳 — 기능 제거 시 import·wire 호출·주입 4곳만 지운다.
+# runtime_di 는 근거 서비스에 enricher 를 주입한다 (main-di-split §2.3).
 _DI_MODULE = "src.api.source_viewer_di"
-_DI_CONSUMERS = {"api/main.py"}
+_DI_CONSUMERS = {"api/main.py", "api/runtime_di.py"}
 
 _STDLIB_OK = {
     "__future__", "abc", "dataclasses", "enum", "re", "typing",
@@ -92,5 +93,5 @@ def test_source_viewer_consumers_match_declaration_exactly():
     )
 
 
-def test_only_main_imports_di_module():
+def test_only_declared_files_import_di_module():
     assert _importers_of((_DI_MODULE,)) - {"api/source_viewer_di.py"} == _DI_CONSUMERS

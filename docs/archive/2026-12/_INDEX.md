@@ -47,6 +47,7 @@
 | ma-level-fill-outcome | completed | 정적 100% · 실측 9/9 (Check 97% → Act-1 G-2·G-3, SC 7/8·SC-6 은 테스트로만, 채움 14건 도달 목표 먼저 7·손절 먼저 6·판정 전 1, KIS 대조 14/14, 가격 조건 통과 1건은 손절 먼저, 화면 확인, V124, PR #298·#300) | 2026-12-29 | [ma-level-fill-outcome/](ma-level-fill-outcome/) |
 | grounding-computed-values | completed | 98.25% (Check 86% → Act-1 규칙 보완 → 화면 재실측, SC 6/6 — SC-5 는 "화면에서 재현되지 않음"까지 확인, 재실측 때 판정 모델이 gpt-4o → claude-sonnet-5-5 로 바뀌어 보정 개입 여부는 미확인, PR #238·#241·#304) | 2026-12-29 | [grounding-computed-values/](grounding-computed-values/) |
 | ma-candidate-selection | completed | 98.7% (Check, SC 7/7, 1단계 측정 도구와 기준선. 후보 규칙 3개 모두 지금 순서보다 낫다는 근거 없음, 병합 뒤 첫 회차 거래량 73/73 저장·재현 일치 3/3, PR #306) | 2026-12-30 | [ma-candidate-selection/](ma-candidate-selection/) |
+| windows-desktop-agent | completed | ≈98% (Check 96% → Act-1 Important 5건 수정, SC 6/6 — 연습용 프로그램에서 수정 전 코드로 측정, 60건 정확·잘못된 저장 0·거짓 완료 0, 실제 업무 프로그램은 미확인, PR #311) | 2026-12-31 | [windows-desktop-agent/](windows-desktop-agent/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -244,3 +245,10 @@
 | ma-candidate-selection | 2단계 판정 — `measure_candidate_selection --since 2026-12-30` 으로 측정이 끝난 날 20일에 중간 확인 1회, 40일에 판정. 거래일마다 회차가 있어야 쌓인다(2026-12-30 현재 로컬 자동 회차 꺼짐) | 실측 | 20일·40일이 쌓인 뒤 |
 | ma-candidate-selection | shadow 적용 — 판정을 통과한 규칙이 있을 때만 별도 설계 | 후속 후보 | 2단계 판정 뒤 |
 | ma-candidate-selection | 배포는 V126 → 백엔드. 순서가 바뀌면 회차 저장과 상세 조회가 실패 | 배포 | 배포 시 |
+| windows-desktop-agent | 실제 업무 프로그램 1개에서 입력칸과 버튼이 UIA로 읽히는지 확인. 읽히지 않으면 지금 방식을 쓸 수 없다 | 확인 | 다음 사이클 전 |
+| windows-desktop-agent | 요청 로그에 로그인 토큰이 평문으로 남음(웹 로그인 포함, 기존 결함) | 결함 | 별도 작업 |
+| windows-desktop-agent | "오늘"·"모레"의 날짜 계산을 서버 코드로 이동 — GPT-4o Mini가 하루 틀렸고 자동 검사를 통과했다 | 후속 작업 | 내부 LLM 전환 전 |
+| windows-desktop-agent | `desktop_run`·`desktop_procedure`의 콜레이션이 `llm_model`과 달라 조인하면 오류. 배포는 V127 → 백엔드, 기능은 `DESKTOP_AGENT_ENABLED`로 켠다(기본 꺼짐) | 배포 | V127 배포 전 |
+| windows-desktop-agent | 저장 직전 확인창의 실제 화면 잠금 미확인(자동 테스트만), `/interpret`가 LLM 대기 중 DB 연결 1개 점유 | 확인·개선 | 사용자 확대 전 |
+| windows-desktop-agent | `tests/api/test_desktop_agent_api.py` 실행 중 Python이 가끔 비정상 종료(단독 6회 중 1회, asyncio Windows 이벤트 루프). 원인 미확정 | 확인 | 재현 시 |
+| windows-desktop-agent | 공용 예시 JSON 확대, 대조 분석 Minor 항목(분석 문서 §5) | 경미 | 주변 수정 시 |
