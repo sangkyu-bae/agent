@@ -45,9 +45,9 @@
 
 | Phase | Document | Status |
 |-------|----------|--------|
-| Plan | [excel-join-reject-surface.plan.md](../01-plan/features/excel-join-reject-surface.plan.md) | ✅ |
-| Design | [excel-join-reject-surface.design.md](../02-design/features/excel-join-reject-surface.design.md) | ✅ |
-| Check | [excel-join-reject-surface.analysis.md](../03-analysis/excel-join-reject-surface.analysis.md) | ✅ v0.2 |
+| Plan | [excel-join-reject-surface.plan.md](excel-join-reject-surface.plan.md) | ✅ |
+| Design | [excel-join-reject-surface.design.md](excel-join-reject-surface.design.md) | ✅ |
+| Check | [excel-join-reject-surface.analysis.md](excel-join-reject-surface.analysis.md) | ✅ v0.2 |
 
 ---
 
