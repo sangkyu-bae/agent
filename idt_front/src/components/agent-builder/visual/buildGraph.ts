@@ -40,7 +40,7 @@ export function buildNodes(
   const toolNames = (catalogTools ?? [])
     .filter((t) => form.tools.includes(t.tool_id))
     .map((t) => t.name);
-  const subNames = (form.subAgents ?? []).map((s) => s.name);
+  const subNames = (form.subAgents ?? []).map((s) => (s.deleted ? `(삭제됨) ${s.name}` : s.name));
 
   const agentData: AgentNodeData = {
     name: form.name,

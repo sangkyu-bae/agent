@@ -9,6 +9,7 @@ import type {
   UpdateBuilderAgentRequest,
   UpdateBuilderAgentResponse,
   AvailableSubAgentsResponse,
+  AgentUsages,
 } from '@/types/agentBuilder';
 
 export const agentBuilderService = {
@@ -34,6 +35,9 @@ export const agentBuilderService = {
 
   delete: (agentId: string) =>
     authApiClient.delete(API_ENDPOINTS.AGENT_BUILDER_DELETE(agentId)),
+
+  getUsages: (agentId: string) =>
+    authApiClient.get<AgentUsages>(API_ENDPOINTS.AGENT_USAGES(agentId)),
 
   listAvailableSubAgents: () =>
     authApiClient.get<AvailableSubAgentsResponse>(

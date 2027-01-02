@@ -50,6 +50,20 @@ export interface SubAgentConfig {
   ref_agent_id: string;
   name: string;
   description: string;
+  /** sub-agent-reference-integrity FR-08: 삭제된 하위 (표시용 — 서버로 보내지 않는다) */
+  deleted?: boolean;
+}
+
+/** GET /agents/{id}/usages — 이 에이전트를 하위로 쓰는 에이전트. */
+export interface AgentUsageItem {
+  agent_id: string;
+  name: string;
+}
+
+export interface AgentUsages {
+  owned: AgentUsageItem[];
+  /** 다른 사람의 에이전트는 이름 없이 수만 온다 */
+  other_count: number;
 }
 
 /** 사용 가능한 서브에이전트 후보 (GET /available-sub-agents). */

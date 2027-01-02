@@ -134,3 +134,18 @@ describe('SubAgentManagerModal', () => {
     expect(onRemove).toHaveBeenCalledWith('a1');
   });
 });
+
+describe('SubAgentManagerModal — 삭제된 하위 에이전트 (sub-agent-reference-integrity FR-08)', () => {
+  it('배지와 안내를 보여주고 제거할 수 있다', () => {
+    mockList();
+    const { onRemove } = renderModal({
+      selected: [{ ref_agent_id: 'b', name: 'B', description: '', deleted: true }],
+    });
+    expect(screen.getByText('삭제됨')).toBeInTheDocument();
+    expect(
+      screen.getByText('삭제된 에이전트는 실행할 때 제외됩니다. 제거하거나 다른 에이전트로 바꿔 주세요.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'B 제거' }));
+    expect(onRemove).toHaveBeenCalledWith('b');
+  });
+});

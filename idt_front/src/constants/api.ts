@@ -310,6 +310,8 @@ export const API_ENDPOINTS = {
   AGENT_BUILDER_DETAIL: (agentId: string) => `/api/v1/agents/${agentId}`,
   AGENT_BUILDER_UPDATE: (agentId: string) => `/api/v1/agents/${agentId}`,
   AGENT_BUILDER_DELETE: (agentId: string) => `/api/v1/agents/${agentId}`,
+  // sub-agent-reference-integrity §4.2: 이 에이전트를 하위로 쓰는 에이전트
+  AGENT_USAGES: (agentId: string) => `/api/v1/agents/${agentId}/usages`,
   AGENT_AVAILABLE_SUB_AGENTS: '/api/v1/agents/available-sub-agents',
   // fix-agent-composer: 자연어 → 에이전트 초안 조합 (무저장)
   AGENT_COMPOSE: '/api/v1/agents/compose',

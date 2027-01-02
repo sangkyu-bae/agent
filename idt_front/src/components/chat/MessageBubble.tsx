@@ -8,6 +8,7 @@ import ChartRenderer from './ChartRenderer';
 import MarkdownRenderer from './MarkdownRenderer';
 import MessageFeedback from './MessageFeedback';
 import ToolTraceList from './ToolTraceList';
+import { missingSubAgentsNotice } from '@/utils/subAgentReference';
 import { excludedToolsNotice } from '@/utils/toolAccess';
 import { limitReachedNotice } from '@/utils/limitNotice';
 
@@ -93,6 +94,12 @@ const AssistantMessage = ({ message }: { message: Message }) => (
         {!message.isStreaming && excludedToolsNotice(message.excludedTools) && (
           <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning">
             {excludedToolsNotice(message.excludedTools)}
+          </p>
+        )}
+        {/* sub-agent-reference-integrity FR-05: 삭제되어 이번 답변에서 뺀 하위 에이전트 */}
+        {!message.isStreaming && missingSubAgentsNotice(message.missingSubAgents) && (
+          <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning">
+            {missingSubAgentsNotice(message.missingSubAgents)}
           </p>
         )}
         {/* agent-eval-gate: 스트리밍 완료된 답변에 평가 버튼 (평가 대상 id 확정 시) */}

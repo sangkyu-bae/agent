@@ -52,3 +52,15 @@ describe('ConfirmDialog onCancel (builder-save-robustness F-1)', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ConfirmDialog confirmDisabled (sub-agent-reference-integrity §5.2)', () => {
+  it('확인만 막고 문구와 취소는 그대로 둔다', async () => {
+    const { onClose, onConfirm } = renderDialog({ confirmDisabled: true });
+    const confirm = screen.getByRole('button', { name: '테스트하기' });
+    expect(confirm).toBeDisabled();
+    await userEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: '목록으로' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

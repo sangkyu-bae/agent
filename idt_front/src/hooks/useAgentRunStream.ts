@@ -48,6 +48,8 @@ export interface AgentRunStreamState {
   toolTrace: ToolTrace | null;
   // tool-access-control FR-11: 실행자 권한이 없어 뺀 도구. 없으면 빈 배열.
   excludedTools: ExcludedTool[];
+  // sub-agent-reference-integrity FR-05: 삭제되어 뺀 하위 에이전트 이름. 없으면 빈 배열.
+  missingSubAgents: string[];
   // agent-token-limit D11: 한도 도달 플래그·사유. 없으면 false/null (구 서버 호환).
   limitReached: boolean;
   limitReason: LimitReason | null;
@@ -81,6 +83,7 @@ const INITIAL_STATE: Omit<AgentRunStreamState, 'streamId'> = {
   sources: [],
   toolTrace: null,
   excludedTools: [],
+  missingSubAgents: [],
   limitReached: false,
   limitReason: null,
   error: null,
@@ -174,6 +177,7 @@ export function useAgentRunStream(
           sources: msg.data.sources ?? [],
           toolTrace: msg.data.tool_trace ?? null,
           excludedTools: msg.data.excluded_tools ?? [],
+          missingSubAgents: msg.data.missing_sub_agents ?? [],
           // agent-token-limit D11: additive 키 — 부재면 기본값
           limitReached: msg.data.limit_reached ?? false,
           limitReason: msg.data.limit_reason ?? null,
