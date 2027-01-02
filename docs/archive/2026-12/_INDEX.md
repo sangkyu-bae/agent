@@ -44,6 +44,14 @@
 | ma-missing-price-levels | completed | 98.8% (Check 95% → Act-1 Minor 8, SC 8/8, 12월 누락 12건 재계산 후보 12/12·채워도 진입 0, 회차 #1524 기록·화면 확인, PR #294) | 2026-12-23 | [ma-missing-price-levels/](ma-missing-price-levels/) |
 | ma-outcome-tracking | completed | 정적 100% · 실행 포함 91.3% (Check 98.6% → Act-1 G-1·G-5·G-8, SC 8/8, 로컬 109건 채움·KIS 대조 5/5, 화면 확인, PR #292·#293) | 2026-12-24 | [ma-outcome-tracking/](ma-outcome-tracking/) |
 | pipeline-trace-tree | completed | 92.9% (Check 89.6% → Act-1 Important 2·Minor 6, SC 5/8·3 부분(화면 확인 대기), LangSmith 화면에서 요청 2건=2행·스레드 2턴 확인, PR #291·#297) | 2026-12-26 | [pipeline-trace-tree/](pipeline-trace-tree/) |
+| ma-high-position | completed | 정적 99.3% (Structural 100 · Functional 98 · Contract 100, Act-1 Minor 8, SC 8/8, 107건 재현 일치, 회차 #1590 기록·화면 확인, 추가 차단 0건, PR #299) | 2026-12-29 | [ma-high-position/](ma-high-position/) |
+| ma-level-fill-outcome | completed | 정적 100% · 실측 9/9 (Check 97% → Act-1 G-2·G-3, SC 7/8·SC-6 은 테스트로만, 채움 14건 도달 목표 먼저 7·손절 먼저 6·판정 전 1, KIS 대조 14/14, 가격 조건 통과 1건은 손절 먼저, 화면 확인, V124, PR #298·#300) | 2026-12-29 | [ma-level-fill-outcome/](ma-level-fill-outcome/) |
+| grounding-computed-values | completed | 98.25% (Check 86% → Act-1 규칙 보완 → 화면 재실측, SC 6/6 — SC-5 는 "화면에서 재현되지 않음"까지 확인, 재실측 때 판정 모델이 gpt-4o → claude-sonnet-5-5 로 바뀌어 보정 개입 여부는 미확인, PR #238·#241·#304) | 2026-12-29 | [grounding-computed-values/](grounding-computed-values/) |
+| ma-candidate-selection | completed | 98.7% (Check, SC 7/7, 1단계 측정 도구와 기준선. 후보 규칙 3개 모두 지금 순서보다 낫다는 근거 없음, 병합 뒤 첫 회차 거래량 73/73 저장·재현 일치 3/3, PR #306) | 2026-12-30 | [ma-candidate-selection/](ma-candidate-selection/) |
+| windows-desktop-agent | completed | ≈98% (Check 96% → Act-1 Important 5건 수정, SC 6/6 — 연습용 프로그램에서 수정 전 코드로 측정, 60건 정확·잘못된 저장 0·거짓 완료 0, 실제 업무 프로그램은 미확인, PR #311) | 2026-12-31 | [windows-desktop-agent/](windows-desktop-agent/) |
+| excel-join-reject-surface | completed | 95.5% (Check, SC 7/7 — SC-3 은 3회 중 2회 통과 기준. 상한 초과로 거부된 연산의 사유를 답변까지 전달. 중복 키 연결에서 엑셀 워커 12회 → 1·1·3회, 문구를 두 번 바꿔도 횟수가 흔들려 반복 차단은 다음 사이클로 넘김, PR #310) | 2027-01-02 | [excel-join-reject-surface/](excel-join-reject-surface/) |
+| attachment-force-once | completed | 98.3% (Check 97.0% → Act-1 거부 사유에 해결 방법 추가, SC 8/8 — 첨부로 인한 분석 워커 강제를 실행당 1회로 제한. 중복 키 연결 실측 5회 모두 분석 워커 1회·엑셀 워커 1~2회, 입력 토큰 29,014~54,784, 인프로세스만 확인, PR #316) | 2027-01-02 | [attachment-force-once/](attachment-force-once/) |
+| web-search-freshness | completed | 91.5% (Check 87.0% → Act-1 결함 14건 수정, SC 5/6·SC-6 부분 — 현재 값 질문에 최근 1개월 검색을 함께 실행하고 최신 값과 기준일을 코드로 고름. 쓴 자료와 쓰지 않은 자료를 나눠 표시. 병합 후 실측 1회 3.25%·2026-11-26, PR #317) | 2027-01-02 | [web-search-freshness/](web-search-freshness/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -220,7 +228,7 @@
 | builder-save-robustness | X-4 AgentBuilderPage 기존 테스트의 `LLM_MODELS` MSW 핸들러가 배열을 그대로 반환(실제 `{ models }`) — 기존 테스트에서 모델 목록이 늘 비어 있음 | 테스트 품질 | 빌더 테스트 수정 시 |
 | builder-save-robustness | Minor G-1 낡은 4000 문구(`prompt_composer_router.py` docstring·`criteria_block.py` 주석), G-3 Design 문구(aria-pressed·헤더 제목) — "그대로 진행" 선택 | 경미 | 주변 수정 시 |
 | builder-save-robustness | 교훈: 저장·조회가 섞인 결함은 TestClient 가 아니라 실서버(uvicorn+httpx)로 재현 — yield 의존성 기본 scope 는 응답 뒤 커밋. TanStack v5 는 데이터 없는 오류 상태에서 재조회하면 status 가 pending 이 되어 isError 가 풀림 | 규칙 후보 | `/wiki update` 시 |
-| ma-missing-price-levels | 채움 값을 사후 추적에 잇기 — 사후 추적은 `ma_decision` 목표가·손절가 열만 읽어 shadow 의 `gate.level_candidates.fill` 을 보지 못한다 (분석 G-2) | 후속 후보 | live 전환 근거가 필요할 때 |
+| ma-missing-price-levels | ~~채움 값을 사후 추적에 잇기 (분석 G-2)~~ → `ma-level-fill-outcome` 으로 해소 (PR #298, 2026-12-29) | 해소 | — |
 | ma-missing-price-levels | 매수 판단 지침 수정(B안) — 가격이 빈 판단은 `decision=skip` 이라 live 로 채워도 `DECISION_SKIP` 이 남는다. 서버 후보를 판단 입력에 주고 가격을 못 정해도 skip 하지 않게 | 후속 후보 | 진입까지 이으려 할 때 |
 | ma-missing-price-levels | live 전환 판단 — `price_ok` 건수와 보류 종목의 5·10·20거래일 수익률로 본다. 로컬 실측에서는 12건 중 가격 조건 통과 1건 | 설정 결정 | shadow 표본이 쌓인 뒤 |
 | ma-missing-price-levels | 실제 KIS 일봉에 고가·저가 0 인 봉이 오는지 미확인(예방 처리만 함). 배포는 V123 → 백엔드 → 프론트 | 확인·배포 | 배포 시 |
@@ -235,3 +243,33 @@
 | pipeline-trace-tree | 의도 단계 degraded 사유에 LLM 이 쓴 문장이 들어갈 여지(분석 G-7). 현재는 어댑터가 빈 값을 주어 상수로 대체됨 | 경미 | 의도 어댑터 수정 시 |
 | pipeline-trace-tree | `LANGSMITH_TRACING=false` 인데 트레이스가 올라가는 이유 미조사 | 조사 | 추적 설정을 손볼 때 |
 | pipeline-trace-tree | 의도 분석 10.86초(기본 제한 10초 초과)·프롬프트 생성 24.5초 — 요청 약 40초 중 35초 | 후속 후보 | 위저드 응답 시간을 줄이려 할 때 |
+| ma-high-position | live 전환 판단 — Plan §4.2 의 세 조건(20거래일 결과가 막힘 대상·비대상 각 20건 이상 등)과 판단 장치 표의 추가 차단 수로 본다. 2026-12-29 까지 추가 차단 0건 | 설정 결정 | 20거래일 표본이 쌓인 뒤 |
+| ma-high-position | 판단 장치 표의 '적용 건수' 열 (Plan 범위 밖) | 후속 후보 | 표 손볼 때 |
+| ma-high-position | 배포는 V124 → V125 → 백엔드 → 프론트 | 배포 | 배포 시 |
+| ma-level-fill-outcome | SC-6 실물 확인 — 끝난 판단의 소급분이 한 번 측정된 뒤 대상에서 빠지는지. 로컬 소급 12건이 아직 추적 중이라 테스트로만 확인 | 실측 | 12건이 20거래일을 채운 뒤 갱신 1회 |
+| ma-level-fill-outcome | 프론트 MarketAnalysisPage 전체 실행에서 2건이 간헐적으로 실패(재실행 통과). 실패한 테스트 이름 미확인 | 확인 | 재현 시 출력 전체를 파일로 받아 이름부터 |
+| ma-level-fill-outcome | 2분 걸린 갱신이 끝난 뒤 '지금 갱신' 버튼이 "갱신 중" 에 머묾(새로 고치면 풀림, 4초 갱신은 정상). 한 번 관찰, 원인 미확인 | 화면 | 재현 시 |
+| ma-level-fill-outcome | 가격 후보 live 전환 — 가격 조건 통과 표본 1건. 배포는 V124 → 백엔드 → 프론트 → (과거 누락이 있으면) `backfill_level_fills --since` → '지금 갱신' 1회 | 설정 결정·배포 | 통과 표본이 쌓인 뒤 · 배포 시 |
+| grounding-computed-values | 화면 실행에서 보정이 개입했다는 직접 증거 없음 — `computed_dropped` 로그를 운영에서 집계해 보정이 실제로 일하는 빈도를 본다 | 실측 | 운영 로그가 쌓인 뒤 |
+| grounding-computed-values | ~~답변의 물결표 범위(1~2월)가 취소선으로 보임~~ → PR #305 로 해소(2026-12-30, 화면 확인) | 해소 | — |
+| ma-candidate-selection | 2단계 판정 — `measure_candidate_selection --since 2026-12-30` 으로 측정이 끝난 날 20일에 중간 확인 1회, 40일에 판정. 거래일마다 회차가 있어야 쌓인다(2026-12-30 현재 로컬 자동 회차 꺼짐) | 실측 | 20일·40일이 쌓인 뒤 |
+| ma-candidate-selection | shadow 적용 — 판정을 통과한 규칙이 있을 때만 별도 설계 | 후속 후보 | 2단계 판정 뒤 |
+| ma-candidate-selection | 배포는 V126 → 백엔드. 순서가 바뀌면 회차 저장과 상세 조회가 실패 | 배포 | 배포 시 |
+| windows-desktop-agent | 실제 업무 프로그램 1개에서 입력칸과 버튼이 UIA로 읽히는지 확인. 읽히지 않으면 지금 방식을 쓸 수 없다 | 확인 | 다음 사이클 전 |
+| windows-desktop-agent | 요청 로그에 로그인 토큰이 평문으로 남음(웹 로그인 포함, 기존 결함) | 결함 | 별도 작업 |
+| windows-desktop-agent | "오늘"·"모레"의 날짜 계산을 서버 코드로 이동 — GPT-4o Mini가 하루 틀렸고 자동 검사를 통과했다 | 후속 작업 | 내부 LLM 전환 전 |
+| windows-desktop-agent | `desktop_run`·`desktop_procedure`의 콜레이션이 `llm_model`과 달라 조인하면 오류. 배포는 V127 → 백엔드, 기능은 `DESKTOP_AGENT_ENABLED`로 켠다(기본 꺼짐) | 배포 | V127 배포 전 |
+| windows-desktop-agent | 저장 직전 확인창의 실제 화면 잠금 미확인(자동 테스트만), `/interpret`가 LLM 대기 중 DB 연결 1개 점유 | 확인·개선 | 사용자 확대 전 |
+| windows-desktop-agent | `tests/api/test_desktop_agent_api.py` 실행 중 Python이 가끔 비정상 종료(단독 6회 중 1회, asyncio Windows 이벤트 루프). 원인 미확정 | 확인 | 재현 시 |
+| windows-desktop-agent | 공용 예시 JSON 확대, 대조 분석 Minor 항목(분석 문서 §5) | 경미 | 주변 수정 시 |
+| excel-join-reject-surface | ~~번갈아 호출 반복, 거부 메모 문구가 사실보다 넓음~~ → attachment-force-once(PR #316)로 해소. 원인은 연속 상한이 아니라 첨부 강제 경로였다 | 해소 | — |
+| excel-join-reject-surface | 표 계산 경로의 거부 메모 전달은 단위 테스트로만 확인 | 실측 | 주변 수정 시 |
+| attachment-force-once | 엑셀 워커가 2회 돌면 같은 파일이 두 개 생김(다운로드 링크 2개). 같은 워커 연속 상한이 2 라서 생기며, 이 상한은 모든 워커에 적용되는 설정 | 개선 | 사용자 지적 시 |
+| attachment-force-once | 엑셀 첨부 + 검색 워커 흐름 미실측 — 검색 뒤 분석 워커가 더는 강제되지 않는다(차트 요청은 그대로 강제). 상위 판단이 필요할 때 직접 고르는지 확인 필요 | 실측 | 검색 워커가 있는 에이전트에서 첨부를 쓸 때 |
+| attachment-force-once | 화면 미확인(인프로세스만), 정상 시나리오의 수정 전 워커 순서 미비교, 단위 테스트 T7 이 Design 보다 단순 | 경미 | 주변 수정 시 |
+| attachment-force-once | DB 연결이 잠깐 끊기면 사용자 정보 조회 실패 → 익명 처리 → "도구 권한이 없습니다, 관리자에게 요청하세요" 답변. 로컬에서만 관찰, 운영 재현 여부 모름 | 결함 후보 | 별도 작업 |
+| web-search-freshness | 공식 출처 우선 — 실측에서 쓴 자료 5건이 모두 블로그나 금리 정리 사이트였고, 결정문을 인용한 언론사 페이지는 쓰이지 않음 | 후속 기능 | 다음 사이클 |
+| web-search-freshness | 추이 표에서 일부 시점 누락(2026-07-16 인상). 채택한 자료에는 있었으며, 근거 추출과 최종 답변 중 어느 단계에서 빠졌는지 미확인 | 결함 후보 | 공식 출처 우선과 함께 |
+| web-search-freshness | 최근 자료의 값이 엇갈리면 맞는 값도 미확인으로 표시될 수 있고, 최근에 옛 값을 다시 적은 글만 있으면 확인된 값으로 잘못 판정할 수 있음 | 제약 | 공식 출처 우선과 함께 |
+| web-search-freshness | 문서 변환 MCP 연결이 끊기면 호출이 20분 넘게 끝나지 않음, Word 요청에 PDF가 생성됨. 모두 기존 문제 | 결함 | 별도 작업 |
+| web-search-freshness | 채택 0건 화면은 컴포넌트 테스트로만 확인 | 경미 | 주변 수정 시 |

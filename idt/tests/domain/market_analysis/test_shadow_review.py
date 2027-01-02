@@ -264,3 +264,19 @@ def test_level_candidates_device_counts_fills_and_detail():
 def test_level_candidates_mode_comes_from_settings():
     s = dataclasses.replace(SETTING, level_candidates_mode="off")
     assert device(summarize_devices([], [], s), "level_candidates")["mode"] == "off"
+
+
+# ma-high-position §8.3 S5 — 고점 대비 위치도 GATE 규칙 그대로
+
+
+def test_high_position_device_uses_gate_rules():
+    key = "high_position"
+    out = buy(
+        {"passed": True, key: {"mode": "shadow", "would_block": True}},
+        {"passed": False, key: {"mode": "shadow", "would_block": True}},
+        {"passed": True, key: {"mode": "shadow", "would_block": False}},
+        {"passed": True, key: {"mode": "shadow", "error": "봉 부족", "bars": 120}},
+    )
+    d = device(out, key)
+    assert (d["records"], d["hits"], d["extra"], d["errors"]) == (4, 2, 1, 1)
+    assert (d["kind"], d["mode"], d["side"]) == ("gate", "shadow", "buy")

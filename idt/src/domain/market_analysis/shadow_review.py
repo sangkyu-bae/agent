@@ -63,6 +63,9 @@ DEVICES: tuple[Device, ...] = (
         "extra_confirmation_mode",
     ),
     Device(
+        "high_position", "buy", "high_position", DeviceKind.GATE, "high_position_mode"
+    ),
+    Device(
         "industry_f2", "buy", "fundamental_server", DeviceKind.F2, "industry_f2_mode"
     ),
     Device(

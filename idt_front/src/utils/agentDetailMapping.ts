@@ -57,6 +57,7 @@ export function mapDetailToForm(
       ref_agent_id: w.ref_agent_id as string,
       name: w.ref_agent_name ?? (w.ref_agent_id as string),
       description: w.description ?? '',
+      ...(w.ref_agent_deleted ? { deleted: true } : {}),
     }));
 
   return {

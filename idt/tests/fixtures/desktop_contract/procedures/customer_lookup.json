@@ -1,0 +1,13 @@
+{
+  "target": { "process": "PracticeApp", "window": "고객 관리" },
+  "params": [
+    { "name": "customer_no", "label": "고객번호", "type": "string", "pattern": "C[0-9]{4}", "required": true, "must_appear": true }
+  ],
+  "steps": [
+    { "op": "set_value", "target": { "automation_id": "txtCustomerNo" }, "value": "{customer_no}" },
+    { "op": "invoke", "target": { "automation_id": "btnSearch" } },
+    { "op": "expect", "target": { "automation_id": "lblCustomerNo" }, "equals": "{customer_no}" },
+    { "op": "read", "target": { "automation_id": "lblName" }, "label": "이름" },
+    { "op": "read", "target": { "automation_id": "txtPhone" }, "label": "연락처" }
+  ]
+}

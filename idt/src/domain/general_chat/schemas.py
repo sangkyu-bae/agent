@@ -22,7 +22,7 @@ class DocumentSource(BaseModel):
 
 
 class GeneralChatRequest(BaseModel):
-    """POST /api/v1/chat 요청 스키마."""
+    """범용 채팅 유스케이스 입력. user_id 는 API 계층이 토큰의 사용자로 채운다."""
 
     user_id: str
     session_id: str | None = None  # None이면 서버에서 UUID 신규 발급

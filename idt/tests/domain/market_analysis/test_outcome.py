@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from src.domain.market_analysis.level_fill import FillLevels, FillSource
 from src.domain.market_analysis.outcome import (
     DayBar,
     HorizonState,
@@ -224,6 +225,143 @@ def test_reach_needs_ordered_levels(target, stop):
     bars = _with(3, high=500, low=1)
     out = _measure(bars, days=DAYS[:21], subject=_subject(target=target, stop=stop))
     assert out.reach is None
+
+
+# ── 채운 가격 기준 도달 (ma-level-fill-outcome §3.2) ───────────────────────
+
+
+def _fill(target=None, stop=None, source=FillSource.GATE) -> FillLevels:
+    return FillLevels(
+        None if target is None else D(target),
+        None if stop is None else D(stop),
+        None,
+        source,
+    )
+
+
+def test_no_fill_leaves_the_fill_reach_empty():
+    out = _measure(_with(3, high=110), days=DAYS[:21], subject=_subject(stop="90"))
+    assert (out.fill_reach, out.fill_reach_date) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("bars", "expected", "day"),
+    [
+        (_with(3, high=110), Reach.TARGET, DAYS[3]),
+        (_with(3, low=90), Reach.STOP, DAYS[3]),
+        (_with(3, high=120, low=80), Reach.BOTH, DAYS[3]),
+        (_with(0, high=120, low=80), Reach.NONE, None),
+    ],
+)
+def test_filled_target_with_the_verdict_stop(bars, expected, day):
+    out = measure(
+        _subject(stop="90"),
+        base=BASE,
+        factor=D(1),
+        bars=bars,
+        index_closes=None,
+        trading_days=DAYS[:21],
+        fill=_fill(target="110"),
+    )
+    assert out.reach is None  # 판단 값으로는 판정할 수 없다
+    assert (out.fill_reach, out.fill_reach_date) == (expected, day)
+
+
+def test_filled_stop_with_the_verdict_target():
+    out = measure(
+        _subject(target="110"),
+        base=BASE,
+        factor=D(1),
+        bars=_with(4, low=88),
+        index_closes=None,
+        trading_days=DAYS[:21],
+        fill=_fill(stop="90"),
+    )
+    assert (out.fill_reach, out.fill_reach_date) == (Reach.STOP, DAYS[4])
+
+
+@pytest.mark.parametrize(
+    ("subject", "fill"),
+    [
+        (_subject(), _fill(target="110")),  # 조합해도 손절가가 없다
+        (_subject(stop="90"), _fill(target="100")),  # 채운 목표가가 판단가와 같다
+        (_subject(target="110"), _fill(stop="105")),  # 채운 손절가가 판단가보다 높다
+    ],
+)
+def test_fill_that_cannot_be_judged_stays_empty(subject, fill):
+    out = measure(
+        subject,
+        base=BASE,
+        factor=D(1),
+        bars=_with(3, high=500, low=1),
+        index_closes=None,
+        trading_days=DAYS[:21],
+        fill=fill,
+    )
+    assert out.fill_reach is None
+
+
+def test_fill_reach_is_open_until_twenty_days():
+    days = DAYS[:20]
+    out = measure(
+        _subject(stop="90"),
+        base=BASE,
+        factor=D(1),
+        bars=[_bar(d, 100) for d in days],
+        index_closes=None,
+        trading_days=days,
+        fill=_fill(target="110"),
+    )
+    assert out.fill_reach is None
+
+
+def test_adjust_factor_applies_to_the_filled_price():
+    """1/2 액면분할 — 채운 목표가 220 은 보정 뒤 110 이다."""
+    out = measure(
+        _subject(price="200", stop="180"),
+        base=BASE,
+        factor=D("0.5"),
+        bars=_with(3, high=110),
+        index_closes=None,
+        trading_days=DAYS[:21],
+        fill=_fill(target="220"),
+    )
+    assert (out.fill_reach, out.fill_reach_date) == (Reach.TARGET, DAYS[3])
+
+
+def test_applied_fill_matches_the_verdict_reach():
+    """live 로 적용된 판단 — 채움 값이 판단 값과 같아 두 결과가 같다."""
+    out = measure(
+        _subject(target="110", stop="90"),
+        base=BASE,
+        factor=D(1),
+        bars=_with(3, high=110),
+        index_closes=None,
+        trading_days=DAYS[:21],
+        fill=_fill(target="110"),
+    )
+    assert (out.fill_reach, out.fill_reach_date) == (out.reach, out.reach_date)
+
+
+def test_fill_does_not_change_the_other_values():
+    bars = _with(3, high=110)
+    subject = _subject(target="105", stop="90")
+    plain = _measure(bars, days=DAYS[:21], subject=subject)
+    filled = measure(
+        subject,
+        base=BASE,
+        factor=D(1),
+        bars=bars,
+        index_closes=None,
+        trading_days=DAYS[:21],
+        fill=_fill(stop="95"),
+    )
+    assert (filled.horizons, filled.reach, filled.reach_date, filled.done) == (
+        plain.horizons,
+        plain.reach,
+        plain.reach_date,
+        plain.done,
+    )
 
 
 # ── M8 초과 수익률 ─────────────────────────────────────────────────────────

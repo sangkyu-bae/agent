@@ -49,9 +49,9 @@ export const chatService = {
   agentChat: (agentId: string, payload: AgentChatRequest) =>
     authClient.post<AgentChatResponse>(API_ENDPOINTS.AGENT_CHAT_RUN(agentId), payload),
 
-  /** CONV-001: 멀티턴 대화 API */
+  /** CONV-001: 멀티턴 대화 API — 서버가 토큰으로 사용자를 정한다 (authClient 필수) */
   conversationChat: (payload: ConversationChatRequest) =>
-    apiClient.post<ConversationChatResponse>(API_ENDPOINTS.CONVERSATION_CHAT, payload),
+    authClient.post<ConversationChatResponse>(API_ENDPOINTS.CONVERSATION_CHAT, payload),
 
   getSessions: () =>
     apiClient.get<PaginatedResponse<ChatSession>>(API_ENDPOINTS.CHAT_SESSIONS),
@@ -62,32 +62,28 @@ export const chatService = {
   getStreamUrl: (sessionId: string) =>
     `${API_ENDPOINTS.CHAT_STREAM}?sessionId=${sessionId}`,
 
+  // 대화 기록 4종은 서버가 토큰으로 본인을 확인한다 — authClient 필수, user_id 는 보내지 않는다.
+
   /** CHAT-HIST-001: 사용자 세션 목록 조회 */
-  getConversationSessions: async (userId: string): Promise<ChatSession[]> => {
-    const res = await apiClient.get<SessionSummaryListResponse>(
+  getConversationSessions: async (): Promise<ChatSession[]> => {
+    const res = await authClient.get<SessionSummaryListResponse>(
       API_ENDPOINTS.CONVERSATION_SESSIONS,
-      { params: { user_id: userId } },
     );
     return res.data.sessions.map(toChatSession);
   },
 
   /** CHAT-HIST-001: 특정 세션 메시지 조회 */
-  getSessionMessages: async (
-    sessionId: string,
-    userId: string,
-  ): Promise<Message[]> => {
-    const res = await apiClient.get<SessionMessagesResponse>(
+  getSessionMessages: async (sessionId: string): Promise<Message[]> => {
+    const res = await authClient.get<SessionMessagesResponse>(
       API_ENDPOINTS.CONVERSATION_SESSION_MESSAGES(sessionId),
-      { params: { user_id: userId } },
     );
     return res.data.messages.map(toMessage);
   },
 
   /** 에이전트별 세션 목록 조회 */
-  getAgentSessions: async (agentId: string, userId: string): Promise<ChatSession[]> => {
-    const res = await apiClient.get<AgentSessionListResponse>(
+  getAgentSessions: async (agentId: string): Promise<ChatSession[]> => {
+    const res = await authClient.get<AgentSessionListResponse>(
       API_ENDPOINTS.CONVERSATION_AGENT_SESSIONS(agentId),
-      { params: { user_id: userId } },
     );
     return res.data.sessions.map(toChatSession);
   },
@@ -96,11 +92,9 @@ export const chatService = {
   getAgentSessionMessages: async (
     agentId: string,
     sessionId: string,
-    userId: string,
   ): Promise<Message[]> => {
-    const res = await apiClient.get<AgentSessionMessagesResponse>(
+    const res = await authClient.get<AgentSessionMessagesResponse>(
       API_ENDPOINTS.CONVERSATION_AGENT_SESSION_MESSAGES(agentId, sessionId),
-      { params: { user_id: userId } },
     );
     return res.data.messages.map(toMessage);
   },

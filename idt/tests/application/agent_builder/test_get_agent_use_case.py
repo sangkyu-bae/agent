@@ -125,6 +125,14 @@ class TestGetAgentUseCase:
         sub_worker = next(w for w in result.workers if w.worker_type == "sub_agent")
         assert sub_worker.ref_agent_id == "sub-1"
         assert sub_worker.ref_agent_name == "검색봇"
+        # sub-agent-reference-integrity FR-08: 정상 하위와 도구는 False
+        assert [w.ref_agent_deleted for w in result.workers] == [False, False]
+
+        sub_agent.status = "deleted"
+        result = await use_case.execute("parent-1", "req-1")
+        sub_worker = next(w for w in result.workers if w.worker_type == "sub_agent")
+        assert sub_worker.ref_agent_deleted is True
+        assert sub_worker.ref_agent_name == "검색봇"
 
     @pytest.mark.asyncio
     async def test_execute_populates_department_name(self):

@@ -4,6 +4,9 @@ Design Ref: ma-outcome-tracking §3.1 — 수익률 정의는 이 파일 한 곳
 - 확정 일봉만 받는다 (호출자가 장중 봉을 걸러서 넘긴다, Plan FR-02).
 - 거래일은 지수 일봉 날짜로 센다. 종목 봉이 없는 날은 거래정지이고 값을 비운다.
 - 모르는 값은 None 이다. 0 으로 채우지 않는다 (Plan FR-03).
+
+Design Ref: ma-level-fill-outcome §3.2 — 서버가 채웠을 가격으로 도달을 한 번 더 본다.
+판정 규칙은 하나다. 가격만 바꿔 같은 함수를 부른다.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
+from src.domain.market_analysis.level_fill import FillLevels, combine
 from src.domain.market_analysis.round import KST_OFFSET
 
 HORIZONS = (5, 10, 20)
@@ -86,6 +90,9 @@ class Outcome:
     reach: Reach | None = None
     reach_date: date | None = None
     done: bool = False
+    fill_reach: Reach | None = None
+    """채운 가격 기준 — 채움 값이 없거나 조합해도 판정할 수 없으면 None."""
+    fill_reach_date: date | None = None
 
 
 def base_date(decided_at_utc: datetime, trading_days: Sequence[date]) -> date | None:
@@ -116,6 +123,7 @@ def measure(
     bars: Sequence[DayBar],
     index_closes: Mapping[date, Decimal] | None,
     trading_days: Sequence[date],
+    fill: FillLevels | None = None,
 ) -> Outcome:
     price = subject.price * factor
     after = [d for d in trading_days if d > base][:LAST_HORIZON]
@@ -127,8 +135,22 @@ def measure(
         for h in HORIZONS
     }
     done = horizons[LAST_HORIZON].state is not None
-    reach, reach_date = _reach(subject, factor, after, traded, done)
-    return Outcome(base, factor, horizons, reach, reach_date, done)
+    levels = _Levels(subject.price, subject.target, subject.stop)
+    reach, reach_date = _reach(levels, factor, after, traded, done)
+    fill_reach, fill_date = None, None
+    if fill is not None:
+        filled = _Levels(subject.price, *combine(subject.target, subject.stop, fill))
+        fill_reach, fill_date = _reach(filled, factor, after, traded, done)
+    return Outcome(
+        base, factor, horizons, reach, reach_date, done, fill_reach, fill_date
+    )
+
+
+@dataclass(frozen=True)
+class _Levels:
+    price: Decimal
+    target: Decimal | None
+    stop: Decimal | None
 
 
 def _horizon(
@@ -161,16 +183,16 @@ def _index_return(
 
 
 def _reach(
-    subject: Subject,
+    levels: _Levels,
     factor: Decimal,
     after: Sequence[date],
     traded: Mapping[date, DayBar],
     done: bool,
 ) -> tuple[Reach | None, date | None]:
     """D0 다음 날부터 먼저 닿은 쪽. 가격 순서가 어긋난 판단은 판정하지 않는다."""
-    if not has_levels(subject.price, subject.target, subject.stop):
+    if not has_levels(levels.price, levels.target, levels.stop):
         return None, None
-    target, stop = subject.target * factor, subject.stop * factor  # type: ignore[operator]
+    target, stop = levels.target * factor, levels.stop * factor  # type: ignore[operator]
     for day in after:
         bar = traded.get(day)
         if bar is None:

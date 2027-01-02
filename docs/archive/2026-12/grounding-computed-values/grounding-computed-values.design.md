@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-04
 > **Status**: Draft
-> **Planning Doc**: [grounding-computed-values.plan.md](../../01-plan/features/grounding-computed-values.plan.md)
+> **Planning Doc**: [grounding-computed-values.plan.md](grounding-computed-values.plan.md)
 
 ---
 

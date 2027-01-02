@@ -222,6 +222,11 @@ class SettingsBody(BaseModel):
     )
     # ma-missing-price-levels §4.2 — 서버 가격 후보
     level_candidates_mode: Literal["off", "shadow", "live"] = "shadow"
+    # ma-high-position §4 — 고점 대비 위치. {} 는 모든 체제에서 판정 안 함
+    high_position_mode: Literal["off", "shadow", "live"] = "shadow"
+    high_position_by_regime: dict[str, Decimal] = Field(
+        default_factory=lambda: dict(_DEFAULTS.high_position_by_regime)
+    )
 
     def to_setting(self) -> MarketAnalysisSetting:
         return MarketAnalysisSetting(
@@ -278,6 +283,8 @@ class SettingsBody(BaseModel):
             extra_confirmation_mode=self.extra_confirmation_mode,
             extra_confirmation_by_regime=dict(self.extra_confirmation_by_regime),
             level_candidates_mode=self.level_candidates_mode,
+            high_position_mode=self.high_position_mode,
+            high_position_by_regime=dict(self.high_position_by_regime),
         )
 
 
@@ -338,6 +345,10 @@ def _settings_out(s: MarketAnalysisSetting) -> dict[str, Any]:
         "extra_confirmation_mode": s.extra_confirmation_mode,
         "extra_confirmation_by_regime": dict(s.extra_confirmation_by_regime),
         "level_candidates_mode": s.level_candidates_mode,
+        "high_position_mode": s.high_position_mode,
+        "high_position_by_regime": {
+            k: float(v) for k, v in s.high_position_by_regime.items()
+        },
     }
 
 

@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from src.domain.market_analysis.level_fill import FillLevels, FillSource
 from src.domain.market_analysis.outcome import HorizonResult, HorizonState, Reach
 from src.domain.market_analysis.outcome_stats import (
     OutcomeRow,
@@ -191,6 +192,7 @@ def test_devices_compare_blocked_and_clear_s5():
         "correlation",
         "distribution",
         "extra_confirmation",
+        "high_position",
     }
     d = devices["distribution"]
     assert (d["blocked"]["n"], d["blocked"]["avg"]) == (1, -4.0)
@@ -309,3 +311,94 @@ def test_view_waiting_halted_excluded_and_adjusted():
     assert (halted["horizon"], halted["halted"]) == (5, True)
     excluded = _view({5: _ok(2)}, status="excluded")
     assert (excluded["status"], excluded["horizon"]) == ("excluded", None)
+
+
+# ── 서버 후보로 채웠다면 (ma-level-fill-outcome §3.8) ──────────────────────
+
+EMPTY_REACH = dict.fromkeys(("target", "stop", "both", "none", "waiting", "invalid"), 0)
+
+
+def _filled(ret=None, *, ok=None, source=FillSource.GATE, target="120", **kw):
+    """목표가를 못 정한 판단(손절가 90) + 서버가 채웠을 목표가."""
+    fill = FillLevels(None if target is None else D(target), None, ok, source)
+    return _row(ret, stop=D(90), fill=fill, **kw)
+
+
+def test_level_fill_is_empty_without_filled_rows():
+    block = _sum([_row(1), _row(2)])["level_fill"]
+    assert (block["n"], block["backfilled"]) == (0, 0)
+    assert block["reach"] == EMPTY_REACH and block["reach_price_ok"] == EMPTY_REACH
+    for key in ("price_ok", "price_fail"):
+        assert (block[key]["key"], block[key]["n"], block[key]["avg"]) == (key, 0, None)
+
+
+def test_level_fill_reach_counts_add_up_to_n():
+    rows = [
+        _filled(1, fill_reach=Reach.TARGET),
+        _filled(1, fill_reach=Reach.STOP),
+        _filled(1, fill_reach=Reach.BOTH),
+        _filled(1, fill_reach=Reach.NONE, status="done"),
+        _filled(1),  # 아직 판정 전
+        _filled(1, target="100"),  # 채운 목표가가 판단가와 같다
+        _row(1, fill=FillLevels(D(120), None, None, FillSource.GATE)),  # 손절가 없음
+        _filled(1, status="excluded"),
+        _row(1, reach=Reach.TARGET, target=D(110), stop=D(90)),  # 채움 없음
+    ]
+    block = _sum(rows)["level_fill"]
+    assert block["reach"] == {
+        "target": 1,
+        "stop": 1,
+        "both": 1,
+        "none": 1,
+        "waiting": 1,
+        "invalid": 2,
+    }
+    assert block["n"] == sum(block["reach"].values()) == 7
+
+
+def test_level_fill_does_not_change_the_plain_reach_line():
+    rows = [_filled(1, fill_reach=Reach.TARGET), _row(1)]
+    out = _sum(rows)
+    assert out["reach"]["no_levels"] == 2 and out["reach"]["target"] == 0
+
+
+def test_level_fill_counts_backfilled_rows():
+    rows = [_filled(1), _filled(1, source=FillSource.BACKFILL)]
+    block = _sum(rows)["level_fill"]
+    assert (block["n"], block["backfilled"]) == (2, 1)
+
+
+def test_level_fill_splits_returns_by_price_ok():
+    rows = [
+        _filled(10, ok=True, fill_reach=Reach.TARGET),
+        _filled(4, ok=True),
+        _filled(-2, ok=False, fill_reach=Reach.STOP),
+        _filled(-6, ok=False, fill_reach=Reach.TARGET),
+        _filled(50, ok=None, fill_reach=Reach.TARGET),  # 통과 여부를 모른다
+        _row(99),  # 채움 없음
+    ]
+    block = _sum(rows)["level_fill"]
+    ok, fail = block["price_ok"], block["price_fail"]
+    assert (ok["n"], ok["avg"], ok["up_rate"]) == (2, 7.0, 100.0)
+    assert (fail["n"], fail["avg"], fail["up_rate"]) == (2, -4.0, 0.0)
+    assert ok["sample_short"] is True
+    assert block["reach_price_ok"] == {**EMPTY_REACH, "target": 1, "waiting": 1}
+    assert block["reach"]["target"] == 3
+
+
+def test_level_fill_groups_need_a_measured_horizon():
+    rows = [_filled(3, ok=True), _filled(ok=True)]  # 두 번째는 5거래일 전
+    block = _sum(rows)["level_fill"]
+    assert (block["n"], block["price_ok"]["n"]) == (2, 1)
+
+
+def test_level_fill_follows_the_regime_filter_and_dedupe():
+    rows = [
+        _filled(1, ok=True, regime="bear"),
+        _filled(2, ok=True),
+        _filled(3, ok=True, symbol="A", created_at=AT),
+        _filled(4, ok=True, symbol="A", created_at=AT + timedelta(hours=1)),
+    ]
+    assert _sum(rows)["level_fill"]["n"] == 3  # 같은 종목·기준일은 1건
+    block = _sum(rows, regime="bear")["level_fill"]
+    assert (block["n"], block["price_ok"]["avg"]) == (1, 1.0)

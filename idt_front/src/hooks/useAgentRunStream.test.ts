@@ -288,6 +288,23 @@ describe('useAgentRunStream', () => {
     expect(result.current.excludedTools).toEqual([]);
   });
 
+  it('captures missing_sub_agents on agent_answer_completed (sub-agent-reference-integrity FR-05)', () => {
+    const { result } = renderHook(() =>
+      useAgentRunStream({ runId: 'r1', agentId: 'a', query: 'q' }),
+    );
+    expect(result.current.missingSubAgents).toEqual([]);
+    act(() => emit('agent_answer_completed', { answer: '답', tools_used: [], missing_sub_agents: ['B'] }));
+    expect(result.current.missingSubAgents).toEqual(['B']);
+  });
+
+  it('defaults missing_sub_agents to empty array when absent', () => {
+    const { result } = renderHook(() =>
+      useAgentRunStream({ runId: 'r1', agentId: 'a', query: 'q' }),
+    );
+    act(() => emit('agent_answer_completed', { answer: '답', tools_used: [] }));
+    expect(result.current.missingSubAgents).toEqual([]);
+  });
+
   it('defaults charts to empty array when absent', () => {
     const { result } = renderHook(() =>
       useAgentRunStream({ runId: 'r1', agentId: 'a', query: 'q' }),

@@ -128,7 +128,7 @@ class TestSubAgentWorkerBuilder:
     @pytest.mark.asyncio
     async def test_deleted_raises(self):
         builder, _ = _make_builder(_make_agent("sub-1", "user-1", status="deleted"))
-        with pytest.raises(ValueError, match="찾을 수 없"):
+        with pytest.raises(ValueError, match="삭제된 에이전트"):
             await _build(builder)
 
     @pytest.mark.asyncio

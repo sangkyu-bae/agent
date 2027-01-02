@@ -43,14 +43,20 @@ def extract_file_links(text: str) -> list[FileLink]:
     return links
 
 
-def turn_file_links(messages: list) -> list[FileLink]:
-    """마지막 user 메시지 이후 메시지들의 파일 링크 (user 가 없으면 전체)."""
+def turn_messages(messages: list | None) -> list:
+    """이번 턴 메시지 = 마지막 user 메시지 이후 (user 가 없으면 전체)."""
     start = 0
     for i, msg in enumerate(messages or []):
         if _role(msg) in _USER_ROLES:
             start = i + 1
-    joined = "\n".join(message_text(m) for m in (messages or [])[start:])
-    return extract_file_links(joined)
+    return list(messages or [])[start:]
+
+
+def turn_file_links(messages: list | None) -> list[FileLink]:
+    """이번 턴 메시지들의 파일 링크."""
+    return extract_file_links(
+        "\n".join(message_text(m) for m in turn_messages(messages))
+    )
 
 
 def missing_file_links(answer: str, links: list[FileLink]) -> list[FileLink]:

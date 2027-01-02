@@ -16,6 +16,7 @@ from src.domain.market_analysis.distribution import DistributionMode
 from src.domain.market_analysis.extra_confirmation import ExtraConfirmationMode
 from src.domain.market_analysis.financial_health import F2Mode
 from src.domain.market_analysis.fundamental_gate import FundamentalGateMode
+from src.domain.market_analysis.high_position import HighPositionMode
 from src.domain.market_analysis.journal_recall import RecallMode
 from src.domain.market_analysis.judgement_facts import JudgementParams
 from src.domain.market_analysis.level_candidates import LevelCandidatesMode
@@ -138,6 +139,17 @@ def _extra_confirmation_errors(
         errors["extra_confirmation_by_regime"] = "필요 개수는 0~2 사이여야 합니다"
 
 
+def _high_position_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
+    """ma-high-position §3.2 — 모드 세 값, 체제 키는 Regime 값만, 비율 30~95."""
+    if s.high_position_mode not in {m.value for m in HighPositionMode}:
+        errors["high_position_mode"] = "off·shadow·live 중 하나여야 합니다"
+    limits = s.high_position_by_regime
+    if not set(limits) <= {r.value for r in Regime}:
+        errors["high_position_by_regime"] = "알 수 없는 체제가 있습니다"
+    elif any(not Decimal("30") <= v <= Decimal("95") for v in limits.values()):
+        errors["high_position_by_regime"] = "고점 대비 기준은 30~95 사이여야 합니다"
+
+
 def _judgement_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     """ma-judgement-criteria §3.2 — 섹터 한도 · 모멘텀 하한 · 임계값 · 청산."""
     _range(errors, "max_same_sector", s.max_same_sector, 1, 20)
@@ -188,6 +200,7 @@ def _macro_errors(errors: dict[str, str], s: MarketAnalysisSetting) -> None:
     if s.distribution_mode not in {m.value for m in DistributionMode}:
         errors["distribution_mode"] = "off·shadow·live 중 하나여야 합니다"
     _extra_confirmation_errors(errors, s)
+    _high_position_errors(errors, s)
     # ma-missing-price-levels §4.2 — 같은 세 값
     if s.level_candidates_mode not in {m.value for m in LevelCandidatesMode}:
         errors["level_candidates_mode"] = "off·shadow·live 중 하나여야 합니다"

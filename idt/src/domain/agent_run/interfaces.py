@@ -179,6 +179,10 @@ class AgentRunRepositoryInterface(ABC):
     @abstractmethod
     async def find_retrievals(self, run_id: RunId) -> List[RetrievalSource]: ...
 
+    @abstractmethod
+    async def update_retrieval_metadata(self, updates: dict[str, dict]) -> None:
+        """근거 행 id → 새 metadata_json (web-search-freshness §4.2)."""
+
     # agent-run-source-citations §3.4 — 메시지 수와 무관하게 쿼리 횟수를 고정한다.
     @abstractmethod
     async def find_latest_runs_by_user_messages(

@@ -46,9 +46,8 @@ export const useGeneralChat = () => {
   return useMutation({
     mutationFn: (payload: GeneralChatRequest) =>
       chatService.generalChat(payload).then((r) => r.data),
-    onSuccess: (data, variables) => {
-      const userId = variables.user_id;
-      if (!userId) return;
+    onSuccess: (data) => {
+      const userId = data.user_id;
       queryClient.invalidateQueries({
         queryKey: queryKeys.chat.history(userId),
       });
@@ -84,7 +83,7 @@ export const useConversationChat = () =>
 export const useConversationSessions = (userId: string | undefined) =>
   useQuery({
     queryKey: queryKeys.chat.history(userId ?? ''),
-    queryFn: () => chatService.getConversationSessions(userId as string),
+    queryFn: () => chatService.getConversationSessions(),
     enabled: !!userId,
     staleTime: 60_000,
   });
@@ -97,8 +96,7 @@ export const useSessionMessages = (
 ) =>
   useQuery({
     queryKey: queryKeys.chat.sessionMessages(sessionId ?? '', userId ?? ''),
-    queryFn: () =>
-      chatService.getSessionMessages(sessionId as string, userId as string),
+    queryFn: () => chatService.getSessionMessages(sessionId as string),
     enabled: !!sessionId && !!userId && (options?.enabled ?? true),
     staleTime: 60_000,
   });
@@ -110,7 +108,7 @@ export const useAgentSessions = (
 ) =>
   useQuery({
     queryKey: queryKeys.chat.agentHistory(agentId ?? '', userId ?? ''),
-    queryFn: () => chatService.getAgentSessions(agentId!, userId!),
+    queryFn: () => chatService.getAgentSessions(agentId!),
     enabled: !!agentId && !!userId,
     staleTime: 60_000,
   });
@@ -130,7 +128,7 @@ export const useAgentSessionMessages = (
       // agent-run-source-citations §6.1 — 근거는 부가 정보라 실패해도 메시지는 표시한다.
       // agent-run-tool-trace §6 — 도구 실행 내역도 부가 정보라 실패해도 메시지를 표시한다.
       const [messages, sources, traces] = await Promise.all([
-        chatService.getAgentSessionMessages(agentId!, sessionId!, userId!),
+        chatService.getAgentSessionMessages(agentId!, sessionId!),
         loadSessionSources(agentId!, sessionId!),
         loadSessionToolTraces(agentId!, sessionId!),
       ]);

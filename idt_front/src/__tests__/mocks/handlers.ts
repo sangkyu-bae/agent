@@ -363,11 +363,9 @@ export const handlers = [
   ),
 
   // CHAT-HIST-001: 사용자 세션 목록
-  http.get(`*${API_ENDPOINTS.CONVERSATION_SESSIONS}`, ({ request }) => {
-    const url = new URL(request.url);
-    const userId = url.searchParams.get('user_id');
+  http.get(`*${API_ENDPOINTS.CONVERSATION_SESSIONS}`, () => {
     return HttpResponse.json({
-      user_id: userId,
+      user_id: '1',
       sessions: [
         {
           session_id: 's1',
@@ -1169,11 +1167,9 @@ export const handlers = [
   }),
 
   // 에이전트별 세션 목록
-  http.get('*/api/v1/conversations/agents/:agentId/sessions', ({ params, request }) => {
-    const url = new URL(request.url);
-    const userId = url.searchParams.get('user_id');
+  http.get('*/api/v1/conversations/agents/:agentId/sessions', ({ params }) => {
     return HttpResponse.json({
-      user_id: userId,
+      user_id: '1',
       agent_id: params.agentId as string,
       sessions: [
         {
@@ -1203,10 +1199,9 @@ export const handlers = [
   ),
 
   // 에이전트별 세션 메시지 조회
-  http.get('*/api/v1/conversations/agents/:agentId/sessions/:sessionId/messages', ({ params, request }) => {
-    const url = new URL(request.url);
+  http.get('*/api/v1/conversations/agents/:agentId/sessions/:sessionId/messages', ({ params }) => {
     return HttpResponse.json({
-      user_id: url.searchParams.get('user_id'),
+      user_id: '1',
       agent_id: params.agentId as string,
       session_id: params.sessionId,
       messages: [
@@ -1231,10 +1226,9 @@ export const handlers = [
   }),
 
   // CHAT-HIST-001: 세션 메시지 조회
-  http.get('*/api/v1/conversations/sessions/:sessionId/messages', ({ params, request }) => {
-    const url = new URL(request.url);
+  http.get('*/api/v1/conversations/sessions/:sessionId/messages', ({ params }) => {
     return HttpResponse.json({
-      user_id: url.searchParams.get('user_id'),
+      user_id: '1',
       session_id: params.sessionId,
       messages: [
         {
@@ -1331,6 +1325,11 @@ export const handlers = [
       size: Number(url.searchParams.get('size') ?? '20'),
     });
   }),
+
+  // sub-agent-reference-integrity: 하위로 쓰는 에이전트 (기본: 없음)
+  http.get('*/api/v1/agents/:agentId/usages', () =>
+    HttpResponse.json({ owned: [], other_count: 0 }),
+  ),
 
   // AGENT-STORE: 에이전트 상세
   http.get('*/api/v1/agents/:agentId', ({ params }) =>

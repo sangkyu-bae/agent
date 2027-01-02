@@ -25,6 +25,10 @@ MCP_ERROR_PREFIX = "Error executing tool"
 
 _SAFE_URL_SCHEMES = frozenset({"http", "https"})
 _RANK_LAST = 1 << 31
+_USED_ORDER = {True: 0, None: 1, False: 2}
+# web-search-freshness §4.3: 접어 두는 자료는 칩 상한과 별도로 센다.
+# 검색 1회당 결과 5건, 노드당 검색 10회가 최대다.
+_MAX_UNUSED_WEB = 50
 # UsageCallback 이 ToolMessage 를 json.dumps 한 뒤 1KB 로 자른 요약의 접두.
 _SUMMARY_WRAPPER_PREFIX = '{"content": "'
 _JSON_ESCAPE = re.compile(r'\\(["\\nrt])')
@@ -57,6 +61,8 @@ class RunSourceItem:
     # answer-citation-verification §4.2 — 검증된 인용 {status, entries}.
     # None 이면 키를 싣지 않는다.
     citation: Mapping[str, Any] | None = None
+    # web-search-freshness §4.3 — 채택한 웹 자료인가. None 이면 구분 정보 없음.
+    used: bool | None = None
 
     def to_payload(self) -> dict:
         """프론트 `DocumentSource` 형태. metadata·인자는 내보내지 않는다 (Design §7)."""
@@ -72,6 +78,8 @@ class RunSourceItem:
             payload["viewer"] = dict(self.viewer)
         if self.citation is not None:
             payload["citation"] = dict(self.citation)
+        if self.used is not None:
+            payload["used"] = self.used
         return payload
 
 
@@ -151,19 +159,19 @@ class RunSourcePolicy:
     def build(evidence: RunEvidence, *, max_items: int) -> list[RunSourceItem]:
         retrievals = sorted(evidence.retrievals, key=_retrieval_order)
         calls = sorted(evidence.tool_calls, key=_tool_order)
+        web = _web_items(retrievals)
+        unused = [item for item in web if item.used is False]
         groups = {
             SourceKind.DOCUMENT: _document_items(
                 retrievals, evidence.filenames, evidence.version_labels
             ),
             SourceKind.WIKI: _unique(_present(_wiki_item(c) for c in calls)),
-            SourceKind.WEB: _unique(
-                _web_item(r) for r in retrievals if r.collection_name == WEB_COLLECTION
-            ),
+            SourceKind.WEB: [item for item in web if item.used is not False],
             SourceKind.MCP: _unique(
                 _present(_mcp_item(c, evidence.mcp_tools) for c in calls)
             ),
         }
-        return _round_robin(groups, max_items)
+        return _round_robin(groups, max_items) + unused[:_MAX_UNUSED_WEB]
 
 
 def _present(items: Iterable[Optional[RunSourceItem]]) -> Iterable[RunSourceItem]:
@@ -228,8 +236,15 @@ def _document_item(
     )
 
 
+def _web_items(retrievals: list[RetrievalSource]) -> list[RunSourceItem]:
+    """채택 → 구분 없음 → 미사용 순. 같은 URL 은 채택된 행이 대표가 된다."""
+    items = [_web_item(r) for r in retrievals if r.collection_name == WEB_COLLECTION]
+    return _unique(sorted(items, key=lambda i: _USED_ORDER[i.used]))
+
+
 def _web_item(r: RetrievalSource) -> RunSourceItem:
     raw_url = _text_field(r.metadata_json, "url_full") or r.document_id
+    used = (r.metadata_json or {}).get("used")
     url = _safe_url(raw_url)
     label = (
         _text_field(r.metadata_json, "title")
@@ -242,6 +257,7 @@ def _web_item(r: RetrievalSource) -> RunSourceItem:
         excerpt=r.content_preview or "",
         key=raw_url or r.id,
         url=url,
+        used=used if isinstance(used, bool) else None,
     )
 
 

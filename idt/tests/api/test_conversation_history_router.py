@@ -1,6 +1,6 @@
 """Conversation History API 엔드포인트 테스트 (CHAT-HIST-001)."""
 from datetime import datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -15,12 +15,15 @@ from src.domain.conversation.history_schemas import (
     SessionListResponse,
     SessionSummary,
 )
+from src.interfaces.dependencies.auth import get_current_user
 
 
 def _build_app(mock_uc) -> FastAPI:
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_history_use_case] = lambda: mock_uc
+    # 인증과 본인 확인은 test_conversation_history_auth.py 가 확인한다
+    app.dependency_overrides[get_current_user] = lambda: MagicMock(id=1)
     return app
 
 
@@ -40,22 +43,13 @@ class TestGetSessions:
         )
         client = TestClient(_build_app(mock_uc))
 
-        resp = client.get("/api/v1/conversations/sessions?user_id=u-1")
+        resp = client.get("/api/v1/conversations/sessions")
 
         assert resp.status_code == 200
         body = resp.json()
         assert body["user_id"] == "u-1"
         assert len(body["sessions"]) == 1
         assert body["sessions"][0]["session_id"] == "s-a"
-
-    def test_missing_user_id_returns_422(self):
-        mock_uc = AsyncMock()
-        client = TestClient(_build_app(mock_uc))
-
-        resp = client.get("/api/v1/conversations/sessions")
-
-        assert resp.status_code == 422
-
 
 class TestGetMessages:
     def test_returns_200_with_messages(self):
@@ -76,7 +70,7 @@ class TestGetMessages:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/sessions/s-a/messages?user_id=u-1"
+            "/api/v1/conversations/sessions/s-a/messages"
         )
 
         assert resp.status_code == 200
@@ -84,14 +78,6 @@ class TestGetMessages:
         assert body["session_id"] == "s-a"
         assert len(body["messages"]) == 1
         assert body["messages"][0]["role"] == "user"
-
-    def test_missing_user_id_returns_422(self):
-        mock_uc = AsyncMock()
-        client = TestClient(_build_app(mock_uc))
-
-        resp = client.get("/api/v1/conversations/sessions/s-a/messages")
-
-        assert resp.status_code == 422
 
     def test_charts_serialized_in_response(self):
         """chat-chart-persistence: MessageItem.charts → 응답 JSON charts 배열."""
@@ -121,7 +107,7 @@ class TestGetMessages:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/sessions/s-a/messages?user_id=u-1"
+            "/api/v1/conversations/sessions/s-a/messages"
         )
 
         assert resp.status_code == 200
@@ -137,7 +123,7 @@ class TestGetMessages:
         client = TestClient(_build_app(mock_uc))
 
         resp = client.get(
-            "/api/v1/conversations/sessions/unknown/messages?user_id=u-1"
+            "/api/v1/conversations/sessions/unknown/messages"
         )
 
         assert resp.status_code == 200
@@ -150,6 +136,6 @@ class TestErrorHandling:
         mock_uc.get_sessions.side_effect = RuntimeError("DB 오류")
         client = TestClient(_build_app(mock_uc), raise_server_exceptions=False)
 
-        resp = client.get("/api/v1/conversations/sessions?user_id=u-1")
+        resp = client.get("/api/v1/conversations/sessions")
 
         assert resp.status_code == 500

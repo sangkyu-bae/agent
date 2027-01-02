@@ -9,7 +9,13 @@ from src.application.doc_browse.list_documents_use_case import ListDocumentsUseC
 from src.domain.auth.entities import User
 from src.interfaces.dependencies.auth import get_current_user
 
-router = APIRouter(prefix="/api/v1/collections", tags=["Document Browse"])
+# 청크 응답에 문서 본문이 들어 있어 조회도 로그인이 필요하다. 엔드포인트가 추가돼도
+# 빠지지 않도록 라우터 전체에 건다. 유스케이스보다 먼저 검사된다.
+router = APIRouter(
+    prefix="/api/v1/collections",
+    tags=["Document Browse"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 # ── DI 플레이스홀더 (main.py에서 override) ──────────────────────────

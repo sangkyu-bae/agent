@@ -289,3 +289,8 @@ class TestExcelSummaryNotes:
 
     def test_no_notes_no_extra_lines(self):
         assert len(self._summary(()).splitlines()) == 2
+
+    def test_rejection_note_marked_once(self):  # excel-join-reject-surface T10
+        note = "처음 계획한 연산은 상한을 넘어 실행하지 않았습니다 — 시트 's': 사유"
+        lines = self._summary((note,)).splitlines()
+        assert lines[2] == f"⚠️ {note}"

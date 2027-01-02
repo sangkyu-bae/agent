@@ -225,6 +225,8 @@ export interface MarketDecision {
     distribution?: DistributionRecord;
     // ma-extra-confirmation §3.4 — 약세 체제 추가 확인 (필요 0·모드 off 면 없다)
     extra_confirmation?: ExtraConfirmationRecord;
+    // ma-high-position §3.4 — 고점 대비 위치 (기준 없는 체제·모드 off 면 없다)
+    high_position?: HighPositionRecord;
     // ma-missing-price-levels §3.3 — 서버 가격 후보 (모드 off·시세 없음이면 없다)
     level_candidates?: LevelCandidatesRecord;
     // ma-sell-disclosures §3.3 — 보유 중 공시 (매도 판단만, 이전 판단에는 없다)
@@ -456,6 +458,9 @@ export interface MarketAnalysisSettings {
   extra_confirmation_by_regime: Record<string, number>;
   // ma-missing-price-levels §4.2 — 서버 가격 후보 off|shadow|live
   level_candidates_mode: string;
+  // ma-high-position §3.2 — 고점 대비 위치 off|shadow|live · 체제별 기준(%), 없는 체제는 판정 안 함
+  high_position_mode: string;
+  high_position_by_regime: Record<string, number>;
 }
 
 /** PUT /settings 본문 — 자동 분석 스위치는 PUT /settings/enabled 만 바꾼다 (G9). */
@@ -645,6 +650,8 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   DISTRIBUTION_DAYS: '시장 분산일 과다',
   // ma-extra-confirmation §5 — live 모드 약세 체제 추가 확인
   EXTRA_CONFIRMATION: '약세 추가 확인 부족',
+  // ma-high-position §5.4 — live 모드 고점 대비 위치
+  HIGH_POSITION: '고점 대비 위치 미달',
   // ma-missing-price-levels §6 — live 모드에서 비운 가격을 채울 후보가 없음
   NO_RESISTANCE_ABOVE: '현재가 위 일봉 고점 없음',
   NO_SUPPORT_BELOW: '현재가 아래 일봉 저점 없음',
@@ -746,6 +753,7 @@ export const SHADOW_DEVICE_LABELS: Record<string, string> = {
   correlation: '보유 동반 등락',
   distribution: '시장 분산일',
   extra_confirmation: '약세 추가 확인',
+  high_position: '고점 대비 위치',
   industry_f2: 'F2 서버 판정',
   fundamental_f13: 'F1·F3 서버 판정',
   macro: '시장 브리프 보정',
@@ -943,6 +951,18 @@ export interface ExtraConfirmationRecord {
   would_block?: boolean;
 }
 
+/** ma-high-position §3.4 — 판정하지 못하면 mode·regime·error(알면 bars)만 온다 */
+export interface HighPositionRecord {
+  mode: string;
+  regime: string;
+  error?: string;
+  pct?: number;
+  high?: string;
+  bars?: number;
+  threshold?: number;
+  would_block?: boolean;
+}
+
 /** ma-missing-price-levels §3.3 — 계산 예외면 mode·error 만 온다 */
 export interface LevelCandidate {
   price: string;
@@ -974,6 +994,9 @@ export interface LevelCandidatesStats {
   no_support: number;
   errors: number;
 }
+
+// ma-high-position §6 — 서버 오류 문구 (high_position_check.BARS_SHORT)
+export const HIGH_POSITION_BARS_SHORT = '봉 부족';
 
 // ma-extra-confirmation §5 — 확인 요소 이름
 export const EXTRA_CONFIRMATION_FACTOR_LABELS: Record<string, string> = {
@@ -1209,6 +1232,15 @@ export const OUTCOME_REFETCH_MS = 5_000;
 export const OUTCOME_NOTE =
   '판단가 대비 종가 기준입니다. 지수 대비는 판단일 지수 종가로 계산한 근사치입니다. 측정 기간이 겹치는 판단이 많으니 중앙값과 건수를 함께 보십시오.';
 
+// ma-level-fill-outcome §5 — 서버 가격 후보로 채웠을 때의 결과
+export const OUTCOME_FILL_TITLE = '서버 후보로 채웠다면';
+export const OUTCOME_FILL_GROUP_LABELS = {
+  price_ok: '가격 조건 통과',
+  price_fail: '가격 조건 미통과',
+} as const;
+export const OUTCOME_FILL_NOTE =
+  '판단이 비운 목표가·손절가를 서버 후보로 채웠다고 볼 때의 결과입니다. 목표가가 판단가에 가까우면 쉽게 닿으니 가격 조건 통과 줄을 함께 보십시오. 나중에 계산한 건의 가격 조건은 계산 시점 설정 기준입니다.';
+
 export interface OutcomeGroup {
   key: string;
   /** 같은 종목·같은 기준일을 1건으로 묶은 수 */
@@ -1223,6 +1255,28 @@ export interface OutcomeGroup {
   sample_short: boolean;
   /** 보류 사유 표에만 있다 — 그 사유 하나로 막힌 건수 */
   only_n?: number;
+}
+
+export interface OutcomeFillReach {
+  target: number;
+  stop: number;
+  both: number;
+  none: number;
+  /** 채운 가격은 유효하고 아직 판정 전 */
+  waiting: number;
+  /** 채워도 한쪽이 비거나 목표가 > 판단가 > 손절가가 아님 */
+  invalid: number;
+}
+
+export interface OutcomeLevelFill {
+  /** 서버가 한쪽이라도 채웠을 판단 수 (제외 판단은 빼고 센다) */
+  n: number;
+  /** 그중 판단 당시 기록이 아니라 나중에 저장된 일봉으로 계산한 수 */
+  backfilled: number;
+  reach: OutcomeFillReach;
+  reach_price_ok: OutcomeFillReach;
+  price_ok: OutcomeGroup;
+  price_fail: OutcomeGroup;
 }
 
 export interface OutcomeDevice {
@@ -1290,6 +1344,7 @@ export interface OutcomeStats {
     waiting: number;
     no_levels: number;
   };
+  level_fill: OutcomeLevelFill;
   missed: OutcomeExtreme[];
   avoided: OutcomeExtreme[];
   run: OutcomeRun;

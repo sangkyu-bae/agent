@@ -11,6 +11,7 @@ from decimal import Decimal
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy import null
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from src.domain.market_analysis.setting import MarketAnalysisSetting
 from src.infrastructure.market_analysis.models import MaSettingModel
@@ -455,3 +456,52 @@ async def test_level_candidates_mode_empty_column_falls_back_to_shadow(factory):
         row = (await session.execute(select(MaSettingModel))).scalars().one()
         row.level_candidates_mode = None  # 저장하지 않고 변환만 본다
         assert _to_setting(row).level_candidates_mode == "shadow"
+
+
+async def _saved_high_position(factory, **kw) -> MarketAnalysisSetting:
+    import dataclasses
+
+    from src.infrastructure.market_analysis.repositories import SessionSettingWriter
+
+    setting = dataclasses.replace(MarketAnalysisSetting.defaults(), **kw)
+    writer = SessionSettingWriter(factory, MagicMock())
+    await writer.save(setting, updated_by="7", request_id="r")
+    async with factory() as session:
+        return await SettingRepository(session, MagicMock()).get("r")
+
+
+async def test_high_position_round_trip_keeps_empty_apart_from_default(factory):
+    """ma-high-position §3.2 S1 — {} 는 '모든 체제 판정 안 함', NULL 만 기본값."""
+    default = MarketAnalysisSetting.defaults().high_position_by_regime
+    got = await _saved_high_position(factory)
+    assert (got.high_position_mode, got.high_position_by_regime) == ("shadow", default)
+    got = await _saved_high_position(
+        factory,
+        high_position_mode="live",
+        high_position_by_regime={"neutral": Decimal("65.5")},
+    )
+    assert got.high_position_mode == "live"
+    assert got.high_position_by_regime == {"neutral": Decimal("65.5")}
+    got = await _saved_high_position(factory, high_position_by_regime={})
+    assert got.high_position_by_regime == {}
+
+
+@pytest.mark.parametrize(
+    "stored",
+    # V125 직후 행은 SQL NULL — 열에 None 을 넣으면 JSON 'null' 이 저장돼 다른 경우다
+    [null(), None, ["neutral"], "70", {"neutral": "65", "bear": "깨짐"}],
+    ids=["sql-null", "json-null", "list", "text", "one-broken"],
+)
+async def test_high_position_null_and_broken_values(factory, stored):
+    from sqlalchemy import update
+
+    await _saved_high_position(factory, high_position_by_regime={})
+    async with factory() as session:
+        await session.execute(
+            update(MaSettingModel).values(high_position_by_regime=stored)
+        )
+        await session.commit()
+        got = await SettingRepository(session, MagicMock()).get("r")
+    default = MarketAnalysisSetting.defaults().high_position_by_regime
+    expected = {"neutral": Decimal("65")} if isinstance(stored, dict) else default
+    assert got.high_position_by_regime == expected

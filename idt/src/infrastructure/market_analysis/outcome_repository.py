@@ -4,6 +4,9 @@ Design Ref: ma-outcome-tracking §3.3, §3.4
 - 동시 실행은 active_key, 하루 한 번은 auto_date 의 UNIQUE 로 막는다.
 - 종료 처리는 running 인 행만 바꾼다 — 회수된 실행이 늦게 끝나도 새 선점은 그대로다.
 - application 을 import 하지 않는다 (값 타입은 domain).
+
+Design Ref: ma-level-fill-outcome §3.5 — 채움 값은 판단 당시 기록이 먼저고, 없으면
+저장된 소급 값이다. 소급분은 끝난 판단이어도 채움 측정 전이면 한 번 더 대상이 된다.
 """
 
 from __future__ import annotations
@@ -13,10 +16,15 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
+from src.domain.market_analysis.level_fill import (
+    FillLevels,
+    FillSource,
+    fill_from_record,
+)
 from src.domain.market_analysis.outcome import (
     HORIZONS,
     HorizonResult,
@@ -149,26 +157,23 @@ class OutcomeRepository:
     async def targets(self, request_id: str) -> list[TrackTarget]:
         """판단가가 있는 매수 판단 중 아직 끝나지 않은 것 (Plan FR-07)."""
         d, o = MaDecisionModel, MaDecisionOutcomeModel
+        unmeasured_backfill = and_(
+            o.status == OutcomeStatus.DONE.value,
+            o.fill_source == FillSource.BACKFILL.value,
+            o.fill_last_day.is_(None),
+        )
         stmt = (
-            select(
-                d.id,
-                d.symbol,
-                d.created_at,
-                d.price_at_decision,
-                d.target_price,
-                d.stop_loss,
-                MaReportModel.header_facts,
-                o.board,
-                o.base_date,
-                o.raw_close,
-                o.last_day,
-            )
+            select(*_TARGET_COLUMNS)
             .outerjoin(o, o.decision_id == d.id)
             .outerjoin(MaReportModel, MaReportModel.id == d.report_id)
             .where(
                 d.kind == "buy",
                 d.price_at_decision > 0,
-                or_(o.decision_id.is_(None), o.status == OutcomeStatus.TRACKING.value),
+                or_(
+                    o.decision_id.is_(None),
+                    o.status == OutcomeStatus.TRACKING.value,
+                    unmeasured_backfill,
+                ),
             )
             .order_by(d.id)
         )
@@ -298,6 +303,8 @@ def _outcome_row(
         base_date=None if o is None else o.base_date,
         horizons={} if o is None else _horizons(o),
         reach=None if o is None or o.reach is None else Reach(o.reach),
+        fill=_fill(d.gate, o),
+        fill_reach=(None if o is None or o.fill_reach is None else Reach(o.fill_reach)),
     )
 
 
@@ -315,6 +322,28 @@ def _run(r: MaOutcomeRunModel) -> dict[str, Any]:
     }
 
 
+# targets() 가 읽는 열 — _target 이 이름으로 꺼낸다.
+_TARGET_COLUMNS = (
+    MaDecisionModel.id,
+    MaDecisionModel.symbol,
+    MaDecisionModel.created_at,
+    MaDecisionModel.price_at_decision,
+    MaDecisionModel.target_price,
+    MaDecisionModel.stop_loss,
+    MaDecisionModel.gate,
+    MaReportModel.header_facts,
+    MaDecisionOutcomeModel.board,
+    MaDecisionOutcomeModel.base_date,
+    MaDecisionOutcomeModel.raw_close,
+    MaDecisionOutcomeModel.last_day,
+    MaDecisionOutcomeModel.fill_target,
+    MaDecisionOutcomeModel.fill_stop,
+    MaDecisionOutcomeModel.fill_source,
+    MaDecisionOutcomeModel.fill_price_ok,
+    MaDecisionOutcomeModel.fill_last_day,
+)
+
+
 def _target(r: Any) -> TrackTarget:
     return TrackTarget(
         subject=Subject(
@@ -329,6 +358,25 @@ def _target(r: Any) -> TrackTarget:
         base_date=r.base_date,
         raw_close=_dec(r.raw_close),
         last_day=r.last_day,
+        fill=_fill(r.gate, r),
+        fill_last_day=r.fill_last_day,
+    )
+
+
+def _fill(gate: Any, stored: Any) -> FillLevels | None:
+    """판단 당시 기록이 먼저다. 없으면 저장된 소급 값 (stored 는 fill_* 를 가진 행)."""
+    record = gate.get("level_candidates") if isinstance(gate, dict) else None
+    found = fill_from_record(record)
+    if found is not None or stored is None:
+        return found
+    if stored.fill_source != FillSource.BACKFILL.value:
+        return None
+    target, stop = _dec(stored.fill_target), _dec(stored.fill_stop)
+    if target is None and stop is None:
+        return None
+    ok = stored.fill_price_ok
+    return FillLevels(
+        target, stop, None if ok is None else bool(ok), FillSource.BACKFILL
     )
 
 
@@ -359,6 +407,7 @@ def _values(
         "status": draft.status.value,
         "status_reason": draft.status_reason,
         "updated_at": now,
+        **_fill_values(draft),
     }
     for h, r in ((h, outcome.horizons.get(h)) for h in HORIZONS):
         if r is None:
@@ -367,3 +416,18 @@ def _values(
         values[f"ret_{h}"], values[f"excess_{h}"] = r.ret, r.excess
         values[f"high_{h}"], values[f"low_{h}"] = r.high, r.low
     return values
+
+
+def _fill_values(draft: OutcomeDraft) -> dict[str, Any]:
+    """채움 열 (ma-level-fill-outcome §3.5). 채움이 없어도 측정한 날은 남긴다."""
+    fill, outcome = draft.fill, draft.outcome
+    reach = outcome.fill_reach
+    return {
+        "fill_target": None if fill is None else fill.target,
+        "fill_stop": None if fill is None else fill.stop,
+        "fill_source": None if fill is None else fill.source.value,
+        "fill_price_ok": None if fill is None else fill.price_ok,
+        "fill_reach": None if reach is None else reach.value,
+        "fill_reach_date": outcome.fill_reach_date,
+        "fill_last_day": draft.last_day,
+    }

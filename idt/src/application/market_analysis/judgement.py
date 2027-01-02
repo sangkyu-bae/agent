@@ -46,7 +46,15 @@ from src.application.market_analysis.extra_confirmation_check import (
 )
 from src.application.market_analysis.facts import judgement_params
 from src.application.market_analysis.fundamental_gate_check import (
+    FundamentalGateCheck,
     check_fundamental_gate,
+)
+from src.application.market_analysis.high_position_check import (
+    HighPositionCheck,
+    check_high_position,
+)
+from src.application.market_analysis.high_position_check import (
+    failed_check as high_failed_check,
 )
 from src.application.market_analysis.journal_recall_check import (
     JournalRecallCheck,
@@ -368,6 +376,102 @@ def verdict_reason(verdict: BuyVerdict) -> str | None:
     return codes or verdict.skip_reason
 
 
+# ── 진입부 묶음 (Design Ref: ma-high-position §2.2) ─────────────────────────
+
+
+@dataclass(frozen=True)
+class _EntryInput:
+    """진입부가 받는 재료 — 판단 결과와 판단 전에 끝낸 조회."""
+
+    target: AnalysisTarget
+    checked: _Reconciled
+    base: DecisionDraft
+    setting: MarketAnalysisSetting
+    regime: Regime
+    request_id: str
+    level_input: _LevelInput
+    reentry: ReentryCheck
+    recall: JournalRecallCheck
+    target_closes: Closes
+    smart_net_5d: int | None
+    level_bars: Sequence[LevelBar]
+
+
+@dataclass(frozen=True)
+class _Checks:
+    """판단 시점 게이트 묶음 — 게이트를 더할 때 여기에 넣는다.
+
+    사유 순서와 기록 키 순서는 저장 형식이다 (test_buy_entry_stages R1·R2).
+    """
+
+    reentry: ReentryCheck
+    fund: FundamentalGateCheck
+    recall: JournalRecallCheck
+    dist: DistributionCheck
+    xc: ExtraConfirmationCheck
+    corr: CorrelationCheck = CorrelationCheck()
+    high: HighPositionCheck = HighPositionCheck()
+
+    @property
+    def reasons(self) -> tuple[str, ...]:
+        """진입을 막는 사유 (live 만). 매매일지는 기록만 하므로 없다."""
+        return (
+            *self.reentry.reasons,
+            *self.fund.reasons,
+            *self.corr.reasons,
+            *self.dist.reasons,
+            *self.xc.reasons,
+            *self.high.reasons,
+        )
+
+    def gate(self) -> dict[str, Any]:
+        return {
+            **self.reentry.gate(),
+            **self.fund.gate(),
+            **self.recall.gate(),
+            **self.corr.gate(),
+            **self.dist.gate(),
+            **self.xc.gate(),
+            **self.high.gate(),
+        }
+
+
+@dataclass(frozen=True)
+class _EntryState:
+    """단계마다 채워지는 판정 재료 — 시세·보유는 잠금 안에서 채운다."""
+
+    checks: _Checks
+    macro: MacroAdjustment | None
+    legacy: MacroAdjustment | None
+    held: list[Position]
+    price: Decimal | None = None
+    levels: dict | None = None
+
+
+@dataclass(frozen=True)
+class _Decided:
+    draft: DecisionDraft
+    verdict: BuyVerdict
+    """가격 후보가 채운 뒤의 판단 (채우지 않았으면 원래 판단)."""
+    gate: GateResult
+    adjustment: int
+    """게이트에 실제로 쓴 브리프 보정 (live 가 아니면 0)."""
+
+
+def _entry_draft(e: _EntryInput) -> DecisionDraft:
+    verdict, sector = e.checked.verdict, e.target.sector
+    return _replace(
+        e.base,
+        score=verdict.score,
+        target_price=verdict.target_price,
+        stop_loss=verdict.stop_loss,
+        investment_period=verdict.investment_period,
+        sector=sector.name if sector else None,
+        sector_code=sector.code if sector and sector.name else None,
+        rationale=verdict.rationale[:RATIONALE_MAX] or None,
+    )
+
+
 class BuyJudgement:
     def __init__(
         self,
@@ -482,215 +586,219 @@ class BuyJudgement:
             setting.fundamental_server_mode,
         )
         await self._gate_and_enter(
-            target,
-            checked,
-            base,
-            setting,
-            regime,
-            request_id,
-            _level_input(target, result),
-            check_reentry(exits, setting, base.created_at),
-            recall,
-            getattr(result, "daily_closes", ()),
-            _smart_net_5d(result),
-            getattr(result, "level_bars", ()),
+            _EntryInput(
+                target=target,
+                checked=checked,
+                base=base,
+                setting=setting,
+                regime=regime,
+                request_id=request_id,
+                level_input=_level_input(target, result),
+                reentry=check_reentry(exits, setting, base.created_at),
+                recall=recall,
+                target_closes=getattr(result, "daily_closes", ()),
+                smart_net_5d=_smart_net_5d(result),
+                level_bars=getattr(result, "level_bars", ()),
+            )
         )
         return cost
 
-    async def _gate_and_enter(
-        self,
-        target: AnalysisTarget,
-        checked: _Reconciled,
-        base: DecisionDraft,
-        setting: MarketAnalysisSetting,
-        regime: Regime,
-        request_id: str,
-        level_input: _LevelInput | None = None,
-        reentry: ReentryCheck = ReentryCheck(),
-        recall: JournalRecallCheck = JournalRecallCheck(),
-        target_closes: Closes = (),
-        smart_net_5d: int | None = None,
-        level_bars: Sequence[LevelBar] = (),
-    ) -> None:
-        verdict = checked.verdict
-        sector = target.sector
-        # macro-sector-brief §3.3 — 보정은 off 가 아니면 늘 계산해 기록한다
-        macro = _macro_adjustment(target, checked, setting)
-        legacy = _macro_adjustment(target, checked, setting, legacy=True)
-        fund = check_fundamental_gate(verdict.fundamental_check, regime, setting)
-        dist = self._distribution(target, setting, request_id)
-        # ma-extra-confirmation §2.1 — 브리프 보정 코드와 5일 누적 순매수로 판정
-        xc = self._extra_confirmation(regime, smart_net_5d, macro, setting, request_id)
-        draft = _replace(
-            base,
-            score=verdict.score,
-            target_price=verdict.target_price,
-            stop_loss=verdict.stop_loss,
-            investment_period=verdict.investment_period,
-            sector=sector.name if sector else None,
-            sector_code=sector.code if sector and sector.name else None,
-            rationale=verdict.rationale[:RATIONALE_MAX] or None,
-        )
+    async def _gate_and_enter(self, e: _EntryInput) -> None:
+        """단계 순서: 잠금 전 판정 → 시세 → 게이트 → 진입 (ma-high-position §2.1).
+
+        보유 조회부터 포지션 연결까지 잠금 안에 둔다 — 마지막 슬롯을 두 번 쓰지 않게.
+        """
+        state = self._pre_checks(e)
+        draft = _entry_draft(e)
         async with self._entry_lock:
-            held = await self._positions.open_positions(request_id)
-            corr = await self._correlation(
-                target, target_closes, held, setting, request_id
-            )
-            quote = await self._tools.call(
-                source=ToolSource.KIS,
-                server_id=setting.kis_server_id or "",
-                tool="get_quote",
-                args={"symbol": target.symbol},
-                run_as_user_id=setting.run_as_user_id or "",
-                request_id=request_id,
-            )
-            price = None if quote.is_error else quote_price(quote.payload)
-            levels = self._levels(
-                verdict, price, setting, regime, level_input, request_id
-            )
-            if price is None:
-                _, sector_record = sector_check(sector, held, setting)
-                # Check M-3: 시세가 없어도 재검증 기록(F1~F4·신호 수·점수 상한)은 남긴다
-                draft = _replace(
-                    draft,
-                    gate={
-                        **checked.evidence,
-                        "sector": sector_record,
-                        **reentry.gate(),
-                        **fund.gate(),
-                        **recall.gate(),
-                        **corr.gate(),
-                        **dist.gate(),
-                        **xc.gate(),
-                        **_macro_gate(
-                            macro, setting, verdict.score, regime, legacy=legacy
-                        ),
-                        "levels": levels,
-                    },
-                )
-                await self._record(
-                    draft,
-                    skip_reason=_join(verdict_reason(verdict), "QUOTE_UNAVAILABLE"),
-                    request_id=request_id,
-                )
+            state = await self._quote_stage(e, state)
+            if state.price is None:
+                await self._record_no_quote(e, state, draft)
                 return
-            sector_reasons, sector_record = sector_check(sector, held, setting)
-            gate_args: dict[str, Any] = dict(
-                price=price,
-                regime=regime,
-                setting=setting,
-                open_positions=len(held),
-                already_held=any(p.symbol == target.symbol for p in held),
-                provisional=target.provisional,
-                momentum_count=checked.momentum_count,
-                trend_gate_hit=checked.trend_gate_hit,
-                sector_reasons=sector_reasons,
-                extra_reasons=(
-                    *reentry.reasons,
-                    *fund.reasons,
-                    *corr.reasons,
-                    *dist.reasons,
-                    *xc.reasons,
-                ),
-            )
-            # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
-            live = macro.value if macro and setting.macro_mode == BriefMode.LIVE else 0
-            # ma-missing-price-levels §2.2 — live 면 비운 쪽을 서버 후보로 채워 판정한다
-            lc = self._level_candidates(
-                verdict,
-                price,
-                level_bars,
-                setting,
-                lambda v: EntryGatePolicy.check(v, **gate_args, score_adjustment=live),
-                request_id,
-            )
-            verdict = lc.verdict
-            gate_args["extra_reasons"] = (*gate_args["extra_reasons"], *lc.reasons)
-            draft = _replace(
-                draft, target_price=verdict.target_price, stop_loss=verdict.stop_loss
-            )
-            gate = EntryGatePolicy.check(verdict, **gate_args, score_adjustment=live)
-            would = (
-                EntryGatePolicy.check(
-                    verdict, **gate_args, score_adjustment=macro.value
-                ).passed
-                if macro
-                else None
-            )
-            draft = _replace(
-                draft,
-                gate={
-                    **gate.to_dict(),
-                    **checked.evidence,
-                    "sector": sector_record,
-                    **reentry.gate(),
-                    **fund.gate(),
-                    **recall.gate(),
-                    **corr.gate(),
-                    **dist.gate(),
-                    **xc.gate(),
-                    **lc.gate(),
-                    **_macro_gate(
-                        macro,
-                        setting,
-                        verdict.score,
-                        regime,
-                        would,
-                        gate.passed,
-                        legacy=legacy,
-                    ),
-                    "levels": levels,
-                },
-                price_at_decision=price,
-            )
-            if not gate.passed:
+            decided = self._decide_gate(e, state, state.price, draft)
+            if not decided.gate.passed:
                 await self._record(
-                    draft,
+                    decided.draft,
                     skip_reason=_join(
-                        verdict_reason(verdict), "GATE: " + ", ".join(gate.reasons)
+                        verdict_reason(decided.verdict),
+                        "GATE: " + ", ".join(decided.gate.reasons),
                     ),
-                    request_id=request_id,
+                    request_id=e.request_id,
                 )
                 return
-            # ma-position-sizing §2.2 — 게이트 통과 뒤 비중 (shadow 는 기록만)
-            draft, weight = self._sized(
-                draft, verdict.score, live, regime, setting, target, request_id
-            )
-            decision_id = await self._decisions.add(
-                _replace(draft, decision="enter"), request_id
-            )
-            # Plan SC-4 재료: 진입가 = 판단 시점 현재가, 목표·손절 = 게이트를 통과한 값
-            try:
-                position_id = await self._positions.open_position(
-                    symbol=target.symbol,
-                    name=target.name,
-                    sector=draft.sector,
-                    sector_code=draft.sector_code,
-                    sector_source=sector.source if sector and sector.name else None,
-                    entry_price=price,
-                    entry_at=self._now_utc(),
-                    target_price=verdict.target_price or price,
-                    stop_loss=verdict.stop_loss or price,
-                    buy_decision_id=decision_id,
-                    request_id=request_id,
-                    slot_weight=weight,
-                )
-            except Exception as e:
-                # 중간 점검 M3: 포지션 없는 enter 판단을 남기지 않는다
-                await self._decisions.mark_entry_failed(
-                    decision_id=decision_id,
-                    reason=f"ENTRY_FAILED: {str(e)[:300]}",
-                    request_id=request_id,
-                )
-                raise
-            await self._decisions.link_position(
-                decision_id=decision_id, position_id=position_id, request_id=request_id
-            )
+            position_id = await self._enter(e, decided, state.price)
         self._logger.info(
             "market_analysis position opened",
-            request_id=request_id,
-            symbol=target.symbol,
+            request_id=e.request_id,
+            symbol=e.target.symbol,
             position_id=position_id,
+        )
+
+    def _pre_checks(self, e: _EntryInput) -> _EntryState:
+        """① 시세가 필요 없는 판정."""
+        # macro-sector-brief §3.3 — 보정은 off 가 아니면 늘 계산해 기록한다
+        macro = _macro_adjustment(e.target, e.checked, e.setting)
+        legacy = _macro_adjustment(e.target, e.checked, e.setting, legacy=True)
+        checks = _Checks(
+            reentry=e.reentry,
+            fund=check_fundamental_gate(
+                e.checked.verdict.fundamental_check, e.regime, e.setting
+            ),
+            recall=e.recall,
+            dist=self._distribution(e.target, e.setting, e.request_id),
+            # ma-extra-confirmation §2.1 — 브리프 보정 코드와 5일 누적 순매수로 판정
+            xc=self._extra_confirmation(
+                e.regime, e.smart_net_5d, macro, e.setting, e.request_id
+            ),
+        )
+        return _EntryState(checks=checks, macro=macro, legacy=legacy, held=[])
+
+    async def _quote_stage(self, e: _EntryInput, state: _EntryState) -> _EntryState:
+        """② 보유 → 동반 등락 → 시세 → 고점 대비 위치·가격 진단 (잠금 안)."""
+        held = await self._positions.open_positions(e.request_id)
+        corr = await self._correlation(
+            e.target, e.target_closes, held, e.setting, e.request_id
+        )
+        quote = await self._tools.call(
+            source=ToolSource.KIS,
+            server_id=e.setting.kis_server_id or "",
+            tool="get_quote",
+            args={"symbol": e.target.symbol},
+            run_as_user_id=e.setting.run_as_user_id or "",
+            request_id=e.request_id,
+        )
+        price = None if quote.is_error else quote_price(quote.payload)
+        return _replace(
+            state,
+            checks=_replace(
+                state.checks, corr=corr, high=self._high_position(e, price)
+            ),
+            held=held,
+            price=price,
+            levels=self._levels(
+                e.checked.verdict,
+                price,
+                e.setting,
+                e.regime,
+                e.level_input,
+                e.request_id,
+            ),
+        )
+
+    async def _record_no_quote(
+        self, e: _EntryInput, state: _EntryState, draft: DecisionDraft
+    ) -> None:
+        """Check M-3: 시세가 없어도 재검증 기록(F1~F4·신호 수·점수 상한)은 남긴다."""
+        verdict = e.checked.verdict
+        _, sector_record = sector_check(e.target.sector, state.held, e.setting)
+        gate = {
+            **e.checked.evidence,
+            "sector": sector_record,
+            **state.checks.gate(),
+            **_macro_gate(
+                state.macro, e.setting, verdict.score, e.regime, legacy=state.legacy
+            ),
+            "levels": state.levels,
+        }
+        await self._record(
+            _replace(draft, gate=gate),
+            skip_reason=_join(verdict_reason(verdict), "QUOTE_UNAVAILABLE"),
+            request_id=e.request_id,
+        )
+
+    def _decide_gate(
+        self, e: _EntryInput, state: _EntryState, price: Decimal, draft: DecisionDraft
+    ) -> _Decided:
+        """③ 가격 후보 → 진입 게이트 → 기록."""
+        sector_reasons, sector_record = sector_check(
+            e.target.sector, state.held, e.setting
+        )
+        args = _gate_args(e, state, price, sector_reasons)
+        macro = state.macro
+        # Plan SC-3: shadow 면 실제 게이트는 보정 0 — 결과가 브리프 없을 때와 같다
+        live = macro.value if macro and e.setting.macro_mode == BriefMode.LIVE else 0
+        # ma-missing-price-levels §2.2 — live 면 비운 쪽을 서버 후보로 채워 판정한다
+        lc = self._level_candidates(
+            e.checked.verdict,
+            price,
+            e.level_bars,
+            e.setting,
+            lambda v: EntryGatePolicy.check(v, **args, score_adjustment=live),
+            e.request_id,
+        )
+        final = {**args, "extra_reasons": (*args["extra_reasons"], *lc.reasons)}
+        gate = EntryGatePolicy.check(lc.verdict, **final, score_adjustment=live)
+        would = None
+        if macro:
+            would = EntryGatePolicy.check(
+                lc.verdict, **final, score_adjustment=macro.value
+            ).passed
+        record = _gate_record(e, state, lc, gate, would, sector_record)
+        draft = _replace(
+            draft,
+            target_price=lc.verdict.target_price,
+            stop_loss=lc.verdict.stop_loss,
+            gate=record,
+            price_at_decision=price,
+        )
+        return _Decided(draft, lc.verdict, gate, live)
+
+    async def _enter(self, e: _EntryInput, decided: _Decided, price: Decimal) -> int:
+        """④ 비중 → 판단 기록 → 포지션 → 연결. 포지션 실패는 판단을 되돌린다."""
+        # ma-position-sizing §2.2 — 게이트 통과 뒤 비중 (shadow 는 기록만)
+        draft, weight = self._sized(
+            decided.draft,
+            decided.verdict.score,
+            decided.adjustment,
+            e.regime,
+            e.setting,
+            e.target,
+            e.request_id,
+        )
+        decision_id = await self._decisions.add(
+            _replace(draft, decision="enter"), e.request_id
+        )
+        try:
+            position_id = await self._open_position(
+                e, decided, draft.sector, price, decision_id, weight
+            )
+        except Exception as exc:
+            # 중간 점검 M3: 포지션 없는 enter 판단을 남기지 않는다
+            await self._decisions.mark_entry_failed(
+                decision_id=decision_id,
+                reason=f"ENTRY_FAILED: {str(exc)[:300]}",
+                request_id=e.request_id,
+            )
+            raise
+        await self._decisions.link_position(
+            decision_id=decision_id, position_id=position_id, request_id=e.request_id
+        )
+        return position_id
+
+    async def _open_position(
+        self,
+        e: _EntryInput,
+        decided: _Decided,
+        sector_name: str | None,
+        price: Decimal,
+        decision_id: int,
+        weight: Decimal,
+    ) -> int:
+        """Plan SC-4 재료: 진입가 = 판단 시점 현재가, 목표·손절 = 게이트를 통과한 값."""
+        sector, verdict = e.target.sector, decided.verdict
+        return await self._positions.open_position(
+            symbol=e.target.symbol,
+            name=e.target.name,
+            sector=sector_name,
+            sector_code=decided.draft.sector_code,
+            sector_source=sector.source if sector and sector.name else None,
+            entry_price=price,
+            entry_at=self._now_utc(),
+            target_price=verdict.target_price or price,
+            stop_loss=verdict.stop_loss or price,
+            buy_decision_id=decision_id,
+            request_id=e.request_id,
+            slot_weight=weight,
         )
 
     def _sized(
@@ -824,6 +932,28 @@ class BuyJudgement:
                 request_id=request_id,
             )
             return xc_failed_check(regime.value, setting)
+
+    def _high_position(
+        self, e: _EntryInput, price: Decimal | None
+    ) -> HighPositionCheck:
+        """ma-high-position §6 — 판정 예외여도 기록은 남긴다(막지 않음)."""
+        facts, regime = e.level_input.facts, e.regime.value
+        try:
+            return check_high_position(
+                regime,
+                price,
+                facts.high_n if facts else None,
+                facts.high_n_bars if facts else None,
+                e.setting,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._logger.warning(
+                "market_analysis high position check failed",
+                exception=exc,
+                request_id=e.request_id,
+                symbol=e.target.symbol,
+            )
+            return high_failed_check(regime, e.setting)
 
     def _level_candidates(
         self,
@@ -980,6 +1110,52 @@ def _macro_adjustment(
         bottom_n=setting.macro_bottom_n,
         trend_gate_hit=checked.trend_gate_hit,
     )
+
+
+def _gate_args(
+    e: _EntryInput, state: _EntryState, price: Decimal, sector_reasons: Any
+) -> dict[str, Any]:
+    """EntryGatePolicy.check 인자 — 실제 판정과 가정 판정이 같은 값을 쓴다."""
+    return dict(
+        price=price,
+        regime=e.regime,
+        setting=e.setting,
+        open_positions=len(state.held),
+        already_held=any(p.symbol == e.target.symbol for p in state.held),
+        provisional=e.target.provisional,
+        momentum_count=e.checked.momentum_count,
+        trend_gate_hit=e.checked.trend_gate_hit,
+        sector_reasons=sector_reasons,
+        extra_reasons=state.checks.reasons,
+    )
+
+
+def _gate_record(
+    e: _EntryInput,
+    state: _EntryState,
+    lc: LevelCandidatesCheck,
+    gate: GateResult,
+    would_pass: bool | None,
+    sector_record: dict[str, Any],
+) -> dict[str, Any]:
+    """ma_decision.gate — 키 순서는 저장 형식이다 (test_buy_entry_stages R1)."""
+    return {
+        **gate.to_dict(),
+        **e.checked.evidence,
+        "sector": sector_record,
+        **state.checks.gate(),
+        **lc.gate(),
+        **_macro_gate(
+            state.macro,
+            e.setting,
+            lc.verdict.score,
+            e.regime,
+            would_pass,
+            gate.passed,
+            legacy=state.legacy,
+        ),
+        "levels": state.levels,
+    }
 
 
 def _macro_gate(

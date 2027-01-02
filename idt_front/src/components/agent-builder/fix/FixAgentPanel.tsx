@@ -97,10 +97,10 @@ const FixAgentPanel = ({ mode, form, models, onApplyDraft }: FixAgentPanelProps)
             models?.find((m) => m.model_name === form.model)?.id ?? null,
           temperature: form.temperature,
           // sub-agent-handoff-quality FR-09: 담당 설명을 실제 하위 구성과 맞춘다
-          sub_agents: form.subAgents.map(({ name, description }) => ({
-            name,
-            description,
-          })),
+          // sub-agent-reference-integrity §5.1: 삭제된 하위는 실행에서 빠지므로 담당이 아니다
+          sub_agents: form.subAgents
+            .filter((s) => !s.deleted)
+            .map(({ name, description }) => ({ name, description })),
         },
         history: history.length > 0 ? history : null,
         ...(clarify

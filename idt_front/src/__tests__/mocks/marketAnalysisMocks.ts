@@ -338,6 +338,8 @@ export const MA_SETTINGS: MarketAnalysisSettings = {
   extra_confirmation_mode: 'shadow',
   extra_confirmation_by_regime: { strong_bull: 0, bull: 0, neutral: 0, bear: 1, strong_bear: 1 },
   level_candidates_mode: 'shadow',
+  high_position_mode: 'shadow',
+  high_position_by_regime: { neutral: 70, bear: 70, strong_bear: 70 },
   fundamental_server_mode: 'shadow',
   position_sizing_mode: 'shadow',
   reduced_slot_weight: 0.5,
@@ -466,6 +468,14 @@ export const MA_OUTCOME_STATS: OutcomeStats = {
     },
   ],
   reach: { target: 5, stop: 9, both: 0, none: 0, waiting: 40, no_levels: 31 },
+  level_fill: {
+    n: 14,
+    backfilled: 12,
+    reach: { target: 6, stop: 3, both: 0, none: 1, waiting: 4, invalid: 0 },
+    reach_price_ok: { target: 1, stop: 0, both: 0, none: 0, waiting: 0, invalid: 0 },
+    price_ok: outcomeGroup('price_ok', { n: 1, median: 9.2, avg: 9.2, sample_short: true }),
+    price_fail: outcomeGroup('price_fail', { n: 11, median: -3.4, sample_short: true }),
+  },
   missed: [
     {
       decision_id: 1,

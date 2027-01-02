@@ -84,6 +84,8 @@ class JudgementParams:
     distribution_threshold: int = 5
     # ma-server-f1-f3 §3.2 — F3 성장성 ROE 문턱(%)
     min_roe_pct: Decimal = Decimal("5")
+    # ma-high-position §3.2 — 고점 대비 위치를 판정할 최소 일봉 수
+    high_position_min_bars: int = 200
 
     @classmethod
     def keys(cls) -> frozenset[str]:
@@ -130,6 +132,8 @@ _RANGES: dict[str, tuple[Decimal | int, Decimal | int]] = {
     "distribution_window": (10, 60),
     "distribution_threshold": (1, 15),
     "min_roe_pct": (Decimal("0"), Decimal("100")),
+    # 사전 수집이 250봉이라 그보다 크면 늘 '봉 부족'이 된다
+    "high_position_min_bars": (60, 250),
 }
 
 

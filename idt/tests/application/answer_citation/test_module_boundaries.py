@@ -25,7 +25,8 @@ _PREFIXES = (
 # 패키지 밖에서 answer_citation 을 import 하는 파일 — 조립 모듈 하나뿐이다.
 _DECLARED_CONSUMERS = {"api/answer_citation_di.py"}
 _DI_MODULE = "src.api.answer_citation_di"
-_DI_CONSUMERS = {"api/main.py"}
+# runtime_di 는 근거 서비스에 enricher 를 주입한다 (main-di-split §2.3).
+_DI_CONSUMERS = {"api/main.py", "api/runtime_di.py"}
 _DOMAIN_ALLOWED = (
     "src.domain.answer_citation",
     "src.domain.hallucination.citation_check",
@@ -75,7 +76,7 @@ def test_only_di_module_imports_answer_citation():
     assert users == _DECLARED_CONSUMERS
 
 
-def test_only_main_imports_di_module():
+def test_only_declared_files_import_di_module():
     users = {
         _rel(p)
         for p in _py_files(_SRC)

@@ -111,6 +111,23 @@ describe('AgentWorkspacePage', () => {
     expect(screen.getByText('요약 전문가')).toBeInTheDocument();
   });
 
+  it('서브에이전트 섹션: 삭제된 하위는 이름 뒤에 표시한다 (sub-agent-reference-integrity §5.1)', async () => {
+    useRichAgentDetail({
+      workers: [
+        {
+          tool_id: 'sub', worker_id: 'w-2', description: '보조 분석',
+          sort_order: 2, tool_config: null, worker_type: 'sub_agent',
+          ref_agent_id: 'agent-9', ref_agent_name: '요약 전문가', ref_agent_deleted: true,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('문서 분석가');
+    await user.click(screen.getByRole('button', { name: /서브에이전트/ }));
+    expect(screen.getByText('요약 전문가 (삭제됨)')).toBeInTheDocument();
+  });
+
   it('서브에이전트 0건이면 "없음"을 표시한다', async () => {
     const user = userEvent.setup();
     renderPage(); // 기본 핸들러 — sub_agent 워커 없음

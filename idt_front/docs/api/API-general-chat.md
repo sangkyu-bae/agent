@@ -29,7 +29,7 @@
 | MCP 등록 도구 | DB에 등록된 MCP 서버 도구 동적 로드 |
 
 **대화 메모리 정책**
-- `user_id` + `session_id` 단위로 멀티턴 대화 유지
+- 로그인한 사용자의 `session_id` 단위로 멀티턴 대화 유지. 사용자는 토큰으로 정하며, 본문에 `user_id`를 넣어도 무시합니다
 - 대화 턴이 **6개를 초과**하면 이전 턴을 자동 요약
 - 요약 이후에는 **요약본 + 최근 3턴**만 컨텍스트로 사용
 
@@ -39,7 +39,6 @@
 
 ```json
 {
-  "user_id": "user-abc123",
   "session_id": "550e8400-e29b-41d4-a716-446655440000",
   "message": "2024년 금융 정책 변경사항을 알려줘",
   "top_k": 5
@@ -48,7 +47,6 @@
 
 | 필드 | 타입 | 필수 | 기본값 | 설명 |
 |------|------|------|--------|------|
-| `user_id` | string | ✅ | — | 요청 사용자 ID |
 | `session_id` | string \| null | ❌ | null | 대화 세션 ID. 생략 시 서버에서 UUID 신규 발급 |
 | `message` | string | ✅ | — | 사용자 질문 메시지 |
 | `top_k` | integer | ❌ | `5` | 내부 문서 검색 결과 수 |
@@ -78,7 +76,7 @@
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `user_id` | string | 요청 사용자 ID |
+| `user_id` | string | 로그인한 사용자 ID |
 | `session_id` | string | 대화 세션 ID (신규 발급 또는 요청 값 그대로 반환) |
 | `answer` | string | 에이전트 생성 답변 |
 | `tools_used` | string[] | 이번 응답에서 에이전트가 사용한 도구 목록 |
@@ -102,7 +100,7 @@
 | 코드 | 설명 |
 |------|------|
 | `401` | 인증 실패 — 토큰 없음 또는 만료 |
-| `422` | 요청 유효성 검사 실패 (`user_id` 또는 `message` 누락 등) |
+| `422` | 요청 유효성 검사 실패 (`message` 누락 등) |
 
 ```json
 // 401
@@ -122,7 +120,6 @@ curl -X POST http://localhost:8000/api/v1/chat \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id": "user-abc123",
     "message": "2024년 금융 정책 변경사항을 알려줘",
     "top_k": 5
   }'
@@ -134,7 +131,6 @@ curl -X POST http://localhost:8000/api/v1/chat \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id": "user-abc123",
     "session_id": "550e8400-e29b-41d4-a716-446655440000",
     "message": "방금 말한 내용 중 가계대출 부분을 더 자세히 설명해줘"
   }'

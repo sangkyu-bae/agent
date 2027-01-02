@@ -13,6 +13,8 @@ interface ConfirmDialogProps {
   onCancel?: () => void;
   onConfirm: () => void;
   isPending?: boolean;
+  /** 확인 버튼만 막는다. 처리 중 표시는 켜지 않는다. */
+  confirmDisabled?: boolean;
   error?: string | null;
 }
 
@@ -33,6 +35,7 @@ const ConfirmDialog = ({
   onCancel,
   onConfirm,
   isPending = false,
+  confirmDisabled = false,
   error = null,
 }: ConfirmDialogProps) => {
   if (!isOpen) return null;
@@ -51,7 +54,7 @@ const ConfirmDialog = ({
           </button>
           <button
             onClick={onConfirm}
-            disabled={isPending}
+            disabled={isPending || confirmDisabled}
             className={`flex items-center justify-center rounded-xl border bg-white px-4 py-2.5 text-[13.5px] font-medium transition-all active:scale-95 disabled:opacity-50 ${VARIANT_STYLES[variant]}`}
           >
             {isPending ? (

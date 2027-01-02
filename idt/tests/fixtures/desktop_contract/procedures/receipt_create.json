@@ -1,0 +1,18 @@
+{
+  "target": { "process": "PracticeApp", "window": "고객 관리" },
+  "params": [
+    { "name": "customer_no", "label": "고객번호", "type": "string", "pattern": "C[0-9]{4}", "required": true, "must_appear": true },
+    { "name": "category", "label": "접수 종류", "type": "enum", "options": ["문의", "민원", "서류"], "required": true },
+    { "name": "receipt_date", "label": "접수일", "type": "date", "required": true }
+  ],
+  "steps": [
+    { "op": "invoke", "target": { "automation_id": "btnOpenReceipt" } },
+    { "op": "window", "window": "접수 입력" },
+    { "op": "set_value", "target": { "automation_id": "txtReceiptCustomerNo" }, "value": "{customer_no}" },
+    { "op": "select", "target": { "automation_id": "cboCategory" }, "item": "{category}" },
+    { "op": "set_value", "target": { "automation_id": "txtReceiptDate" }, "value": "{receipt_date}" },
+    { "op": "expect", "target": { "automation_id": "txtReceiptCustomerNo" }, "equals": "{customer_no}" },
+    { "op": "invoke", "target": { "automation_id": "btnRegister" }, "confirm": true },
+    { "op": "expect", "target": { "automation_id": "lblReceiptStatus" }, "equals": "등록되었습니다" }
+  ]
+}

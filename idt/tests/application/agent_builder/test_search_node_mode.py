@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
+
 import pytest
 
 from src.application.agent_builder.workflow_compiler import (
@@ -146,3 +148,21 @@ def test_config_default_mode_is_legacy():
     **선언된 기본값**을 검사한다 — 환경이 아니라 코드를 검증하기 위함.
     """
     assert Settings.model_fields["search_pipeline_mode"].default == LEGACY_SEARCH_MODE
+
+
+# ── web-search-freshness D-10: 기준 날짜 전달 ───────────────────
+
+
+def test_local_today_uses_agent_timezone():
+    """UTC 저녁은 한국의 다음 날 — 당일 기준일을 미래로 오인하지 않는다."""
+    compiler = _compiler(DEEP_SEARCH_MODE)
+    compiler._agent_timezone = "Asia/Seoul"
+    now = datetime(2026, 11, 28, 20, 0, tzinfo=UTC)
+    assert compiler._local_today(now) == date(2026, 11, 29)
+
+
+@pytest.mark.parametrize("tz", [None, "Nowhere/Bad"])
+def test_local_today_is_none_without_valid_timezone(tz):
+    compiler = _compiler(DEEP_SEARCH_MODE)
+    compiler._agent_timezone = tz
+    assert compiler._local_today() is None

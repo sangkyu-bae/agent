@@ -3,14 +3,15 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 
 import { useAgentDetail } from '@/hooks/useAgentStore';
+import { subAgentLabel } from '@/utils/subAgentReference';
 import { useAgentSkills } from '@/hooks/useAgentSkills';
 import { useToolCatalog } from '@/hooks/useToolCatalog';
 import { useWikiTree } from '@/hooks/useWiki';
 import { mapDraftToolIdsToCatalog } from '@/utils/draftToolMapping';
 import { buildAgentEditPath } from '@/utils/agentEditLink';
+import { gfmPlugin } from '@/utils/markdownPlugins';
 import type { AgentDetail, WorkerInfo } from '@/types/agentStore';
 
 type SectionKey = 'prompt' | 'tools' | 'subAgents' | 'skills' | 'knowledge' | 'info';
@@ -100,7 +101,7 @@ const SubAgentsSection = ({ workers }: { workers: WorkerInfo[] }) => {
       {subAgents.map((w) => (
         <li key={w.worker_id} className="rounded-2xl border border-zinc-200 bg-white p-4">
           <p className="text-sm font-medium text-zinc-800">
-            {w.ref_agent_name ?? w.description}
+            {subAgentLabel(w.ref_agent_name ?? w.description, w.ref_agent_deleted)}
           </p>
           <p className="mt-0.5 text-[12px] text-zinc-400">{w.description}</p>
         </li>
@@ -242,7 +243,7 @@ const AgentWorkspacePage = () => {
           <div className="mx-auto max-w-3xl px-6 py-6">
             {section === 'prompt' && (
               <div className="prose prose-sm max-w-none rounded-2xl border border-zinc-200 bg-white p-5 text-[14px] leading-6 text-zinc-800">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                <ReactMarkdown remarkPlugins={[gfmPlugin]}>
                   {agent.system_prompt}
                 </ReactMarkdown>
               </div>

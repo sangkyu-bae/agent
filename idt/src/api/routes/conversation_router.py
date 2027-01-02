@@ -5,15 +5,16 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from src.application.conversation.use_case import ConversationUseCase
+from src.domain.auth.entities import User
 from src.domain.conversation.schemas import ConversationChatRequest
+from src.interfaces.dependencies.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/conversation", tags=["conversation"])
 
 
 class ConversationAPIRequest(BaseModel):
-    """대화 질의 API 요청 스키마."""
+    """대화 질의 API 요청 스키마. 사용자는 토큰으로 정하므로 받지 않는다."""
 
-    user_id: str = Field(..., description="사용자 ID")
     session_id: str = Field(..., description="세션 ID")
     message: str = Field(..., description="사용자 메시지")
 
@@ -36,6 +37,7 @@ def get_conversation_use_case() -> ConversationUseCase:
 @router.post("/chat", response_model=ConversationAPIResponse)
 async def conversation_chat(
     request: ConversationAPIRequest,
+    current_user: User = Depends(get_current_user),
     use_case: ConversationUseCase = Depends(get_conversation_use_case),
 ) -> ConversationAPIResponse:
     """Multi-Turn 대화 메모리 관리 API.
@@ -44,7 +46,8 @@ async def conversation_chat(
     (요약본 + 최근 3턴)만 컨텍스트로 사용하여 LLM 답변을 생성합니다.
 
     Args:
-        request: 사용자 ID, 세션 ID, 메시지.
+        request: 세션 ID, 메시지.
+        current_user: 토큰의 사용자. 이 사용자의 대화만 읽고 저장한다.
         use_case: 주입된 ConversationUseCase.
 
     Returns:
@@ -52,7 +55,7 @@ async def conversation_chat(
     """
     request_id = str(uuid.uuid4())
     domain_request = ConversationChatRequest(
-        user_id=request.user_id,
+        user_id=str(current_user.id),
         session_id=request.session_id,
         message=request.message,
     )

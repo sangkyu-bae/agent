@@ -283,6 +283,21 @@ class MaSettingModel(Base):
         default="shadow",
         comment="가격 후보 모드 off|shadow|live",
     )
+    # ma-high-position §3.3 (V125)
+    high_position_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        default="shadow",
+        comment="고점 대비 위치 모드 off|shadow|live",
+    )
+    high_position_by_regime: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+        comment=(
+            "체제별 고점 대비 최소 비율(%) {체제: 값} "
+            "(NULL이면 기본값, 없는 체제는 판정 안 함)"
+        ),
+    )
     # ma-regime-price-limits §3.2 (V116)
     min_rr_by_regime: Mapped[dict | None] = mapped_column(
         JSON,
@@ -405,6 +420,9 @@ class MaRoundItemModel(Base):
         String(16),
         nullable=False,
         comment="queued|analyzing|done|failed|over_cap|duplicate|held",
+    )
+    volume: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, comment="선별 때 쓴 순위 거래량 (모르면 NULL)"
     )
     error: Mapped[str | None] = mapped_column(
         String(500), nullable=True, comment="실패 사유"
@@ -997,6 +1015,30 @@ class MaDecisionOutcomeModel(Base):
     )
     reach_date: Mapped[date | None] = mapped_column(
         Date, nullable=True, comment="닿은 거래일"
+    )
+    # ma-level-fill-outcome §3.3 (V124) — 판단 값과 따로 둔다
+    fill_target: Mapped[Decimal | None] = mapped_column(
+        _PRICE, nullable=True, comment="서버가 채웠을 목표가 (채우지 않았으면 NULL)"
+    )
+    fill_stop: Mapped[Decimal | None] = mapped_column(
+        _PRICE, nullable=True, comment="서버가 채웠을 손절가 (채우지 않았으면 NULL)"
+    )
+    fill_source: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, comment="채움 값 출처 gate|backfill"
+    )
+    fill_price_ok: Mapped[bool | None] = mapped_column(
+        Boolean, nullable=True, comment="채운 값이 가격 조건을 통과했는가"
+    )
+    fill_reach: Mapped[str | None] = mapped_column(
+        String(8),
+        nullable=True,
+        comment="채운 가격 기준 먼저 닿은 쪽 target|stop|both|none",
+    )
+    fill_reach_date: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="채운 가격 기준 닿은 거래일"
+    )
+    fill_last_day: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="채움 측정이 반영한 최근 거래일"
     )
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, comment="tracking|done|excluded"

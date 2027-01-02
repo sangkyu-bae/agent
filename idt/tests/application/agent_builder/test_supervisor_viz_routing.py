@@ -120,6 +120,18 @@ class TestVizIntentForceWorker:
         )
         assert _hooks().force_worker(state) is None
 
+    def test_viz_force_unchanged_when_already_forced(self):
+        """attachment-force-once T6: 시각화 트리거는 이미 강제한 뒤에도 유효하다."""
+        state = _make_state(
+            messages=[
+                {"role": "user", "content": VIZ_QUESTION},
+                _search_msg(),
+            ],
+            forced_worker="data_analysis",
+            last_worker_id="search_w",
+        )
+        assert _hooks().force_worker(state) == "data_analysis"
+
     def test_tc5_no_force_when_visualization_done(self):
         state = _make_state(
             messages=[

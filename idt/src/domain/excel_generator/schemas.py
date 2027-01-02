@@ -62,6 +62,8 @@ class TableComputeResult:
     sheets: tuple[SmallSheet, ...]
     cut_sheets: tuple[str, ...] = ()
     total_rows: dict[str, int] = field(default_factory=dict)
+    # excel-join-reject-surface §3.6: 제외 파일·거부 사유·연결 메모
+    notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

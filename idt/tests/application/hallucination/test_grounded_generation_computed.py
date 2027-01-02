@@ -77,3 +77,32 @@ class TestMarkerContract:  # T-9
     def test_결과_시트_렌더_머리말이_domain_상수(self):
         sheet = SimpleNamespace(name="s", columns=("a",), rows=(("1",),))
         assert _render_small_sheets([sheet])[0] == RESULT_SHEET_MARKER
+
+
+class TestTableComputeNotes:
+    """excel-join-reject-surface §3.6 (T9): 메모는 계산 블록 밖(빈 줄 뒤)에 ⚠️ 줄로."""
+
+    def _result(self, notes):
+        sheet = SimpleNamespace(name="s", columns=("a",), rows=(("1,234",),))
+        return SimpleNamespace(
+            sheets=(sheet,), cut_sheets=(), total_rows={}, notes=notes,
+        )
+
+    def test_notes_after_blank_line_with_mark(self):
+        from src.domain.hallucination.computed_values import computed_numbers
+
+        text = _render_table_compute(
+            self._result(("처음 계획한 연산은 실행하지 않았습니다 — 5,678행",)),
+        )
+        block, _, tail = text.partition("\n\n")
+        assert tail == "⚠️ 처음 계획한 연산은 실행하지 않았습니다 — 5,678행"
+        assert block.splitlines()[0] == TABLE_COMPUTE_MARKER
+        # 메모 안 숫자는 계산 값으로 세지 않는다
+        assert computed_numbers(text) == frozenset({"1234"})
+
+    def test_no_notes_output_unchanged(self):
+        with_empty = _render_table_compute(self._result(()))
+        sheet = SimpleNamespace(name="s", columns=("a",), rows=(("1,234",),))
+        legacy = SimpleNamespace(sheets=(sheet,), cut_sheets=(), total_rows={})
+        assert with_empty == _render_table_compute(legacy)
+        assert "\n\n" not in with_empty

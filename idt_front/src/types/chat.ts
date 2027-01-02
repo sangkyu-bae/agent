@@ -52,6 +52,8 @@ export interface DocumentSource {
   viewer?: SourceViewerRef | null;
   /** answer-citation-verification §4.2 — 인용 검증 결과(문서 칩 전용). 없으면 기존 칩 렌더 */
   citation?: SourceCitationInfo | null;
+  /** web-search-freshness §4.3 — 답변 재료로 쓴 웹 자료인가(kind=web 전용). 없거나 null 이면 구분 정보 없음 */
+  used?: boolean | null;
 }
 
 /** GET /api/v1/conversations/agents/{agent_id}/sessions/{session_id}/sources 응답 */
@@ -81,6 +83,8 @@ export interface Message {
   toolTrace?: ToolTrace;
   /** tool-access-control FR-11 — 권한이 없어 뺀 도구 (실시간 답변에만 존재, 히스토리 재조회 시 없음) */
   excludedTools?: import('./toolAccess').ExcludedTool[];
+  /** sub-agent-reference-integrity FR-05 — 삭제되어 뺀 하위 에이전트 이름 (실시간 답변에만 존재, 히스토리 재조회 시 없음) */
+  missingSubAgents?: string[];
   /** agent-token-limit D11 — 한도 도달 사유 (실시간 답변에만 존재, 히스토리 재조회 시 없음) */
   limitReason?: import('./websocket').LimitReason;
 }
@@ -115,7 +119,6 @@ export interface SendMessageResponse {
 
 /** CONV-001: POST /api/v1/conversation/chat 요청 */
 export interface ConversationChatRequest {
-  user_id: string;
   session_id: string;
   message: string;
 }
@@ -131,7 +134,6 @@ export interface ConversationChatResponse {
 
 /** CHAT-001: POST /api/v1/chat 요청 */
 export interface GeneralChatRequest {
-  user_id: string;
   session_id?: string;
   message: string;
   top_k?: number;

@@ -2,6 +2,7 @@
 
 > **태그**: `conversation`
 > **Base Path**: `/api/v1/conversation`
+> **인증**: `Authorization: Bearer {token}` 필수 (없거나 유효하지 않으면 401)
 
 ---
 
@@ -43,7 +44,6 @@
 
 ```json
 {
-  "user_id": "user_001",
   "session_id": "session_abc123",
   "message": "기준금리 인상이 대출 금리에 어떤 영향을 미치나요?"
 }
@@ -51,7 +51,6 @@
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `user_id` | string | ✅ | 사용자 ID |
 | `session_id` | string | ✅ | 대화 세션 ID (같은 세션 = 같은 대화) |
 | `message` | string | ✅ | 사용자 메시지 |
 
@@ -59,7 +58,7 @@
 
 - **같은 대화를 이어가려면**: 동일한 `session_id` 사용
 - **새 대화를 시작하려면**: 새 `session_id` 사용 (예: UUID 생성)
-- 여러 사용자가 독립된 대화를 가지려면: `user_id + session_id` 조합으로 구분
+- 대화는 로그인한 사용자별로 구분됩니다. 사용자는 토큰으로 정하며, 본문에 `user_id`를 넣어도 무시합니다
 
 #### 응답 (200 OK)
 
@@ -84,18 +83,18 @@
 ```bash
 # 첫 번째 메시지
 curl -X POST "http://localhost:8000/api/v1/conversation/chat" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id": "user_001",
     "session_id": "session_001",
     "message": "금리가 뭔가요?"
   }'
 
 # 대화 이어가기 (같은 session_id)
 curl -X POST "http://localhost:8000/api/v1/conversation/chat" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id": "user_001",
     "session_id": "session_001",
     "message": "방금 설명한 금리가 높아지면 어떤 일이 생기나요?"
   }'

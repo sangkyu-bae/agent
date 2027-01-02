@@ -638,6 +638,32 @@ def test_extra_confirmation_in_settings():
     assert res.status_code == 422
 
 
+def test_high_position_in_settings():
+    """ma-high-position §4 S4 — 조회는 숫자, 빠지면 기본값, {} 는 그대로 전달."""
+    client, api = _client()
+    body = client.get(f"{BASE}/settings").json()
+    assert body["high_position_mode"] == "shadow"
+    assert body["high_position_by_regime"] == {
+        "neutral": 70.0,
+        "bear": 70.0,
+        "strong_bear": 70.0,
+    }
+
+    def saved(**kw):
+        client.put(f"{BASE}/settings", json={**SETTINGS_BODY, **kw})
+        return api.update_settings.execute.call_args.args[0]
+
+    assert set(saved().high_position_by_regime) == {"neutral", "bear", "strong_bear"}
+    assert saved(high_position_by_regime={}).high_position_by_regime == {}
+    s = saved(high_position_mode="live", high_position_by_regime={"bear": 62.5})
+    assert s.high_position_mode == "live"
+    assert s.high_position_by_regime == {"bear": Decimal("62.5")}
+    res = client.put(
+        f"{BASE}/settings", json={**SETTINGS_BODY, "high_position_mode": "on"}
+    )
+    assert res.status_code == 422
+
+
 # ── ma-outcome-tracking §4.2 · §4.3 (A1~A3) ────────────────────────────────
 
 

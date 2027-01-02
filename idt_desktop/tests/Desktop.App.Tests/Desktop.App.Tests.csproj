@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <None Include="..\..\..\idt\tests\fixtures\desktop_contract\**\*.json" LinkBase="contract" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\Desktop.Core.Tests\Fakes.cs" Link="CoreFakes.cs" />
+    <ProjectReference Include="..\..\src\Desktop.App\Desktop.App.csproj" />
+  </ItemGroup>
+</Project>

@@ -12,6 +12,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
 
+from src.domain.market_analysis.level_fill import FillLevels
 from src.domain.market_analysis.outcome import Outcome, OutcomeStatus, Subject
 from src.domain.market_analysis.round import RoundSchedulePolicy
 
@@ -40,6 +41,9 @@ class TrackTarget:
     base_date: date | None = None
     raw_close: Decimal | None = None
     last_day: date | None = None
+    fill: FillLevels | None = None
+    """서버가 채웠을 가격 (ma-level-fill-outcome §3.4). 없으면 채움 측정을 안 한다."""
+    fill_last_day: date | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,7 @@ class OutcomeDraft:
     outcome: Outcome
     status: OutcomeStatus
     status_reason: str | None = None
+    fill: FillLevels | None = None
 
 
 @dataclass(frozen=True)

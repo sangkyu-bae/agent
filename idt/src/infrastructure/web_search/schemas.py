@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+TimeRange = Literal["day", "week", "month", "year"]
+
 
 class TavilySearchInput(BaseModel):
     """Input schema for Tavily search tool.
@@ -34,4 +36,16 @@ class TavilySearchInput(BaseModel):
         default=None,
         description="Number of days to search back (only for 'news' topic)",
         ge=1,
+    )
+
+
+class TavilyAgentSearchInput(TavilySearchInput):
+    """에이전트 전용 입력 — 기간 조건을 추가한다 (web-search-freshness D-08).
+
+    일반 채팅은 LLM이 스키마를 직접 보므로 기본 스키마에는 넣지 않는다.
+    """
+
+    time_range: TimeRange | None = Field(
+        default=None,
+        description="Only return results from this recent period",
     )

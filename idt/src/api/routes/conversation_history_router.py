@@ -1,14 +1,19 @@
-"""Conversation History API: 저장된 대화 세션/메시지 조회 (CHAT-HIST-001)."""
+"""Conversation History API: 저장된 대화 세션/메시지 조회 (CHAT-HIST-001).
+
+본인 기록만 조회한다. user_id 쿼리는 받지 않고 토큰의 current_user.id 로 고정한다.
+"""
 import uuid
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from src.application.conversation.history_use_case import (
     ConversationHistoryUseCase,
 )
+from src.domain.auth.entities import User
+from src.interfaces.dependencies.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/conversations", tags=["conversation-history"])
 
@@ -90,12 +95,14 @@ def get_history_use_case() -> ConversationHistoryUseCase:
 
 @router.get("/sessions", response_model=SessionListAPIResponse)
 async def get_sessions(
-    user_id: str = Query(..., description="사용자 ID"),
+    current_user: User = Depends(get_current_user),
     use_case: ConversationHistoryUseCase = Depends(get_history_use_case),
 ) -> SessionListAPIResponse:
     """사용자의 전체 세션 목록을 최신순으로 반환."""
     request_id = str(uuid.uuid4())
-    result = await use_case.get_sessions(user_id=user_id, request_id=request_id)
+    result = await use_case.get_sessions(
+        user_id=str(current_user.id), request_id=request_id
+    )
     return SessionListAPIResponse(
         user_id=result.user_id,
         sessions=[
@@ -116,13 +123,13 @@ async def get_sessions(
 )
 async def get_messages(
     session_id: str,
-    user_id: str = Query(..., description="사용자 ID"),
+    current_user: User = Depends(get_current_user),
     use_case: ConversationHistoryUseCase = Depends(get_history_use_case),
 ) -> MessageListAPIResponse:
     """특정 세션의 전체 메시지를 turn_index 오름차순으로 반환."""
     request_id = str(uuid.uuid4())
     result = await use_case.get_messages(
-        user_id=user_id, session_id=session_id, request_id=request_id
+        user_id=str(current_user.id), session_id=session_id, request_id=request_id
     )
     return MessageListAPIResponse(
         user_id=result.user_id,
@@ -143,13 +150,13 @@ async def get_messages(
 
 @router.get("/agents", response_model=AgentListAPIResponse)
 async def get_agents(
-    user_id: str = Query(..., description="사용자 ID"),
+    current_user: User = Depends(get_current_user),
     use_case: ConversationHistoryUseCase = Depends(get_history_use_case),
 ) -> AgentListAPIResponse:
     """대화 기록이 있는 에이전트 목록."""
     request_id = str(uuid.uuid4())
     result = await use_case.get_agents_with_history(
-        user_id=user_id, request_id=request_id
+        user_id=str(current_user.id), request_id=request_id
     )
     return AgentListAPIResponse(
         user_id=result.user_id,
@@ -171,13 +178,13 @@ async def get_agents(
 )
 async def get_agent_sessions(
     agent_id: str,
-    user_id: str = Query(..., description="사용자 ID"),
+    current_user: User = Depends(get_current_user),
     use_case: ConversationHistoryUseCase = Depends(get_history_use_case),
 ) -> AgentSessionListAPIResponse:
     """에이전트별 세션 목록."""
     request_id = str(uuid.uuid4())
     result = await use_case.get_sessions_by_agent(
-        user_id=user_id, agent_id=agent_id, request_id=request_id
+        user_id=str(current_user.id), agent_id=agent_id, request_id=request_id
     )
     return AgentSessionListAPIResponse(
         user_id=result.user_id,
@@ -201,13 +208,13 @@ async def get_agent_sessions(
 async def get_agent_session_messages(
     agent_id: str,
     session_id: str,
-    user_id: str = Query(..., description="사용자 ID"),
+    current_user: User = Depends(get_current_user),
     use_case: ConversationHistoryUseCase = Depends(get_history_use_case),
 ) -> AgentMessageListAPIResponse:
     """에이전트 세션의 메시지 목록."""
     request_id = str(uuid.uuid4())
     result = await use_case.get_messages_by_agent(
-        user_id=user_id,
+        user_id=str(current_user.id),
         agent_id=agent_id,
         session_id=session_id,
         request_id=request_id,
