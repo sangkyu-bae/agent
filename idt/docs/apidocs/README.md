@@ -2,7 +2,7 @@
 
 > **Base URL**: `http://localhost:8000`
 > **버전**: 1.0.0
-> **인증**: 현재 인증 없음 (user_id 파라미터로 소유권 구분)
+> **인증**: `Authorization: Bearer {token}`. 로그인이 필요한 API는 각 문서에 표시
 
 ---
 
@@ -102,6 +102,7 @@ curl -X POST "http://localhost:8000/api/v1/ingest/pdf" \
 
 ```bash
 curl -X POST "http://localhost:8000/api/v1/rag-agent/query" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"query": "금리 정책 요약해줘", "user_id": "user_001", "top_k": 5}'
+  -d '{"query": "금리 정책 요약해줘", "top_k": 5}'
 ```

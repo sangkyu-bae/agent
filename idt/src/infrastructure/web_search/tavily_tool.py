@@ -5,6 +5,7 @@ M5 (agent-run-observability-m5):
   - `_arun`이 search_as_value_object → record_retrieval (best-effort) → format 순서로 실행
 """
 
+import asyncio
 import json
 import os
 from typing import Any, Literal
@@ -19,10 +20,11 @@ from src.domain.web_search.policy import WebSearchPolicy
 from src.domain.web_search.value_objects import SearchResult, SearchResultItem
 from src.infrastructure.logging import get_logger
 from src.infrastructure.web_search.formatter import format_search_result_to_xml
-from src.infrastructure.web_search.schemas import TavilySearchInput
+from src.infrastructure.web_search.schemas import TavilySearchInput, TimeRange
 
 
 _DEFAULT_OBS_CFG = RunObservabilityConfig()
+_WEB_COLLECTION = "tavily_web"
 
 
 class TavilySearchTool(BaseTool):
@@ -89,6 +91,7 @@ class TavilySearchTool(BaseTool):
         max_results: int | None = None,
         include_raw_content: bool = False,
         days: int | None = None,
+        time_range: TimeRange | None = None,
     ) -> str:
         """Execute the tool (LangChain interface).
 
@@ -99,6 +102,7 @@ class TavilySearchTool(BaseTool):
             max_results: Maximum number of results.
             include_raw_content: Whether to include raw content.
             days: Number of days to search back (news topic only).
+            time_range: Recent period filter. Omitted from the request when None.
 
         Returns:
             Formatted search results string.
@@ -111,6 +115,7 @@ class TavilySearchTool(BaseTool):
             max_results=max_results,
             include_raw_content=include_raw_content,
             days=days,
+            time_range=time_range,
             format_output=True,
         )
 
@@ -122,13 +127,16 @@ class TavilySearchTool(BaseTool):
         max_results: int | None = None,
         include_raw_content: bool = False,
         days: int | None = None,
+        time_range: TimeRange | None = None,
     ) -> str:
         """Execute the tool asynchronously (LangChain interface).
 
         M5: search_as_value_object로 SearchResult를 받은 뒤 retrieval을
         best-effort로 영속화하고, XML로 포맷한 문자열을 반환한다.
         """
-        result = self.search_as_value_object(
+        # web-search-freshness §2.1: 동기 클라이언트라 스레드에서 동시에 실행한다.
+        result = await asyncio.to_thread(
+            self.search_as_value_object,
             query=query,
             request_id="langchain-run",
             search_depth=search_depth,
@@ -136,6 +144,7 @@ class TavilySearchTool(BaseTool):
             max_results=max_results,
             include_raw_content=include_raw_content,
             days=days,
+            time_range=time_range,
         )
 
         if self.tracker is not None:
@@ -165,7 +174,7 @@ class TavilySearchTool(BaseTool):
                 await self.tracker.record_retrieval(
                     run_id=ctx.run_id,
                     tool_call_id=ctx.tool_call_id,
-                    collection_name="tavily_web",
+                    collection_name=_WEB_COLLECTION,
                     document_id=doc_id,
                     chunk_id=None,
                     score=item.score,
@@ -186,6 +195,19 @@ class TavilySearchTool(BaseTool):
                     )
                 # continue 다음 item
 
+    async def mark_adopted(self, sources: list[str] | None, seen: list[str]) -> int:
+        """이번 검색 결과(seen) 중 답변 재료로 쓴 출처를 표시한다 (best-effort).
+
+        Design Ref: web-search-freshness §4.1. sources가 None이면 무엇을 썼는지 모르는
+        경우다. 채택으로 표시한 행 수를 돌려준다.
+        """
+        ctx = get_current_run_context()
+        if self.tracker is None or ctx is None or ctx.run_id is None:
+            return 0
+        return await self.tracker.mark_retrievals_used(
+            ctx.run_id, _WEB_COLLECTION, sources, seen
+        )
+
     def search(
         self,
         query: str,
@@ -196,6 +218,7 @@ class TavilySearchTool(BaseTool):
         include_raw_content: bool = False,
         days: int | None = None,
         format_output: bool = False,
+        time_range: TimeRange | None = None,
     ) -> str:
         """Perform a web search.
 
@@ -207,6 +230,7 @@ class TavilySearchTool(BaseTool):
             max_results: Maximum number of results.
             include_raw_content: Whether to include raw content.
             days: Number of days to search back (news topic only).
+            time_range: Recent period filter. Omitted from the request when None.
             format_output: Whether to format output as XML.
 
         Returns:
@@ -249,6 +273,8 @@ class TavilySearchTool(BaseTool):
 
             if days is not None and topic == "news":
                 search_kwargs["days"] = days
+            if time_range is not None:
+                search_kwargs["time_range"] = time_range
 
             response = self._client.search(**search_kwargs)
 
@@ -288,6 +314,7 @@ class TavilySearchTool(BaseTool):
         max_results: int | None = None,
         include_raw_content: bool = False,
         days: int | None = None,
+        time_range: TimeRange | None = None,
     ) -> SearchResult:
         """Perform a web search and return as value object.
 
@@ -299,6 +326,7 @@ class TavilySearchTool(BaseTool):
             max_results: Maximum number of results.
             include_raw_content: Whether to include raw content.
             days: Number of days to search back (news topic only).
+            time_range: Recent period filter. Omitted from the request when None.
 
         Returns:
             SearchResult value object.
@@ -326,6 +354,8 @@ class TavilySearchTool(BaseTool):
 
         if days is not None and topic == "news":
             search_kwargs["days"] = days
+        if time_range is not None:
+            search_kwargs["time_range"] = time_range
 
         response = self._client.search(**search_kwargs)
 

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
 from src.domain.retrieval.schemas import RetrievalResult, RetrievedDocument
+from src.interfaces.dependencies.auth import get_current_user
 
 
 def _make_result(query: str = "금리 인상", n_docs: int = 2) -> RetrievalResult:
@@ -40,6 +41,8 @@ def client():
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_retrieval_use_case] = lambda: mock_uc
+    # 인증은 test_search_chat_auth.py 가 확인한다
+    app.dependency_overrides[get_current_user] = lambda: MagicMock(id=1)
 
     return TestClient(app)
 
@@ -49,7 +52,7 @@ class TestRetrievalRouter:
         """Valid request returns 200."""
         response = client.post(
             "/api/v1/retrieval/search",
-            json={"query": "금리 인상", "user_id": "user_1"},
+            json={"query": "금리 인상"},
         )
         assert response.status_code == 200
 
@@ -57,7 +60,7 @@ class TestRetrievalRouter:
         """Response contains expected fields."""
         response = client.post(
             "/api/v1/retrieval/search",
-            json={"query": "금리 인상", "user_id": "user_1"},
+            json={"query": "금리 인상"},
         )
         data = response.json()
         assert "query" in data
@@ -70,7 +73,7 @@ class TestRetrievalRouter:
         """Each document contains id, content, score, metadata."""
         response = client.post(
             "/api/v1/retrieval/search",
-            json={"query": "금리 인상", "user_id": "user_1"},
+            json={"query": "금리 인상"},
         )
         doc = response.json()["documents"][0]
         assert "id" in doc
@@ -82,15 +85,7 @@ class TestRetrievalRouter:
         """Missing query field returns 422."""
         response = client.post(
             "/api/v1/retrieval/search",
-            json={"user_id": "user_1"},
-        )
-        assert response.status_code == 422
-
-    def test_search_missing_user_id_returns_422(self, client):
-        """Missing user_id field returns 422."""
-        response = client.post(
-            "/api/v1/retrieval/search",
-            json={"query": "금리 인상"},
+            json={},
         )
         assert response.status_code == 422
 
@@ -100,7 +95,6 @@ class TestRetrievalRouter:
             "/api/v1/retrieval/search",
             json={
                 "query": "금리 인상",
-                "user_id": "user_1",
                 "top_k": 5,
                 "use_compression": False,
                 "use_parent_context": False,

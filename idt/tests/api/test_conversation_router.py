@@ -1,17 +1,20 @@
 """Conversation API 엔드포인트 단위 테스트."""
 import pytest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.api.routes.conversation_router import router, get_conversation_use_case
 from src.domain.conversation.schemas import ConversationChatResponse
+from src.interfaces.dependencies.auth import get_current_user
 
 
 def _build_app(mock_uc) -> FastAPI:
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_conversation_use_case] = lambda: mock_uc
+    # 인증은 test_search_chat_auth.py 가 확인한다
+    app.dependency_overrides[get_current_user] = lambda: MagicMock(id=1)
     return app
 
 
@@ -39,7 +42,7 @@ class TestConversationRouterChat:
 
         resp = client.post(
             "/api/v1/conversation/chat",
-            json={"user_id": "u-1", "session_id": "s-1", "message": "안녕하세요"},
+            json={"session_id": "s-1", "message": "안녕하세요"},
         )
 
         assert resp.status_code == 200
@@ -53,7 +56,7 @@ class TestConversationRouterChat:
 
         resp = client.post(
             "/api/v1/conversation/chat",
-            json={"user_id": "u-1", "session_id": "s-1", "message": "날씨?"},
+            json={"session_id": "s-1", "message": "날씨?"},
         )
         body = resp.json()
 
@@ -69,25 +72,14 @@ class TestConversationRouterChat:
 
         client.post(
             "/api/v1/conversation/chat",
-            json={"user_id": "u-42", "session_id": "s-99", "message": "질문입니다"},
+            json={"session_id": "s-99", "message": "질문입니다"},
         )
 
         call_args = mock_uc.execute.call_args
         request_arg = call_args[0][0]
-        assert request_arg.user_id == "u-42"
+        assert request_arg.user_id == "1"
         assert request_arg.session_id == "s-99"
         assert request_arg.message == "질문입니다"
-
-    def test_chat_missing_user_id_returns_422(self):
-        mock_uc = AsyncMock()
-        client = TestClient(_build_app(mock_uc))
-
-        resp = client.post(
-            "/api/v1/conversation/chat",
-            json={"session_id": "s-1", "message": "질문"},
-        )
-
-        assert resp.status_code == 422
 
     def test_chat_missing_session_id_returns_422(self):
         mock_uc = AsyncMock()
@@ -95,7 +87,7 @@ class TestConversationRouterChat:
 
         resp = client.post(
             "/api/v1/conversation/chat",
-            json={"user_id": "u-1", "message": "질문"},
+            json={"message": "질문"},
         )
 
         assert resp.status_code == 422
@@ -106,7 +98,7 @@ class TestConversationRouterChat:
 
         resp = client.post(
             "/api/v1/conversation/chat",
-            json={"user_id": "u-1", "session_id": "s-1"},
+            json={"session_id": "s-1"},
         )
 
         assert resp.status_code == 422
@@ -118,7 +110,7 @@ class TestConversationRouterChat:
 
         resp = client.post(
             "/api/v1/conversation/chat",
-            json={"user_id": "u-1", "session_id": "s-1", "message": "질문"},
+            json={"session_id": "s-1", "message": "질문"},
         )
 
         assert resp.status_code == 500
@@ -130,7 +122,7 @@ class TestConversationRouterChat:
 
         resp = client.post(
             "/api/v1/conversation/chat",
-            json={"user_id": "u-1", "session_id": "s-1", "message": "질문"},
+            json={"session_id": "s-1", "message": "질문"},
         )
         body = resp.json()
 

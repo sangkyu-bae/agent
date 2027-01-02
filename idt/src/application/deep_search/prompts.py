@@ -23,6 +23,12 @@ PLAN_SYSTEM_PROMPT = """당신은 검색 계획 수립 전문가입니다.
   · 시점이 중요하면 key="period"
   · 여러 대상을 같은 기준으로 비교해야 하면 key="align", value="same_period"
   · 개수·정렬 요구가 있으면 key="count", key="order"
+- 답이 시간에 따라 바뀌고 사용자가 지금 시점의 값을 원하면 current=true로 둔다
+  (예: 현재 금리·환율·시세, 현직자). 정의, 과거 특정 시점, 기간별 추이는 false다
+  · "X가 뭐야?"처럼 뜻을 묻는 질문은 X가 자주 바뀌는 지표여도 false다
+  · 묻지 않은 현재 값이나 오늘 날짜를 요구와 쿼리에 덧붙이지 않는다
+  · 현재 값과 변동·추이를 함께 물으면 한 요구로 묶지 않고 parallel로 나눈다.
+    현재 값 요구는 true, 변동·추이 요구는 false다
 - single 전략이면 requirement는 1개다
 - 요구는 최대 5개를 넘기지 않는다
 
@@ -47,8 +53,22 @@ queries:
 
 예시 (single):
 질문: "쿠버네티스 Service가 뭐야?"
-requirements: r1 = "쿠버네티스 Service의 정의와 역할"
+requirements: r1 = "쿠버네티스 Service의 정의와 역할" / current: false
 queries: r1 → "쿠버네티스 Service 정의 역할"
+
+예시 (single, 현재 값):
+질문: "지금 환율 얼마야?"
+requirements: r1 = "현재 원/달러 환율" / current: true
+queries: r1 → "원/달러 환율 현재"
+
+예시 (parallel, 현재 값과 추이):
+질문: "지금 환율이랑 최근 변동 알려줘"
+requirements:
+  r1 = "현재 원/달러 환율" / current: true
+  r2 = "최근 원/달러 환율 추이" / current: false
+queries:
+  r1 → "원/달러 환율 현재"
+  r2 → "원/달러 환율 최근 변동 추이"
 """
 
 EXTRACT_SYSTEM_PROMPT = """검색 결과에서 각 요구를 채우는 사실만 뽑아 구조화하세요.
@@ -56,6 +76,8 @@ EXTRACT_SYSTEM_PROMPT = """검색 결과에서 각 요구를 채우는 사실만
 규칙:
 - 원문에 실제로 적혀 있는 내용만 추출한다. 추론·보완·추측 금지
 - 출처(URL 또는 기관명)를 확인할 수 없으면 그 근거는 만들지 않는다
+- result_no에는 그 내용이 실린 검색 결과의 번호(<result no="1">이면 1)를 적는다.
+  본문이 다른 매체를 인용했더라도 내용을 읽은 검색 결과의 번호를 쓴다
 - 수치·날짜·단위는 원문 표기 그대로 보존하고, 가능하면 attrs에 {key, value} 쌍으로
   분리한다 (예: {key: "value", value: "14.8"}, {key: "unit", value: "%"},
   {key: "period", value: "2026Q1"}). 분리할 게 없으면 빈 목록
@@ -87,4 +109,20 @@ EVALUATE_SYSTEM_PROMPT = """지금까지 모은 근거로 각 요구가 충족�
   · 시점·범위를 명시하거나 좁힌다
   · 상위 개념에서 접근해 목록을 먼저 얻는다
 - 더 시도할 전략이 없다면 next_queries를 비우고 can_retry=false와 retry_reason을 쓴다
+"""
+
+# web-search-freshness §3.3: 현재 값 요구가 있을 때만 덧붙인다.
+EXTRACT_CURRENT_RULES = """
+현재 값 요구의 추가 규칙:
+- value에는 요구에 답하는 값만 원문 표기대로 적는다 (예: "3.25%"). 설명을 붙이지 않는다
+- as_of에는 원문이 그 값이 유효하다고 밝힌 날짜(결정일·시행일·집계 기준일)를 적는다
+- 글의 작성일·수정일은 as_of로 쓰지 않는다. 날짜를 알 수 없으면 빈 문자열로 둔다
+- 전망·예상치는 현재 값이 아니므로 뽑지 않는다
+- 한 글에 시점별 값이 여러 개 있으면 값마다 근거를 나누고 각각의 as_of를 적는다
+"""
+
+EVALUATE_CURRENT_RULES = """
+현재 값 요구의 추가 규칙:
+- [확보한 근거]에는 기준일이 가장 최근인 값만 들어 있다
+- 미충족이면 최신 결정·발표를 찾는 쿼리를 만든다. 연도와 월을 넣으면 좋다
 """

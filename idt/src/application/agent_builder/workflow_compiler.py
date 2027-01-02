@@ -1,6 +1,8 @@
 """WorkflowCompiler: WorkflowDefinition → Custom StateGraph CompiledGraph 동적 컴파일."""
 import dataclasses
+from datetime import UTC, date, datetime
 from typing import Any, Awaitable, Callable, Optional, TYPE_CHECKING
+from zoneinfo import ZoneInfoNotFoundError
 
 from src.application.tool_access.validation import (
     excluded_tools_notice,
@@ -26,7 +28,9 @@ from src.application.agent_builder.search_pipeline import (
     is_worker_output as _is_worker_output,
     latest_user_question,
 )
+from src.application.agent_builder.answer_basis_notes import collect_basis_notes
 from src.application.deep_search.workflow import create_deep_search_node
+from src.domain.deep_search.freshness import FRESHNESS_NOTES_KEY
 from src.application.hallucination.grounded_generation import (
     GroundedGenerator,
     GroundedResult,
@@ -157,6 +161,7 @@ from src.application.agent_run.step_tracking import (
 )
 from src.application.agent_run.tracker import RunTracker
 from src.domain.agent_run.auth_context import AuthContext
+from src.domain.agent_run.clock import to_local
 from src.domain.extension_hooks import SupplementalGrant
 from src.domain.agent_builder.interfaces import AgentDefinitionRepositoryInterface
 from src.domain.agent_builder.policies import (
@@ -2372,6 +2377,16 @@ class WorkflowCompiler:
         """deep 파이프라인 예산 정책 — 상수는 도메인에 있다."""
         return DeepSearchBudgetPolicy()
 
+    def _local_today(self, now: datetime | None = None) -> date | None:
+        """에이전트 시간대의 오늘. 없거나 잘못되면 None (web-search-freshness D-10)."""
+        if not self._agent_timezone:
+            return None
+        try:
+            return to_local(now or datetime.now(UTC), self._agent_timezone).date()
+        except (ZoneInfoNotFoundError, ValueError) as e:
+            self._logger.warning("agent timezone invalid, using UTC date", exception=e)
+            return None
+
     def _create_search_node(
         self,
         worker_id: str,
@@ -2394,6 +2409,7 @@ class WorkflowCompiler:
                 user_context_block=user_context_block,
                 datetime_block=datetime_block,
                 worker_context_block=worker_context_block,
+                today=self._local_today(),
             )
         # search-node-query-pipeline: rewrite → search → validate → compress
         return create_search_pipeline_node(
@@ -3615,7 +3631,14 @@ class WorkflowCompiler:
             )
 
             from langchain_core.messages import AIMessage
-            answer_msg = AIMessage(content=answer_content, name=clamp_llm_name(worker_id))
+            # web-search-freshness §3.4: 하위 검색의 기준일을 상위 답변까지 전달한다.
+            basis_notes = collect_basis_notes(result.get("messages"))
+            answer_msg = AIMessage(
+                content=answer_content, name=clamp_llm_name(worker_id),
+                additional_kwargs=(
+                    {FRESHNESS_NOTES_KEY: basis_notes} if basis_notes else {}
+                ),
+            )
             sub_token_usage = result.get("token_usage", 0)
 
             out = {

@@ -15,8 +15,14 @@ from src.domain.routed_retrieval.schemas import (
     RoutedParams,
     RoutedScope,
 )
+from src.interfaces.dependencies.auth import get_current_user
 
-router = APIRouter(prefix="/api/v1/retrieval", tags=["retrieval"])
+# 이 라우터의 모든 엔드포인트는 로그인이 필요하다
+router = APIRouter(
+    prefix="/api/v1/retrieval",
+    tags=["retrieval"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 def get_routed_retrieval_use_case() -> RoutedRetrievalUseCase:

@@ -1,6 +1,7 @@
 // Design Ref: ui-redesign-chat §5.4 — 출처 칩. 위키 출처는 warning 톤, 문서 출처는 중립 톤 + hover brand.
 // Design Ref: agent-run-source-citations §5.4 — 에이전트 근거 4종, 문서·도구 발췌 패널, 웹 외부 링크.
 // Design Ref: answer-citation-verification §5.1 — citation 이 있으면 인용 화면, 없으면 기존 칩 그대로.
+// Design Ref: web-search-freshness §6.2 — 답변에 쓰지 않은 웹 자료는 접는다.
 import { Fragment, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, ExternalLink, FileText, Globe, Wrench } from 'lucide-react';
@@ -187,6 +188,14 @@ const ChipGroup = ({ sources }: SourceCitationProps) => {
   );
 };
 
+/** web-search-freshness §6.2 (Plan SC-4) — 검색했지만 답변에 쓰지 않은 웹 자료 */
+const UnusedWebSources = ({ sources }: SourceCitationProps) =>
+  sources.length > 0 ? (
+    <UnusedSourcesDisclosure label={`검색했지만 답변에 쓰지 않은 자료 ${sources.length}건`}>
+      <ChipGroup sources={sources} />
+    </UnusedSourcesDisclosure>
+  ) : null;
+
 /** answer-citation-verification §5.1 — 인용 행 · 근거 확인 안 됨 · 기타 칩 · 미사용 구절 접힘 */
 const CitationSection = ({ view }: { view: CitationView }) => {
   const verified = view.status === CITATION_STATUS.VERIFIED;
@@ -203,6 +212,7 @@ const CitationSection = ({ view }: { view: CitationView }) => {
           <ChipGroup sources={view.unused} />
         </UnusedSourcesDisclosure>
       )}
+      <UnusedWebSources sources={view.webUnused} />
     </div>
   );
 };
@@ -214,8 +224,15 @@ const SourceCitation = ({ sources }: SourceCitationProps) => {
   if (view.status !== null) return <CitationSection view={view} />;
   return (
     <div className="mt-4 border-t border-border pt-3">
-      <p className="mb-2 text-xs font-medium text-fg-subtle">참고 문서</p>
-      <ChipGroup sources={sources} />
+      {view.others.length > 0 && (
+        <>
+          <p className="mb-2 text-xs font-medium text-fg-subtle">
+            {view.hasWebUsage ? '답변 근거' : '참고 문서'}
+          </p>
+          <ChipGroup sources={view.others} />
+        </>
+      )}
+      <UnusedWebSources sources={view.webUnused} />
     </div>
   );
 };

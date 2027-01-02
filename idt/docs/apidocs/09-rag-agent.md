@@ -2,6 +2,7 @@
 
 > **태그**: `rag-agent`
 > **Base Path**: `/api/v1/rag-agent`
+> **인증**: `Authorization: Bearer {token}` 필수 (없거나 유효하지 않으면 401)
 
 ---
 
@@ -46,7 +47,6 @@ ReAct 에이전트 판단
 ```json
 {
   "query": "2024년 기준금리 결정 배경을 설명해줘",
-  "user_id": "user_001",
   "top_k": 5
 }
 ```
@@ -54,7 +54,6 @@ ReAct 에이전트 판단
 | 필드 | 타입 | 필수 | 기본값 | 설명 |
 |------|------|------|--------|------|
 | `query` | string | ✅ | - | 질의 내용 (1자 이상) |
-| `user_id` | string | ✅ | - | 사용자 ID |
 | `top_k` | int | ❌ | 5 | 하이브리드 검색 결과 수 (1~20) |
 
 #### 응답 (200 OK)
@@ -89,10 +88,10 @@ ReAct 에이전트 판단
 ```bash
 # 내부 문서 기반 질의응답
 curl -X POST "http://localhost:8000/api/v1/rag-agent/query" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "query": "올해 주택담보대출 규제 내용 요약해줘",
-    "user_id": "user_001",
     "top_k": 5
   }'
 ```

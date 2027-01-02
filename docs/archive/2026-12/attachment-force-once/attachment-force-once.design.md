@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-31
 > **Status**: Draft
-> **Plan**: [attachment-force-once.plan.md](../../01-plan/features/attachment-force-once.plan.md)
+> **Plan**: [attachment-force-once.plan.md](attachment-force-once.plan.md)
 
 ---
 

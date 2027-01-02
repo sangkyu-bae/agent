@@ -3,6 +3,8 @@
 agent-run-observability-m5 Design §3.4, §9.1.
 M4 InternalDocumentSearchTool과 동일 패턴 (collection_name='tavily_web').
 """
+import asyncio
+import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -192,3 +194,53 @@ class TestBestEffortIsolation:
         assert output is not None
         # Warning logged for failures
         assert logger.warning.called
+
+
+class TestMarkAdopted:
+    """web-search-freshness §4.1 — 채택 출처를 현재 런에 기록한다."""
+
+    @pytest.mark.asyncio
+    async def test_delegates_with_current_run(self):
+        tracker = _make_tracker()
+        tracker.mark_retrievals_used = AsyncMock(return_value=2)
+        token = _push_run_context()
+        try:
+            count = await _make_tool(tracker=tracker).mark_adopted(
+                ["https://a"], ["https://a", "https://b"],
+            )
+        finally:
+            reset_run_context(token)
+        assert count == 2
+        run_id, *rest = tracker.mark_retrievals_used.await_args.args
+        assert run_id.value == "11111111-1111-1111-1111-111111111111"
+        assert rest == ["tavily_web", ["https://a"], ["https://a", "https://b"]]
+
+    @pytest.mark.asyncio
+    async def test_without_context_or_tracker_is_noop(self):
+        tracker = _make_tracker()
+        tracker.mark_retrievals_used = AsyncMock()
+        assert await _make_tool(tracker=tracker).mark_adopted([], []) == 0
+        tracker.mark_retrievals_used.assert_not_awaited()
+        token = _push_run_context()
+        try:
+            assert await _make_tool().mark_adopted([], []) == 0
+        finally:
+            reset_run_context(token)
+
+
+class TestConcurrentSearch:
+    @pytest.mark.asyncio
+    async def test_arun_searches_overlap(self):
+        """G4: 두 검색이 서로를 기다려야 끝난다 — 순차 실행이면 시간 초과로 실패한다."""
+        barrier = threading.Barrier(2, timeout=5)
+
+        def search(self, **kwargs):
+            barrier.wait()
+            return SearchResult(query=kwargs["query"], items=[])
+
+        tool = _make_tool()
+        with patch.object(TavilySearchTool, "search_as_value_object", search):
+            outputs = await asyncio.gather(
+                tool._arun("일반 검색"), tool._arun("최근 검색")
+            )
+        assert len(outputs) == 2
