@@ -1,6 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
-import { act } from 'react';
-import { beforeAll, afterEach, afterAll, describe, it, expect } from 'vitest';
+import { act, createElement, type ReactNode } from 'react';
+import { beforeAll, afterEach, afterAll, describe, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/__tests__/mocks/server';
 import {
@@ -10,6 +11,7 @@ import {
 } from '@/hooks/useChat';
 import { createWrapper } from '@/__tests__/mocks/wrapper';
 import { API_ENDPOINTS } from '@/constants/api';
+import { queryKeys } from '@/lib/queryKeys';
 
 beforeAll(() => server.listen());
 afterEach(() => server.resetHandlers());
@@ -23,7 +25,6 @@ describe('useGeneralChat', () => {
 
     act(() => {
       result.current.mutate({
-        user_id: 'user-001',
         session_id: 'session-abc',
         message: '안녕하세요',
         top_k: 5,
@@ -41,7 +42,6 @@ describe('useGeneralChat', () => {
 
     act(() => {
       result.current.mutate({
-        user_id: 'user-001',
         session_id: 'session-abc',
         message: '안녕하세요',
         top_k: 5,
@@ -60,7 +60,6 @@ describe('useGeneralChat', () => {
 
     act(() => {
       result.current.mutate({
-        user_id: 'user-001',
         session_id: 'session-abc',
         message: '안녕하세요',
       });
@@ -68,6 +67,25 @@ describe('useGeneralChat', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.session_id).toBe('session-abc');
+  });
+
+  it('성공 시 응답의 사용자로 대화 목록과 메시지를 갱신한다', async () => {
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useGeneralChat(), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client: queryClient }, children),
+    });
+
+    act(() => {
+      result.current.mutate({ message: '안녕하세요' });
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      queryKeys.chat.history('user-001'),
+      queryKeys.chat.sessionMessages('session-abc', 'user-001'),
+    ]);
   });
 });
 

@@ -132,7 +132,6 @@ export interface ConversationChatResponse {
 
 /** CHAT-001: POST /api/v1/chat 요청 */
 export interface GeneralChatRequest {
-  user_id: string;
   session_id?: string;
   message: string;
   top_k?: number;
