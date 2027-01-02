@@ -6,7 +6,7 @@
 > **Author**: 배상규
 > **Date**: 2026-12-30
 > **Status**: Draft
-> **Planning Doc**: [excel-join-reject-surface.plan.md](../../01-plan/features/excel-join-reject-surface.plan.md)
+> **Planning Doc**: [excel-join-reject-surface.plan.md](excel-join-reject-surface.plan.md)
 > **Architecture**: Option C — 거부 전용 예외
 
 ---

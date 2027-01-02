@@ -48,6 +48,8 @@
 | grounding-computed-values | completed | 98.25% (Check 86% → Act-1 규칙 보완 → 화면 재실측, SC 6/6 — SC-5 는 "화면에서 재현되지 않음"까지 확인, 재실측 때 판정 모델이 gpt-4o → claude-sonnet-5-5 로 바뀌어 보정 개입 여부는 미확인, PR #238·#241·#304) | 2026-12-29 | [grounding-computed-values/](grounding-computed-values/) |
 | ma-candidate-selection | completed | 98.7% (Check, SC 7/7, 1단계 측정 도구와 기준선. 후보 규칙 3개 모두 지금 순서보다 낫다는 근거 없음, 병합 뒤 첫 회차 거래량 73/73 저장·재현 일치 3/3, PR #306) | 2026-12-30 | [ma-candidate-selection/](ma-candidate-selection/) |
 | windows-desktop-agent | completed | ≈98% (Check 96% → Act-1 Important 5건 수정, SC 6/6 — 연습용 프로그램에서 수정 전 코드로 측정, 60건 정확·잘못된 저장 0·거짓 완료 0, 실제 업무 프로그램은 미확인, PR #311) | 2026-12-31 | [windows-desktop-agent/](windows-desktop-agent/) |
+| excel-join-reject-surface | completed | 95.5% (Check, SC 7/7 — SC-3 은 3회 중 2회 통과 기준. 상한 초과로 거부된 연산의 사유를 답변까지 전달. 중복 키 연결에서 엑셀 워커 12회 → 1·1·3회, 문구를 두 번 바꿔도 횟수가 흔들려 반복 차단은 다음 사이클로 넘김, PR #310) | 2027-01-02 | [excel-join-reject-surface/](excel-join-reject-surface/) |
+| attachment-force-once | completed | 98.3% (Check 97.0% → Act-1 거부 사유에 해결 방법 추가, SC 8/8 — 첨부로 인한 분석 워커 강제를 실행당 1회로 제한. 중복 키 연결 실측 5회 모두 분석 워커 1회·엑셀 워커 1~2회, 입력 토큰 29,014~54,784, 인프로세스만 확인, PR #316) | 2027-01-02 | [attachment-force-once/](attachment-force-once/) |
 
 > 백엔드·프론트 전용 사이클은 `idt/docs/archive/2026-12/`, `idt_front/docs/archive/2026-12/` 에 있다.
 
@@ -252,3 +254,9 @@
 | windows-desktop-agent | 저장 직전 확인창의 실제 화면 잠금 미확인(자동 테스트만), `/interpret`가 LLM 대기 중 DB 연결 1개 점유 | 확인·개선 | 사용자 확대 전 |
 | windows-desktop-agent | `tests/api/test_desktop_agent_api.py` 실행 중 Python이 가끔 비정상 종료(단독 6회 중 1회, asyncio Windows 이벤트 루프). 원인 미확정 | 확인 | 재현 시 |
 | windows-desktop-agent | 공용 예시 JSON 확대, 대조 분석 Minor 항목(분석 문서 §5) | 경미 | 주변 수정 시 |
+| excel-join-reject-surface | ~~번갈아 호출 반복, 거부 메모 문구가 사실보다 넓음~~ → attachment-force-once(PR #316)로 해소. 원인은 연속 상한이 아니라 첨부 강제 경로였다 | 해소 | — |
+| excel-join-reject-surface | 표 계산 경로의 거부 메모 전달은 단위 테스트로만 확인 | 실측 | 주변 수정 시 |
+| attachment-force-once | 엑셀 워커가 2회 돌면 같은 파일이 두 개 생김(다운로드 링크 2개). 같은 워커 연속 상한이 2 라서 생기며, 이 상한은 모든 워커에 적용되는 설정 | 개선 | 사용자 지적 시 |
+| attachment-force-once | 엑셀 첨부 + 검색 워커 흐름 미실측 — 검색 뒤 분석 워커가 더는 강제되지 않는다(차트 요청은 그대로 강제). 상위 판단이 필요할 때 직접 고르는지 확인 필요 | 실측 | 검색 워커가 있는 에이전트에서 첨부를 쓸 때 |
+| attachment-force-once | 화면 미확인(인프로세스만), 정상 시나리오의 수정 전 워커 순서 미비교, 단위 테스트 T7 이 Design 보다 단순 | 경미 | 주변 수정 시 |
+| attachment-force-once | DB 연결이 잠깐 끊기면 사용자 정보 조회 실패 → 익명 처리 → "도구 권한이 없습니다, 관리자에게 요청하세요" 답변. 로컬에서만 관찰, 운영 재현 여부 모름 | 결함 후보 | 별도 작업 |

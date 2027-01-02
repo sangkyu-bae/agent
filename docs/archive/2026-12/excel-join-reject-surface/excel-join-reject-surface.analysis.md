@@ -5,7 +5,7 @@
 > **Project**: sangplusbot (idt)
 > **Analyst**: 배상규
 > **Date**: 2026-12-30
-> **Design Doc**: [excel-join-reject-surface.design.md](../02-design/features/excel-join-reject-surface.design.md)
+> **Design Doc**: [excel-join-reject-surface.design.md](excel-join-reject-surface.design.md)
 > **대상**: worktree `wt/excel-join-reject-surface` (브랜치 `feat/excel-join-reject-surface`, 미커밋)
 
 ---

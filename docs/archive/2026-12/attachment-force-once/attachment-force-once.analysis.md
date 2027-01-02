@@ -3,8 +3,8 @@
 > **Project**: sangplusbot (idt)
 > **Author**: 배상규
 > **Date**: 2026-12-31
-> **Plan**: [attachment-force-once.plan.md](../01-plan/features/attachment-force-once.plan.md)
-> **Design**: [attachment-force-once.design.md](../02-design/features/attachment-force-once.design.md)
+> **Plan**: [attachment-force-once.plan.md](attachment-force-once.plan.md)
+> **Design**: [attachment-force-once.design.md](attachment-force-once.design.md)
 
 ---
 

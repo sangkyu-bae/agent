@@ -45,9 +45,9 @@
 
 | Phase | Document | Status |
 |-------|----------|--------|
-| Plan | [attachment-force-once.plan.md](../01-plan/features/attachment-force-once.plan.md) | ✅ |
-| Design | [attachment-force-once.design.md](../02-design/features/attachment-force-once.design.md) | ✅ |
-| Check | [attachment-force-once.analysis.md](../03-analysis/attachment-force-once.analysis.md) | ✅ v0.2 |
+| Plan | [attachment-force-once.plan.md](attachment-force-once.plan.md) | ✅ |
+| Design | [attachment-force-once.design.md](attachment-force-once.design.md) | ✅ |
+| Check | [attachment-force-once.analysis.md](attachment-force-once.analysis.md) | ✅ v0.2 |
 
 ---
 
