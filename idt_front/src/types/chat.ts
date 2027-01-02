@@ -52,6 +52,8 @@ export interface DocumentSource {
   viewer?: SourceViewerRef | null;
   /** answer-citation-verification §4.2 — 인용 검증 결과(문서 칩 전용). 없으면 기존 칩 렌더 */
   citation?: SourceCitationInfo | null;
+  /** web-search-freshness §4.3 — 답변 재료로 쓴 웹 자료인가(kind=web 전용). 없거나 null 이면 구분 정보 없음 */
+  used?: boolean | null;
 }
 
 /** GET /api/v1/conversations/agents/{agent_id}/sessions/{session_id}/sources 응답 */

@@ -82,7 +82,11 @@ def test_factory_signature_matches_legacy():
     """AD-1/FR-12: 컴파일러에서 한 줄로 교체 가능해야 한다."""
     legacy = inspect.signature(create_search_pipeline_node).parameters
     deep = inspect.signature(create_deep_search_node).parameters
-    assert list(deep) == list(legacy)
+    assert list(deep)[: len(legacy)] == list(legacy)
+    # web-search-freshness D-10: 추가 인자는 키워드 전용 + 기본값만 허용
+    for extra in list(deep.values())[len(legacy):]:
+        assert extra.kind is inspect.Parameter.KEYWORD_ONLY
+        assert extra.default is not inspect.Parameter.empty
 
 
 async def test_datetime_block_precedes_user_context():

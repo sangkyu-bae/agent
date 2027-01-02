@@ -188,6 +188,8 @@ class SourceItemDto(BaseModel):
     # answer-citation-verification §4.2 — 검증된 인용 {status, entries}.
     # 문서 칩 전용, 없으면 null.
     citation: dict[str, Any] | None = None
+    # web-search-freshness §4.3 — 채택한 웹 자료인가. 구분 정보가 없으면 null.
+    used: bool | None = None
 
 
 class MessageSourcesDto(BaseModel):

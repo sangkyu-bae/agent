@@ -1,11 +1,12 @@
 """deep-search-pipeline 서브그래프 조립 + 노드 팩토리 (Design §2.1, §4.1).
 
 `create_deep_search_node`는 기존 `create_search_pipeline_node`와 파라미터
-이름·순서·개수가 동일하며 동일한 반환 계약을 지킨다 (FR-12) — 컴파일러에서
-한 줄로 교체 가능하게 하기 위함이다.
+이름·순서가 같고 동일한 반환 계약을 지킨다 (FR-12) — 컴파일러에서 한 줄로
+교체 가능하게 하기 위함이다. 추가 인자는 기본값이 있는 키워드 전용만 둔다.
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from langchain_core.messages import AIMessage
@@ -29,6 +30,7 @@ from src.application.deep_search.nodes import (
 )
 from src.application.deep_search.rendering import SUMMARY_MAX_CHARS, render_summary
 from src.domain.agent_builder.rag_tool_config import clamp_llm_name
+from src.domain.deep_search.freshness import FRESHNESS_NOTES_KEY
 from src.domain.deep_search.policies import DeepSearchBudgetPolicy
 from src.domain.deep_search.schemas import DeepSearchState, StopReason
 from src.domain.logging.interfaces.logger_interface import LoggerInterface
@@ -76,6 +78,7 @@ def build_initial_state(
         "pending_queries": [],
         "query_history": [],
         "raw_results": [],
+        "seen_urls": [],
         "evidence": [],
         "iteration": 0,
         "new_evidence_count": 0,
@@ -87,6 +90,7 @@ def build_initial_state(
         "llm_chars": 0,
         "body": "",
         "summary": "",
+        "freshness_notes": [],
     }
 
 
@@ -120,7 +124,7 @@ async def _run_graph(graph, state: DeepSearchState) -> dict:
 
 async def _legacy_fallback(deps: NodeDeps, question: str) -> tuple[str, str]:
     """E10: 서브그래프가 통째로 실패했을 때의 단일 쿼리 검색."""
-    _, _, text = await safe_search(deps, question)
+    text = (await safe_search(deps, question)).text
     summary = render_summary({
         "strategy": "fallback",
         "iteration": 0,
@@ -141,10 +145,13 @@ def create_deep_search_node(
     user_context_block: str = "",
     datetime_block: str = "",
     worker_context_block: str = "",
+    *,
+    today: date | None = None,
 ):
     """Requirement 분해 → 병렬 검색 → 근거 누적 → 커버리지 검증 → 선택적 재검색.
 
-    시그니처·반환 계약 모두 `create_search_pipeline_node`와 동일하다 (AD-1/FR-12).
+    공통 인자와 반환 계약은 `create_search_pipeline_node`와 동일하다 (AD-1/FR-12).
+    `today`는 현재 값의 최신 판정에 쓰는 날짜다 (web-search-freshness D-10).
 
     runtime-datetime-context D4: datetime_block은 사용자 블록보다 앞에 prepend —
     쿼리를 작성하는 plan LLM과 시점 제약을 판정하는 evaluate LLM이 날짜를 알아야 한다.
@@ -159,6 +166,7 @@ def create_deep_search_node(
         budget=policy,
         logger=logger,
         user_context=context_block,
+        today=today,
     )
     graph = build_graph(deps)
 
@@ -168,11 +176,12 @@ def create_deep_search_node(
         initial = build_initial_state(
             question, collect_context(messages), context_block,
         )
-        llm_chars = 0
+        llm_chars, notes = 0, []
         try:
             final = await _run_graph(graph, initial)
             body, summary = final["body"], final["summary"]
             llm_chars = final.get("llm_chars", 0)
+            notes = final.get("freshness_notes") or []
         except Exception as e:
             logger.error(
                 "deep_search subgraph failed, falling back to single search", exception=e,
@@ -181,6 +190,7 @@ def create_deep_search_node(
 
         message = AIMessage(
             content=format_search_result(worker_id, body), name=clamp_llm_name(worker_id),
+            additional_kwargs={FRESHNESS_NOTES_KEY: notes} if notes else {},
         )
         return {
             "messages": [message],

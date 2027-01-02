@@ -49,6 +49,10 @@ from src.application.agent_builder.message_content import (
     redact_messages,
 )
 from src.application.agent_builder.message_normalization import ends_on_user_message
+from src.application.agent_builder.answer_basis_notes import (
+    append_basis_notes,
+    collect_basis_notes,
+)
 from src.application.agent_builder.answer_file_links import (
     append_missing_file_links,
     missing_file_links,
@@ -864,6 +868,7 @@ class RunAgentUseCase:
             return
         # answer-download-link-guard §3.2 C-4: 강등 답변에도 이번 턴 파일 링크 보존
         answer = self._append_turn_file_links(answer, state.final_messages)
+        answer = self._append_basis_notes(answer, state.final_messages)
 
         snapshot = self._collect_snapshot(
             request, state.final_messages, state.analysis_source,
@@ -1578,7 +1583,9 @@ class RunAgentUseCase:
         # image-generation-tool D-03: 재개 답변에도 생성 이미지 링크 보존
         answer = append_generated_images(answer, result.get("generated_images"))
         # answer-download-link-guard §3.2 C-3: 재개 답변에도 이번 턴 파일 링크 보존
-        return self._append_turn_file_links(answer, result.get("messages") or [])
+        messages = result.get("messages") or []
+        answer = self._append_turn_file_links(answer, messages)
+        return self._append_basis_notes(answer, messages)
 
     async def _persist_approval_if_pending(
         self, *, agent, state, run_id, request, request_id: str,
@@ -2271,6 +2278,7 @@ class RunAgentUseCase:
         answer = self._append_turn_file_links(answer, state.final_messages)
         pending = state.approval_pending
         if not pending:
+            answer = self._append_basis_notes(answer, state.final_messages)
             return answer, tools_used
         self._logger.info(
             "run ended on approval gate",
@@ -2282,6 +2290,22 @@ class RunAgentUseCase:
             draft=pending.get("draft", ""),
         )
         return notice, tools_used
+
+    def _append_basis_notes(self, answer: str, messages: list) -> str:
+        """현재 값 답변에 빠진 기준일을 끝에 붙인다. 실패하면 원 답변을 돌려준다.
+
+        Design Ref: web-search-freshness §5.4 (Plan SC-3).
+        """
+        try:
+            fixed = append_basis_notes(answer, messages)
+        except Exception as e:
+            self._logger.warning("answer basis notes append failed", exception=e)
+            return answer
+        if fixed != answer:
+            self._logger.info(
+                "answer basis notes appended", count=len(collect_basis_notes(messages)),
+            )
+        return fixed
 
     def _append_turn_file_links(self, answer: str, messages: list) -> str:
         """이번 턴 워커가 만든 파일 링크 중 답변에 없는 것을 끝에 붙인다.
