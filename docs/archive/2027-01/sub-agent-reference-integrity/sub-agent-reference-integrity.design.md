@@ -6,7 +6,7 @@
 > **작성자**: 배상규
 > **작성일**: 2026-12-30
 > **상태**: 초안 (C안 선택)
-> **계획서**: [sub-agent-reference-integrity.plan.md](../../01-plan/features/sub-agent-reference-integrity.plan.md)
+> **계획서**: [sub-agent-reference-integrity.plan.md](sub-agent-reference-integrity.plan.md)
 
 ---
 
