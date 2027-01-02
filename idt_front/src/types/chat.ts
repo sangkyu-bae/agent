@@ -117,7 +117,6 @@ export interface SendMessageResponse {
 
 /** CONV-001: POST /api/v1/conversation/chat 요청 */
 export interface ConversationChatRequest {
-  user_id: string;
   session_id: string;
   message: string;
 }

@@ -34,12 +34,15 @@ def make_mock_use_case(results=None):
 @pytest.fixture
 def client():
     from src.api.routes.hybrid_search_router import router, get_hybrid_search_use_case
+    from src.interfaces.dependencies.auth import get_current_user
 
     app = FastAPI()
     app.include_router(router)
 
     mock_uc = make_mock_use_case()
     app.dependency_overrides[get_hybrid_search_use_case] = lambda: mock_uc
+    # 인증은 test_search_chat_auth.py 가 확인한다
+    app.dependency_overrides[get_current_user] = lambda: MagicMock(id=1)
 
     return TestClient(app)
 

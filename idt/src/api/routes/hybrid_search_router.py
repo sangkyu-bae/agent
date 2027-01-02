@@ -7,8 +7,14 @@ from pydantic import BaseModel, Field
 
 from src.application.hybrid_search.use_case import HybridSearchUseCase
 from src.domain.hybrid_search.schemas import HybridSearchRequest
+from src.interfaces.dependencies.auth import get_current_user
 
-router = APIRouter(prefix="/api/v1/hybrid-search", tags=["hybrid-search"])
+# 이 라우터의 모든 엔드포인트는 로그인이 필요하다
+router = APIRouter(
+    prefix="/api/v1/hybrid-search",
+    tags=["hybrid-search"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 class HybridSearchAPIRequest(BaseModel):

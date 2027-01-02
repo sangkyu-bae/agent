@@ -2,6 +2,7 @@
 
 > **태그**: `retrieval`
 > **Base Path**: `/api/v1/retrieval`
+> **인증**: `Authorization: Bearer {token}` 필수 (없거나 유효하지 않으면 401)
 
 ---
 
@@ -37,7 +38,6 @@ Qdrant 벡터 DB에서 질문과 유사한 문서를 검색합니다.
 ```json
 {
   "query": "2024년 금리 인상 정책",
-  "user_id": "user_001",
   "top_k": 10,
   "document_id": null,
   "use_query_rewrite": false,
@@ -49,12 +49,13 @@ Qdrant 벡터 DB에서 질문과 유사한 문서를 검색합니다.
 | 필드 | 타입 | 필수 | 기본값 | 설명 |
 |------|------|------|--------|------|
 | `query` | string | ✅ | - | 검색 질문 |
-| `user_id` | string | ✅ | - | 사용자 ID (벡터 필터링에 사용) |
 | `top_k` | int | ❌ | 10 | 최대 반환 문서 수 (1~50) |
 | `document_id` | string | ❌ | null | 특정 문서만 검색 (null이면 전체) |
 | `use_query_rewrite` | bool | ❌ | false | LLM으로 쿼리 재작성 여부 |
 | `use_compression` | bool | ❌ | true | LLM 관련성 필터링 여부 |
 | `use_parent_context` | bool | ❌ | true | Parent 청크 내용 포함 여부 |
+
+> 로그인한 사용자가 올린 문서만 검색합니다. 사용자는 토큰으로 정하며, 본문에 `user_id`를 넣어도 무시합니다.
 
 #### 응답 (200 OK)
 
@@ -94,18 +95,18 @@ Qdrant 벡터 DB에서 질문과 유사한 문서를 검색합니다.
 ```bash
 # 기본 검색
 curl -X POST "http://localhost:8000/api/v1/retrieval/search" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "query": "환율 변동 원인",
-    "user_id": "user_001"
+    "query": "환율 변동 원인"
   }'
 
 # 특정 문서 내 검색 + 쿼리 재작성
 curl -X POST "http://localhost:8000/api/v1/retrieval/search" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "query": "환율 변동 원인",
-    "user_id": "user_001",
     "document_id": "doc_abc123",
     "use_query_rewrite": true,
     "top_k": 5

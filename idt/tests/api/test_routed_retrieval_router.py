@@ -1,5 +1,5 @@
 """Routed Retrieval 라우터 테스트 (summary-routed-retrieval Design D7)."""
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +14,7 @@ from src.domain.routed_retrieval.schemas import (
     RoutedRetrievalResult,
     SectionCandidate,
 )
+from src.interfaces.dependencies.auth import get_current_user
 
 
 @pytest.fixture
@@ -30,6 +31,8 @@ def client(mock_use_case: AsyncMock) -> TestClient:
     app.dependency_overrides[get_routed_retrieval_use_case] = (
         lambda: mock_use_case
     )
+    # 인증은 test_search_chat_auth.py 가 확인한다
+    app.dependency_overrides[get_current_user] = lambda: MagicMock(id=1)
     return TestClient(app)
 
 

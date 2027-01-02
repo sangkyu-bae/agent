@@ -2,6 +2,7 @@
 
 > **태그**: `hybrid-search`
 > **Base Path**: `/api/v1/hybrid-search`
+> **인증**: `Authorization: Bearer {token}` 필수 (없거나 유효하지 않으면 401)
 
 ---
 
@@ -96,6 +97,7 @@ RRF 점수 = 1/(k + BM25순위) + 1/(k + 벡터순위)
 ```bash
 # 기본 하이브리드 검색
 curl -X POST "http://localhost:8000/api/v1/hybrid-search/search" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "query": "부동산 정책 변화",
@@ -104,6 +106,7 @@ curl -X POST "http://localhost:8000/api/v1/hybrid-search/search" \
 
 # 후보 수 확대 + RRF 조정
 curl -X POST "http://localhost:8000/api/v1/hybrid-search/search" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "query": "부동산 정책 변화",

@@ -1,17 +1,20 @@
 """RAG Agent API 엔드포인트 단위 테스트."""
 import pytest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.api.routes.rag_agent_router import router, get_rag_agent_use_case
 from src.domain.rag_agent.schemas import DocumentSource, RAGAgentResponse
+from src.interfaces.dependencies.auth import get_current_user
 
 
 def _build_app(mock_uc) -> FastAPI:
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_rag_agent_use_case] = lambda: mock_uc
+    # 인증은 test_search_chat_auth.py 가 확인한다
+    app.dependency_overrides[get_current_user] = lambda: MagicMock(id=1)
     return app
 
 
@@ -45,7 +48,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         resp = client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "금융 정책", "user_id": "u-1"},
+            json={"query": "금융 정책"},
         )
 
         assert resp.status_code == 200
@@ -64,7 +67,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         resp = client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "안녕하세요", "user_id": "u-1"},
+            json={"query": "안녕하세요"},
         )
 
         assert resp.status_code == 200
@@ -75,16 +78,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         resp = client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "", "user_id": "u-1"},
-        )
-        assert resp.status_code == 422
-
-    def test_missing_user_id_returns_422(self):
-        mock_uc = AsyncMock()
-        client = TestClient(_build_app(mock_uc))
-        resp = client.post(
-            "/api/v1/rag-agent/query",
-            json={"query": "질문"},
+            json={"query": ""},
         )
         assert resp.status_code == 422
 
@@ -94,7 +88,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         resp = client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "질문", "user_id": "u-1"},
+            json={"query": "질문"},
         )
         assert resp.status_code == 422
 
@@ -104,7 +98,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "q", "user_id": "u", "top_k": 3},
+            json={"query": "q", "top_k": 3},
         )
         call_request = mock_uc.execute.call_args[0][0]
         assert call_request.top_k == 3
@@ -115,7 +109,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "q", "user_id": "u"},
+            json={"query": "q"},
         )
         call_request = mock_uc.execute.call_args[0][0]
         assert call_request.top_k == 5
@@ -126,7 +120,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         resp = client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "q", "user_id": "u"},
+            json={"query": "q"},
         )
         assert "request_id" in resp.json()
 
@@ -136,7 +130,7 @@ class TestRAGAgentRouter:
         client = TestClient(_build_app(mock_uc))
         resp = client.post(
             "/api/v1/rag-agent/query",
-            json={"query": "q", "user_id": "u"},
+            json={"query": "q"},
         )
         src = resp.json()["sources"][0]
         assert "content" in src
