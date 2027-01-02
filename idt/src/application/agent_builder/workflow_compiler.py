@@ -81,6 +81,10 @@ from src.application.agent_builder.sub_agent_context import (
     legacy_input,
     resolve_strategy,
 )
+from src.application.agent_builder.sub_agent_references import (
+    missing_sub_agents_notice,
+    resolve_sub_agents,
+)
 from src.application.agent_builder.sub_agent_result import (
     collect_sub_agent_answer,
     collect_sub_agent_parts,
@@ -167,7 +171,13 @@ from src.domain.agent_builder.policies import (
     ToolCallBudgetPolicy,
     ToolErrorPolicy,
 )
-from src.domain.agent_builder.schemas import SupervisorConfig, WorkerDefinition, WorkflowDefinition
+from src.domain.agent_builder.schemas import (
+    AgentDefinition,
+    SupervisorConfig,
+    WorkerDefinition,
+    WorkflowDefinition,
+)
+from src.domain.agent_builder.sub_agent_reference import is_missing
 from src.domain.hallucination.computed_values import (
     RESULT_SHEET_MARKER,
     TABLE_COMPUTE_MARKER,
@@ -774,6 +784,7 @@ class WorkflowCompiler:
         pii_scope: PiiRunScope | None = None,
         tool_access: "ToolAccessSet | None" = None,
         excluded_sink: list | None = None,
+        missing_sink: list | None = None,
         supplemental_grant: SupplementalGrant | None = None,
         reasoning_effort: str | None = None,
         direct_answer: bool = False,
@@ -799,6 +810,8 @@ class WorkflowCompiler:
         # tool_access — tool-access-control §2.1 ①: 실행자 허용 도구 집합. None = 필터
         # 없음(기존 동작). 프로덕션 호출 지점이 넘기는지는 AST 계약 테스트가 고정한다.
         # excluded_sink — 권한으로 뺀 워커를 호출자에게 돌려주는 수집 리스트(서브에이전트 포함).
+        # missing_sink — sub-agent-reference-integrity §3.3: 삭제되어 뺀 하위 에이전트를
+        # 돌려주는 수집 리스트(중첩 포함). None 이어도 제외·안내·로그는 그대로 한다.
         NestingDepthPolicy.validate_depth(depth)
 
         # Design Ref: tool-access-control §2.1 ① — 판정은 워커 목록 한 지점에서 한다.
@@ -864,9 +877,25 @@ class WorkflowCompiler:
                 agent_id=agent_id,
                 request_id=request_id,
             )
+            # Design Ref: sub-agent-reference-integrity §3.3 — 삭제된 하위는 생성 실패가
+            # 아니므로 워커 목록에서 뺀다. 전부 빠져도 대화형으로 조립된다.
+            sub_definitions: dict[str, AgentDefinition] = {}
+            missing_notice = ""
+            if not direct:
+                workflow, sub_definitions, missing_notice = (
+                    await self._drop_missing_sub_agents(
+                        workflow, depth=depth, visited=visited or set(),
+                        request_id=request_id, run_id=run_id,
+                        missing_sink=missing_sink,
+                        viewer_user_id=subject_user_id,
+                        viewer_department_ids=(
+                            auth_ctx.department_ids if auth_ctx else ()
+                        ),
+                    )
+                )
             # tool-access-control FR-11: 제외 안내는 supervisor·final_answer 가 함께 본다.
             effective_supervisor_prompt = (
-                prefix + excluded_notice + workflow.supervisor_prompt
+                prefix + excluded_notice + missing_notice + workflow.supervisor_prompt
             )
             # Design Ref: reference-direct-answer §2.1
             # — 워커·MCP·미들웨어 조립 전에 끝낸다
@@ -955,6 +984,8 @@ class WorkflowCompiler:
                         # tool-access-control §2.1 ③: 하위 그래프도 같은 실행자 기준
                         tool_access=tool_access,
                         excluded_sink=excluded_sink,
+                        missing_sink=missing_sink,
+                        resolved=sub_definitions.get(worker_def.worker_id),
                         # graph-rag-foundation FR-20: 같은 호출자 → 같은 허용값
                         supplemental_grant=supplemental_grant,
                     )
@@ -1573,6 +1604,47 @@ class WorkflowCompiler:
         prefix = datetime_block + user_context_block + effective_memory + wiki_toc_block
         return user_context_block, datetime_block, wiki_toc_block, prefix
 
+    async def _drop_missing_sub_agents(
+        self,
+        workflow: WorkflowDefinition,
+        *,
+        depth: int,
+        visited: set[str],
+        request_id: str,
+        run_id: RunId | None,
+        missing_sink: list | None,
+        viewer_user_id: str | None,
+        viewer_department_ids: tuple[str, ...],
+    ) -> tuple[WorkflowDefinition, dict[str, AgentDefinition], str]:
+        """삭제된 하위를 뺀 workflow, 조회한 하위 정의, 지침 안내문.
+
+        Design Ref: sub-agent-reference-integrity §3.3
+        """
+        if self._agent_repository is None:
+            # 저장소 미주입 오류는 기존대로 _compile_sub_agent 가 낸다.
+            return workflow, {}, ""
+        resolution = await resolve_sub_agents(
+            self._agent_repository, workflow.workers,
+            depth=depth, visited=visited, request_id=request_id,
+            viewer_user_id=viewer_user_id,
+            viewer_department_ids=viewer_department_ids,
+        )
+        if not resolution.missing:
+            return workflow, resolution.definitions, ""
+        if missing_sink is not None:
+            missing_sink.extend(resolution.missing)
+        self._logger.warning(
+            "sub agents excluded — deleted",
+            request_id=request_id, depth=depth,
+            run_id=str(run_id) if run_id is not None else None,
+            ref_agent_ids=[m.ref_agent_id for m in resolution.missing],
+        )
+        return (
+            dataclasses.replace(workflow, workers=resolution.workers),
+            resolution.definitions,
+            missing_sub_agents_notice(resolution.missing),
+        )
+
     async def _compile_sub_agent(
         self,
         worker_def: WorkerDefinition,
@@ -1592,25 +1664,31 @@ class WorkflowCompiler:
         pii_scope: PiiRunScope | None = None,
         tool_access: "ToolAccessSet | None" = None,
         excluded_sink: list | None = None,
+        missing_sink: list | None = None,
+        resolved: AgentDefinition | None = None,
         supplemental_grant: SupplementalGrant | None = None,
     ):
+        # resolved — sub-agent-reference-integrity §3.3: compile 이 이미 조회한 정의.
+        # None 이면(직접 호출) 기존대로 여기서 조회한다.
         if self._agent_repository is None:
             raise ValueError("agent_repository is required for sub_agent compilation")
 
         ref_id = worker_def.ref_agent_id
         CircularReferencePolicy.validate_no_cycle(ref_id, visited)
 
-        sub_agent = await self._agent_repository.find_by_id(ref_id, request_id)
-        if sub_agent is None or sub_agent.status == "deleted":
+        sub_agent = resolved or await self._agent_repository.find_by_id(
+            ref_id, request_id
+        )
+        if is_missing(sub_agent):
             raise ValueError(f"서브 에이전트를 찾을 수 없습니다: {ref_id}")
 
         sub_llm_model = llm_model
         if self._llm_model_repository and sub_agent.llm_model_id != llm_model.id:
-            resolved = await self._llm_model_repository.find_by_id(
+            own_model = await self._llm_model_repository.find_by_id(
                 sub_agent.llm_model_id, request_id
             )
-            if resolved:
-                sub_llm_model = resolved
+            if own_model:
+                sub_llm_model = own_model
 
         new_visited = visited | {ref_id}
         sub_workflow = sub_agent.to_workflow_definition()
@@ -1638,6 +1716,7 @@ class WorkflowCompiler:
             pii_scope=pii_scope,
             tool_access=tool_access,
             excluded_sink=excluded_sink,
+            missing_sink=missing_sink,
             supplemental_grant=supplemental_grant,
             # Plan SC: SC-1 — 하위 에이전트 자기 위키 목차 (wiki_read 보유 시)
             agent_id=ref_id,

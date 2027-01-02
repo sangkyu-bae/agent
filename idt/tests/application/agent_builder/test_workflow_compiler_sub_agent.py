@@ -154,13 +154,24 @@ class TestCompileSubAgent:
             )
 
     @pytest.mark.asyncio
-    async def test_compile_sub_agent_not_found_raises(self):
+    async def test_compile_sub_agent_not_found_is_excluded(self):
+        # sub-agent-reference-integrity FR-01: 없는 하위는 빼고 조립한다
         compiler, repo = _make_compiler_with_repo(sub_agent=None)
         workflow = _workflow_with_sub_agent("missing-id")
+        graph = await compiler.compile(
+            workflow, _make_llm_model(), "req-1",
+            visited={"parent-1"},
+        )
+        assert "sub_agent_worker_0" not in graph.get_graph().nodes
+
+    @pytest.mark.asyncio
+    async def test_direct_sub_agent_compile_not_found_raises(self):
+        compiler, repo = _make_compiler_with_repo(sub_agent=None)
         with pytest.raises(ValueError, match="서브 에이전트를 찾을 수 없습니다"):
-            await compiler.compile(
-                workflow, _make_llm_model(), "req-1",
-                visited={"parent-1"},
+            await compiler._compile_sub_agent(
+                worker_def=_workflow_with_sub_agent("missing-id").workers[0],
+                llm_model=_make_llm_model(), request_id="req-1", temperature=0.0,
+                supervisor_config=MagicMock(), depth=1, visited={"parent-1"},
             )
 
     @pytest.mark.asyncio

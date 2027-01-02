@@ -121,6 +121,7 @@ from src.api.routes.agent_builder_router import (
     get_run_agent_use_case,
     get_get_agent_use_case,
     get_list_agents_use_case,
+    get_agent_usages_use_case,
     get_delete_agent_use_case,
     get_load_mcp_tools_use_case,
     get_subscribe_use_case,
@@ -491,6 +492,12 @@ from src.infrastructure.doc_browse.document_metadata_repository import (
 from src.application.agent_builder.get_agent_use_case import GetAgentUseCase
 from src.application.agent_builder.list_agents_use_case import ListAgentsUseCase
 from src.application.agent_builder.delete_agent_use_case import DeleteAgentUseCase
+from src.application.agent_builder.get_agent_usages_use_case import (
+    GetAgentUsagesUseCase,
+)
+from src.infrastructure.agent_builder.sub_agent_usage_reader import (
+    SubAgentUsageReader,
+)
 from src.application.agent_builder.subscribe_use_case import SubscribeUseCase
 from src.application.agent_builder.fork_agent_use_case import ForkAgentUseCase
 from src.application.agent_builder.list_my_agents_use_case import ListMyAgentsUseCase
@@ -3944,6 +3951,13 @@ def create_agent_builder_factories():
             ),
         )
 
+    def usages_uc_factory(session: AsyncSession = Depends(get_session)):
+        return GetAgentUsagesUseCase(
+            repository=_make_repo(session),
+            usage_reader=SubAgentUsageReader(session, app_logger),
+            logger=app_logger,
+        )
+
     def subscribe_uc_factory(session: AsyncSession = Depends(get_session)):
         return SubscribeUseCase(
             agent_repo=_make_repo(session),
@@ -3991,7 +4005,8 @@ def create_agent_builder_factories():
         subscribe_uc_factory, fork_uc_factory, list_my_uc_factory,
         list_available_sub_agents_uc_factory,
         _cost_calculator,  # M4 — share singleton for pricing PATCH invalidate
-        _build_run_agent_uc,  # agent-schedule: 트리거 UC 와 공유
+        usages_uc_factory,  # sub-agent-reference-integrity §4.2
+        _build_run_agent_uc,  # agent-schedule: 트리거 UC 와 공유 (맨 끝 유지)
     )
 
 
@@ -6940,6 +6955,7 @@ def create_app() -> FastAPI:
         _subscribe_uc, _fork_uc, _list_my_uc,
         _list_available_sub_agents_uc,
         _cost_calculator_singleton,  # M4 — share with pricing PATCH factory
+        _agent_usages_uc,  # sub-agent-reference-integrity §4.2
         _build_run_agent_uc,  # agent-schedule: 트리거 UC 와 공유
     ) = create_agent_builder_factories()
     app.dependency_overrides[get_create_agent_use_case] = _create_uc
@@ -6948,6 +6964,7 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_get_agent_use_case] = _get_uc
     app.dependency_overrides[get_list_agents_use_case] = _list_agents_uc
     app.dependency_overrides[get_delete_agent_use_case] = _delete_agent_uc
+    app.dependency_overrides[get_agent_usages_use_case] = _agent_usages_uc
     app.dependency_overrides[get_subscribe_use_case] = _subscribe_uc
     app.dependency_overrides[get_fork_agent_use_case] = _fork_uc
     app.dependency_overrides[get_list_my_agents_use_case] = _list_my_uc

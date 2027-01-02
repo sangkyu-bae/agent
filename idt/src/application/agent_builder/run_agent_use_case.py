@@ -23,6 +23,7 @@ from langgraph.errors import GraphRecursionError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.application.agent_builder.schemas import RunAgentRequest, RunAgentResponse
+from src.application.agent_builder.sub_agent_references import missing_names
 from src.application.agent_builder.supervisor_state import merge_analysis_sources
 from src.application.agent_builder.search_pipeline import (
     format_draft_output,
@@ -188,6 +189,8 @@ class _StreamState:
     pii_scope: Any = None
     # tool-access-control FR-11: 권한으로 뺀 워커(서브에이전트 포함). 정상·강등 답변이 함께 쓴다.
     excluded_workers: list = field(default_factory=list)
+    # sub-agent-reference-integrity §3.4: 삭제되어 뺀 하위 에이전트(중첩 포함).
+    missing_sub_agents: list = field(default_factory=list)
 
 
 def _redact_state_images(state: dict) -> dict:
@@ -486,6 +489,7 @@ class RunAgentUseCase:
                 auth_ctx=auth_ctx, inject_memory=inject_memory,
                 pii_scope=pii_scope,
                 excluded_sink=state.excluded_workers,
+                missing_sink=state.missing_sub_agents,
                 supplemental_grant=supplemental_grant,
                 reasoning_effort=reasoning_effort,
             )
@@ -541,6 +545,8 @@ class RunAgentUseCase:
                 limit_reason=state.limit_reason,
                 # tool-access-control FR-11 (additive): 비어 있으면 키 생략
                 excluded_tools=self._excluded_payload(state),
+                # sub-agent-reference-integrity FR-05 (additive): 비어 있으면 키 생략
+                missing_sub_agents=missing_names(state.missing_sub_agents),
             )
             await self._attach_sources(
                 answer_payload, run_id, request_id, include_sources,
@@ -632,6 +638,7 @@ class RunAgentUseCase:
         # agent-run-feedback-wiring G-M1: ANSWER 없이 끝나는 분기가 생겨도 미정의 금지
         assistant_message_id: int | None = None
         excluded_tools: list = []
+        missing_sub_agents: list[str] = []
 
         async for ev in self.stream(
             agent_id, request, request_id,
@@ -648,6 +655,7 @@ class RunAgentUseCase:
                 # agent-run-feedback-wiring D-05: 저장했을 때만 키가 있다.
                 assistant_message_id = ev.payload.get("assistant_message_id")
                 excluded_tools = list(ev.payload.get("excluded_tools") or [])
+                missing_sub_agents = list(ev.payload.get("missing_sub_agents") or [])
             elif ev.event_type == AgentRunEventType.RUN_FAILED:
                 failure_message = ev.payload.get("message", "unknown failure")
 
@@ -664,6 +672,7 @@ class RunAgentUseCase:
             run_id=run_id_str,
             assistant_message_id=assistant_message_id,
             excluded_tools=excluded_tools,
+            missing_sub_agents=missing_sub_agents,
         )
 
     # ── pii-masking-integration (Design §3.1, §4.5, FR-13) ───────────────
@@ -881,6 +890,7 @@ class RunAgentUseCase:
             limit_reason="iteration",
             # tool-access-control Check G-03: 강등 답변도 제외 도구를 알린다
             excluded_tools=self._excluded_payload(state),
+            missing_sub_agents=missing_names(state.missing_sub_agents),
         )
         await self._attach_sources(answer_payload, run_id, request_id, include_sources)
         await self._attach_tool_trace(
@@ -1100,6 +1110,7 @@ class RunAgentUseCase:
         inject_memory: bool = False,
         pii_scope: Optional[PiiRunScope] = None,
         excluded_sink: list | None = None,
+        missing_sink: list | None = None,
         supplemental_grant: SupplementalGrant | None = None,
         reasoning_effort: str | None = None,
     ) -> tuple[Any, dict, dict]:
@@ -1190,9 +1201,13 @@ class RunAgentUseCase:
                 auth_ctx, request.user_id, request_id
             ),
             excluded_sink=excluded_sink,
+            # sub-agent-reference-integrity §3.4: None 이면 미전달(기존 호출 형태 보존).
+            **({"missing_sink": missing_sink} if missing_sink is not None else {}),
         )
 
         excluded_ids = {w.worker_id for w in (excluded_sink or [])}
+        # 중첩 단계의 같은 worker_id 가 상위의 정상 담당을 빼지 않도록 최상위만 본다.
+        excluded_ids |= {m.worker_id for m in (missing_sink or []) if m.depth == 0}
         initial_state = build_initial_state(
             messages=messages,
             config=sv_config,
@@ -1446,7 +1461,8 @@ class RunAgentUseCase:
             return ""
         # mcp-identity-header §7: 승인자가 아니라 원래 실행을 요청한 사용자.
         answer = await self._resume_graph(
-            state, agent, request_id, subject_user_id=approval.requested_by
+            state, agent, request_id, subject_user_id=approval.requested_by,
+            origin_run_id=approval.run_id,
         )
         await self._save_resumed_answer(approval, answer, request_id)
         self._logger.info(
@@ -1532,8 +1548,10 @@ class RunAgentUseCase:
         request_id: str,
         *,
         subject_user_id: str | None = None,
+        origin_run_id: str | None = None,
     ) -> str:
         """복원 상태로 그래프를 1회 실행하고 최종 답변을 돌려준다."""
+        missing: list = []
         llm_model = await self._llm_model_repository.find_by_id(
             agent.llm_model_id, request_id
         )
@@ -1569,7 +1587,16 @@ class RunAgentUseCase:
             tool_access=await self._resolve_tool_access(
                 None, subject_user_id, request_id
             ),
+            missing_sink=missing,
         )
+        if missing:
+            # sub-agent-reference-integrity FR-07: 재개는 compile 에 run_id 를 넘기지
+            # 않는다(추적 기록이 새로 생긴다). 원래 실행 ID 는 여기서 남긴다.
+            self._logger.warning(
+                "sub agents excluded — resumed run",
+                request_id=request_id, run_id=origin_run_id,
+                ref_agent_ids=[m.ref_agent_id for m in missing],
+            )
         try:
             result = await graph.ainvoke(state)
         finally:

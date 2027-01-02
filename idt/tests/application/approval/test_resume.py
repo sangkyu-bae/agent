@@ -133,7 +133,11 @@ class TestIdentitySubject:
         await uc.resume_from_snapshot(
             _approval(requested_by="7"), outcome="집행 완료", request_id="req1"
         )
-        assert captured["resume_kwargs"] == {"subject_user_id": "7"}
+        assert captured["resume_kwargs"] == {
+            "subject_user_id": "7",
+            # sub-agent-reference-integrity FR-07: 로그용 원래 실행 ID
+            "origin_run_id": "r1",
+        }
 
 
 class TestRestore:
