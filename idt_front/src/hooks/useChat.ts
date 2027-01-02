@@ -46,9 +46,8 @@ export const useGeneralChat = () => {
   return useMutation({
     mutationFn: (payload: GeneralChatRequest) =>
       chatService.generalChat(payload).then((r) => r.data),
-    onSuccess: (data, variables) => {
-      const userId = variables.user_id;
-      if (!userId) return;
+    onSuccess: (data) => {
+      const userId = data.user_id;
       queryClient.invalidateQueries({
         queryKey: queryKeys.chat.history(userId),
       });

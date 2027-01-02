@@ -1,16 +1,34 @@
 """API router tests for general_chat (UseCase mock)."""
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from src.api.routes.general_chat_router import router, get_general_chat_use_case
+from src.api.routes.general_chat_router import get_general_chat_use_case, router
+from src.domain.agent_run.auth_context import AuthContext
 from src.domain.general_chat.schemas import GeneralChatResponse
+from src.interfaces.dependencies.auth import (
+    get_assemble_auth_context_use_case,
+    get_auth_context,
+    get_jwt_adapter,
+    get_user_repository,
+)
+
+_AUTH_CTX = AuthContext(
+    user_id=7,
+    display_name="테스트",
+    role="user",
+    primary_department_id=None,
+    primary_department_name=None,
+    department_ids=(),
+    department_names=(),
+    permissions=frozenset(),
+)
 
 
 def _make_fake_response(**kwargs) -> GeneralChatResponse:
     defaults = dict(
-        user_id="u1",
+        user_id="7",
         session_id="s1",
         answer="답변",
         tools_used=[],
@@ -23,8 +41,6 @@ def _make_fake_response(**kwargs) -> GeneralChatResponse:
 
 
 def _make_client(use_case=None):
-    from fastapi import FastAPI
-
     app = FastAPI()
     app.include_router(router)
 
@@ -33,12 +49,7 @@ def _make_client(use_case=None):
         mock_uc.execute.return_value = _make_fake_response()
 
     app.dependency_overrides[get_general_chat_use_case] = lambda: mock_uc
-
-    # get_current_user 의존성 오버라이드
-    from src.interfaces.dependencies.auth import get_current_user
-    fake_user = MagicMock()
-    fake_user.id = "u1"
-    app.dependency_overrides[get_current_user] = lambda: fake_user
+    app.dependency_overrides[get_auth_context] = lambda: _AUTH_CTX
 
     return TestClient(app), mock_uc
 
@@ -50,7 +61,7 @@ def test_post_chat_200_ok():
     client, _ = _make_client()
     resp = client.post(
         "/api/v1/chat",
-        json={"user_id": "u1", "message": "안녕"},
+        json={"message": "안녕"},
         headers={"Authorization": "Bearer token"},
     )
     assert resp.status_code == 200
@@ -58,17 +69,53 @@ def test_post_chat_200_ok():
     assert data["answer"] == "답변"
 
 
-def test_post_chat_missing_auth_401():
-    """TC-2: 인증 헤더 누락 → 401."""
-    from fastapi import FastAPI
-
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": "Bearer broken-token"},
+        {"X-User-Id": "1", "X-User-Role": "admin"},
+    ],
+    ids=["no-token", "invalid-token", "forged-header"],
+)
+def test_post_chat_unauthenticated_401(headers):
+    """TC-2: 토큰이 없거나 잘못되면 401 이고 유스케이스를 만들지 않는다."""
+    factory = MagicMock()
+    jwt_adapter = MagicMock()
+    jwt_adapter.decode.side_effect = ValueError("invalid")
     app = FastAPI()
     app.include_router(router)
-    # get_current_user를 오버라이드하지 않음 → 401
+    app.dependency_overrides[get_general_chat_use_case] = lambda: factory()
+    app.dependency_overrides[get_jwt_adapter] = lambda: jwt_adapter
+    app.dependency_overrides[get_user_repository] = lambda: MagicMock()
+    app.dependency_overrides[get_assemble_auth_context_use_case] = (
+        lambda: AsyncMock()
+    )
 
-    client = TestClient(app, raise_server_exceptions=False)
-    resp = client.post("/api/v1/chat", json={"user_id": "u1", "message": "안녕"})
-    assert resp.status_code in (401, 500)  # DI not initialized → 500 or 401
+    resp = TestClient(app).post(
+        "/api/v1/chat", json={"message": "안녕"}, headers=headers
+    )
+
+    assert resp.status_code == 401
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize("extra", [{}, {"user_id": "1"}], ids=["none", "other-user"])
+def test_user_comes_from_token_only(extra):
+    """본문에 다른 사람의 user_id 를 넣어도 토큰의 사용자로 대화한다."""
+    client, mock_uc = _make_client()
+
+    resp = client.post(
+        "/api/v1/chat",
+        json={"session_id": "s1", "message": "질문", "top_k": 3, **extra},
+    )
+
+    assert resp.status_code == 200
+    call = mock_uc.execute.await_args
+    assert call.args[0].model_dump() == {
+        "user_id": "7", "session_id": "s1", "message": "질문", "top_k": 3,
+    }
+    assert call.kwargs["auth_ctx"] is _AUTH_CTX
 
 
 def test_post_chat_missing_message_422():
@@ -76,7 +123,7 @@ def test_post_chat_missing_message_422():
     client, _ = _make_client()
     resp = client.post(
         "/api/v1/chat",
-        json={"user_id": "u1"},
+        json={"session_id": "s1"},
         headers={"Authorization": "Bearer token"},
     )
     assert resp.status_code == 422
@@ -89,7 +136,7 @@ def test_langsmith_called_on_request():
     # UseCase 자체는 mock이므로 호출 여부만 확인
     resp = client.post(
         "/api/v1/chat",
-        json={"user_id": "u1", "message": "질문"},
+        json={"message": "질문"},
         headers={"Authorization": "Bearer token"},
     )
     assert resp.status_code == 200
@@ -101,7 +148,7 @@ def test_top_k_default_5():
     client, mock_uc = _make_client()
     client.post(
         "/api/v1/chat",
-        json={"user_id": "u1", "message": "질문"},
+        json={"message": "질문"},
         headers={"Authorization": "Bearer token"},
     )
     call_args = mock_uc.execute.call_args
@@ -114,7 +161,7 @@ def test_session_id_in_response():
     client, _ = _make_client()
     resp = client.post(
         "/api/v1/chat",
-        json={"user_id": "u1", "message": "질문"},
+        json={"message": "질문"},
         headers={"Authorization": "Bearer token"},
     )
     assert "session_id" in resp.json()
@@ -125,7 +172,7 @@ def test_tools_used_empty_array():
     client, _ = _make_client()
     resp = client.post(
         "/api/v1/chat",
-        json={"user_id": "u1", "message": "질문"},
+        json={"message": "질문"},
         headers={"Authorization": "Bearer token"},
     )
     assert resp.json()["tools_used"] == []
@@ -136,7 +183,7 @@ def test_sources_empty_array():
     client, _ = _make_client()
     resp = client.post(
         "/api/v1/chat",
-        json={"user_id": "u1", "message": "질문"},
+        json={"message": "질문"},
         headers={"Authorization": "Bearer token"},
     )
     assert resp.json()["sources"] == []
